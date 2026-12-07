@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>VR Robot Teacher — Phase 2 (Gemini 4 Live + Xbot)</title>
+  <title>VR Robot Teacher — Full Body + Hand Tracking + Gemini 4 Live</title>
   <style>
     :root {
       --bg: #0f131c;
@@ -49,10 +49,10 @@
     .badge {
       font-size: 0.74rem; font-weight: 600;
       padding: 4px 10px; border-radius: 999px;
-      background: rgba(56, 189, 248, 0.15);
-      color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(52, 211, 153, 0.15);
+      color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.35);
     }
-    .subtitle { margin: 0 0 14px; font-size: 0.86rem; color: var(--muted); line-height: 1.45; }
+    .subtitle { margin: 0 0 14px; font-size: 0.85rem; color: var(--muted); line-height: 1.45; }
     .field { margin-bottom: 10px; }
     label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
     input[type="text"], input[type="password"] {
@@ -86,22 +86,19 @@
     .secondary-btn { background: #253047; color: var(--text); }
     .secondary-btn:hover { background: #31405e; }
 
-    /* Desktop Live Chat Bar (visible in Desktop 3D Preview) */
+    /* Desktop Live Chat Bar */
     #desktop-hud {
       position: fixed; left: 14px; right: 14px; bottom: 14px;
       display: none; flex-direction: column; gap: 8px;
-      max-width: 680px; margin: 0 auto; z-index: 12;
-      pointer-events: none;
+      max-width: 680px; margin: 0 auto; z-index: 12; pointer-events: none;
     }
     #desktop-hud.active { display: flex; }
     #desktop-log {
-      background: rgba(15, 23, 42, 0.82); border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.84); border: 1px solid var(--border);
       border-radius: 10px; padding: 8px 12px; max-height: 130px; overflow-y: auto;
       font-size: 0.83rem; line-height: 1.4; pointer-events: auto;
     }
-    #desktop-controls {
-      display: flex; gap: 8px; pointer-events: auto;
-    }
+    #desktop-controls { display: flex; gap: 8px; pointer-events: auto; }
     #desktop-controls input { flex: 1; }
     #desktop-controls button { flex: none; padding: 9px 14px; }
 
@@ -111,7 +108,6 @@
     }
     #top-bar-desktop.active { display: flex; }
     #top-bar-desktop button { flex: none; padding: 8px 13px; border-radius: 8px; font-size: 0.84rem; }
-
     .security-note { margin-top: 10px; font-size: 0.74rem; color: var(--muted); text-align: center; }
   </style>
 
@@ -134,11 +130,11 @@
     <div class="card">
       <div class="header-row">
         <h1>VR Robot Teacher</h1>
-        <span class="badge">Phase 2: Gemini 4 Live + Xbot</span>
+        <span class="badge">Full-Body IK + Hand Tracking</span>
       </div>
       <p class="subtitle">
-        Talk to Xbot using your microphone or type lessons. Lessons are loaded from and saved to
-        <code>train.txt</code>. Keys stay in <code>localStorage</code> only.
+        Pure Quest Hand Tracking (no controllers). Talk to Xbot, say <em>"watch me"</em> to mirror all your joints
+        (head, torso, arms, fingers, knees), or ask him to pick up objects.
       </p>
 
       <div class="grid-2">
@@ -154,7 +150,7 @@
 
       <div class="grid-2">
         <div class="field">
-          <label for="gh-token">GitHub Token (for saving train.txt)</label>
+          <label for="gh-token">GitHub Token (for train.txt &amp; clips.json)</label>
           <input id="gh-token" type="password" placeholder="github_pat_..." autocomplete="off" />
         </div>
         <div class="field">
@@ -164,9 +160,9 @@
       </div>
 
       <div class="field">
-        <label for="setup-text-msg">Optional Starter Lesson / Message (send after connecting)</label>
+        <label for="setup-text-msg">Optional Starter Message / Test Command</label>
         <div style="display:flex; gap:8px;">
-          <input id="setup-text-msg" type="text" placeholder="Hi Xbot! Introduce yourself and look at the red ball." />
+          <input id="setup-text-msg" type="text" placeholder="Hi Xbot! Wave hello and pick up the red ball." />
           <button id="setup-send-btn" class="secondary-btn" style="flex:none; padding:9px 14px;">Connect &amp; Send</button>
         </div>
       </div>
@@ -174,13 +170,13 @@
       <div class="status-box">
         <div class="status-line"><span>WebXR VR:</span><span id="status-xr" class="warn">Checking...</span></div>
         <div class="status-line"><span>External Xbot (Three.js CDN):</span><span id="status-robot" class="warn">Loading...</span></div>
-        <div class="status-line"><span>Training File (<code>train.txt</code>):</span><span id="status-train" class="warn">Loading...</span></div>
+        <div class="status-line"><span>Training &amp; Clips:</span><span id="status-train" class="warn">Loading...</span></div>
         <div class="status-line"><span>Gemini 4 Live:</span><span id="status-gemini" class="warn">Not connected</span></div>
         <div id="status-msg" style="margin-top:6px; color:var(--muted);"></div>
       </div>
 
       <div class="btn-row">
-        <button id="enter-vr-btn" class="primary-btn" disabled>Enter VR + Talk</button>
+        <button id="enter-vr-btn" class="primary-btn" disabled>Enter VR (Hands Only)</button>
         <button id="desktop-btn" class="secondary-btn">Desktop 3D + Voice</button>
       </div>
 
@@ -193,13 +189,13 @@
   <!-- Desktop Preview Controls -->
   <div id="top-bar-desktop">
     <button id="desk-mic-btn" class="secondary-btn">Mic: ON</button>
-    <button id="desk-save-btn" class="secondary-btn">Save train.txt</button>
+    <button id="desk-save-btn" class="secondary-btn">Save Now</button>
     <button id="exit-desktop-btn" class="secondary-btn">Setup</button>
   </div>
   <div id="desktop-hud">
     <div id="desktop-log"></div>
     <div id="desktop-controls">
-      <input id="desk-text-input" type="text" placeholder="Type a message or lesson to Xbot..." />
+      <input id="desk-text-input" type="text" placeholder="Say 'wave hello', 'pick up the red ball', or teach a rule..." />
       <button id="desk-send-btn" class="primary-btn">Send</button>
     </div>
   </div>
@@ -209,13 +205,13 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
-    import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 
     /* =========================================================================
        2. CONFIG & LOCALSTORAGE PERSISTENCE
        ========================================================================= */
     const STORAGE_KEY = 'vr_robot_teacher_config_v1';
     const LOCAL_TRAIN_KEY = 'vr_robot_teacher_train_backup_v1';
+    const LOCAL_CLIPS_KEY = 'vr_robot_teacher_clips_backup_v1';
     const XBOT_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@master/examples/models/gltf/Xbot.glb';
 
     const inputs = {
@@ -254,23 +250,23 @@
     }
 
     function saveConfig() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(getConfig()));
-      } catch (e) { console.warn('localStorage save failed:', e); }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(getConfig())); }
+      catch (e) { console.warn('localStorage save failed:', e); }
     }
     Object.values(inputs).forEach((el) => el.addEventListener('input', saveConfig));
     loadConfig();
 
     function appendLog(speaker, text) {
       const line = document.createElement('div');
-      line.innerHTML = `<strong style="color:${speaker === 'You' ? '#38bdf8' : speaker === 'System' ? '#fbbf24' : '#34d399'}">${speaker}:</strong> `;
+      const col = speaker === 'You' ? '#38bdf8' : speaker === 'System' ? '#fbbf24' : '#34d399';
+      line.innerHTML = `<strong style="color:${col}">${speaker}:</strong> `;
       line.appendChild(document.createTextNode(text));
       desktopLogEl.appendChild(line);
       desktopLogEl.scrollTop = desktopLogEl.scrollHeight;
     }
 
     /* =========================================================================
-       3. PRE-ALLOCATED SCRATCH OBJECTS (ZERO PER-FRAME ALLOCATIONS)
+       3. PRE-ALLOCATED SCRATCH OBJECTS (ZERO PER-FRAME ALLOCATIONS AT 72 FPS)
        ========================================================================= */
     const _v1 = new THREE.Vector3();
     const _v2 = new THREE.Vector3();
@@ -283,6 +279,43 @@
     const _up = new THREE.Vector3(0, 1, 0);
     const _scaleOne = new THREE.Vector3(1, 1, 1);
     const _segScale = new THREE.Vector3(1, 1, 1);
+
+    // Dedicated IK scratch objects
+    const _ikS = new THREE.Vector3();
+    const _ikE = new THREE.Vector3();
+    const _ikW = new THREE.Vector3();
+    const _ikDir = new THREE.Vector3();
+    const _ikOrtho = new THREE.Vector3();
+    const _ikTargetE = new THREE.Vector3();
+    const _ikCurDir = new THREE.Vector3();
+    const _ikDesDir = new THREE.Vector3();
+    const _ikPole = new THREE.Vector3();
+    const _ikQ1 = new THREE.Quaternion();
+    const _ikInvParentQ = new THREE.Quaternion();
+    const _ikWorldQ = new THREE.Quaternion();
+    const _ikBasisR = new THREE.Vector3();
+    const _ikBasisU = new THREE.Vector3();
+    const _ikBasisF = new THREE.Vector3();
+    const _ikMatDes = new THREE.Matrix4();
+    const _ikMatRes = new THREE.Matrix4();
+
+    // Dedicated hand retargeting scratch vectors
+    const _hWrist = new THREE.Vector3();
+    const _hIdxM = new THREE.Vector3();
+    const _hPkyM = new THREE.Vector3();
+    const _hMidM = new THREE.Vector3();
+    const _hFwd = new THREE.Vector3();
+    const _hPalm = new THREE.Vector3();
+    const _hTmp1 = new THREE.Vector3();
+    const _hTmp2 = new THREE.Vector3();
+    const _hTmp3 = new THREE.Vector3();
+    const _hTmp4 = new THREE.Vector3();
+    const _hLTarget = new THREE.Vector3();
+    const _hRTarget = new THREE.Vector3();
+    const _hLFwd = new THREE.Vector3();
+    const _hLPalm = new THREE.Vector3();
+    const _hRFwd = new THREE.Vector3();
+    const _hRPalm = new THREE.Vector3();
 
     /* =========================================================================
        4. RENDERER, SCENE, CAMERA & LIGHTING
@@ -301,15 +334,14 @@
     scene.fog = new THREE.Fog(0x161b26, 6, 16);
 
     const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 40);
-    camera.position.set(0, 1.55, 0.35);
+    camera.position.set(0, 1.55, 0.45);
 
     const orbitControls = new OrbitControls(camera, renderer.domElement);
-    orbitControls.target.set(0, 1.05, -1.0);
+    orbitControls.target.set(0, 1.0, -1.0);
     orbitControls.enableDamping = true;
     orbitControls.update();
 
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x292524, 1.2);
-    scene.add(hemiLight);
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x292524, 1.2));
 
     const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.65);
     dirLight.position.set(2.2, 4.2, 2.0);
@@ -376,7 +408,7 @@
     scene.add(tableGroup);
 
     /* =========================================================================
-       6. SUBTITLE PANEL ABOVE XBOT'S HEAD (LIVE SPEECH CAPTIONS + STATUS)
+       6. SUBTITLE BANNER ABOVE XBOT'S HEAD
        ========================================================================= */
     const subCanvas = document.createElement('canvas');
     subCanvas.width = 1024;
@@ -393,11 +425,8 @@
     scene.add(subMesh);
 
     function drawSubtitleBanner(text, header = 'Xbot (Gemini 4 Live)', accent = '#38bdf8') {
-      const ctx = subCtx;
-      const W = subCanvas.width;
-      const H = subCanvas.height;
+      const ctx = subCtx, W = 1024, H = 256;
       ctx.clearRect(0, 0, W, H);
-
       ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
       ctx.beginPath();
       ctx.roundRect(10, 10, W - 20, H - 20, 24);
@@ -411,7 +440,6 @@
       ctx.textAlign = 'center';
       ctx.fillText(header, W / 2, 48);
 
-      // Word-wrap up to 3 lines
       ctx.fillStyle = '#f1f5f9';
       ctx.font = '500 32px system-ui, sans-serif';
       const words = (text || '...').split(/\s+/);
@@ -419,71 +447,185 @@
       let cur = '';
       for (let i = 0; i < words.length; i++) {
         const test = cur ? cur + ' ' + words[i] : words[i];
-        if (ctx.measureText(test).width > W - 80) {
-          lines.push(cur);
-          cur = words[i];
-        } else {
-          cur = test;
-        }
+        if (ctx.measureText(test).width > W - 80) { lines.push(cur); cur = words[i]; }
+        else cur = test;
       }
       if (cur) lines.push(cur);
       const visible = lines.slice(-3);
       const startY = 104 + (3 - visible.length) * 20;
-      for (let i = 0; i < visible.length; i++) {
-        ctx.fillText(visible[i], W / 2, startY + i * 44, W - 64);
-      }
+      for (let i = 0; i < visible.length; i++) ctx.fillText(visible[i], W / 2, startY + i * 44, W - 64);
       subTex.needsUpdate = true;
     }
-    drawSubtitleBanner('Loading Xbot & ready to connect...', 'Xbot');
+    drawSubtitleBanner('Loading Xbot full-body rig...', 'Xbot');
 
     /* =========================================================================
-       7. EXTERNAL XBOT.GLB LOADING + ANIMATION MIXER + LOOK_AT HEAD TRACKING
+       7. FULL-BODY XBOT RIG, CALIBRATION & ANALYTICAL 2-BONE IK + FINGER SOLVER
        ========================================================================= */
-    const robotState = {
+    const FINGER_NAMES = ['thumb', 'index', 'middle', 'ring', 'pinky'];
+
+    const robot = {
       root: new THREE.Group(),
+      ready: false,
       bones: {},
-      restQuats: {},
-      mixer: null,
-      actions: {},
-      lookTargetPos: new THREE.Vector3(0, 1.55, 0),
+      hipsRestLocalPos: new THREE.Vector3(),
+      hipsRestWorldPos: new THREE.Vector3(),
+      lengths: { lUpper: 0.28, lFore: 0.25, rUpper: 0.28, rFore: 0.25, lThigh: 0.42, lShin: 0.42, rThigh: 0.42, rShin: 0.42 },
+      footRest: { lPos: new THREE.Vector3(0.11, 0.08, -1.5), rPos: new THREE.Vector3(-0.11, 0.08, -1.5) },
+      handCalib: {
+        left:  { invRestBasisT: new THREE.Matrix4(), restWorldQ: new THREE.Quaternion() },
+        right: { invRestBasisT: new THREE.Matrix4(), restWorldQ: new THREE.Quaternion() }
+      },
+      fingerBones: { left: {}, right: {} }, // side -> finger -> [{ bone, restQuat, curlAxis, curlSign }]
+
+      // Dynamic state
       lookTargetName: 'teacher',
+      lookTargetPos: new THREE.Vector3(0, 1.55, 0),
       curYaw: 0,
       curPitch: 0,
       isSpeaking: false,
-      audioLevel: 0
+      audioLevel: 0,
+
+      // Mode: 'idle' | 'imitate' | 'play_clip' | 'grab'
+      mode: 'idle',
+      imitateClipName: '',
+      imitateStartMs: 0,
+      imitateFrames: [],
+      lastSampleMs: 0,
+
+      // Active playback
+      clipName: '',
+      clipData: null,
+      clipTime: 0,
+      clipSpeed: 1,
+      clipAmp: 1,
+      clipOffsets: {},
+
+      // Active object grab
+      grabState: 'none', // 'reaching' | 'holding' | 'releasing'
+      grabSide: 'left',
+      grabObj: null,
+      grabRopeIdx: -1,
+      grabTimer: 0,
+
+      // Smoothed full-body pose targets (World Space!)
+      curHipOffset: new THREE.Vector3(),
+      curTorsoLean: new THREE.Vector2(), // x=pitch(fwd), z=roll(side)
+      curLArmPos: new THREE.Vector3(0.24, 0.92, -1.42),
+      curRArmPos: new THREE.Vector3(-0.24, 0.92, -1.42),
+      curLFwd: new THREE.Vector3(0, -0.85, 0.52).normalize(),
+      curLPalm: new THREE.Vector3(-0.85, 0, 0.52).normalize(),
+      curRFwd: new THREE.Vector3(0, -0.85, 0.52).normalize(),
+      curRPalm: new THREE.Vector3(0.85, 0, 0.52).normalize(),
+      curLCurls: [0.25, 0.3, 0.35, 0.4, 0.45],
+      curRCurls: [0.25, 0.3, 0.35, 0.4, 0.45]
     };
-    robotState.root.position.set(0, 0, -1.5);
-    robotState.root.rotation.y = 0; // Facing +Z toward teacher
-    scene.add(robotState.root);
+    robot.root.position.set(0, 0, -1.5);
+    scene.add(robot.root);
 
     function canonicalBoneKey(name) {
       return name.toLowerCase().replace(/^mixamorig[:_]?/, '').replace(/[^a-z0-9]/g, '');
     }
 
-    function indexRobotBones(object3D) {
-      robotState.bones = {};
-      robotState.restQuats = {};
+    function calibrateXbotRig(model) {
+      model.updateMatrixWorld(true);
+      const b = robot.bones;
 
-      const registerBone = (bone) => {
-        const key = canonicalBoneKey(bone.name);
-        if (!robotState.bones[key]) {
-          robotState.bones[key] = bone;
-          robotState.restQuats[key] = bone.quaternion.clone();
-        }
+      const dist = (bA, bB) => {
+        if (!bA || !bB) return 0.26;
+        bA.getWorldPosition(_v1);
+        bB.getWorldPosition(_v2);
+        return Math.max(0.05, _v1.distanceTo(_v2));
       };
 
-      object3D.traverse((node) => {
-        if (node.isMesh) {
-          node.castShadow = true;
-          node.receiveShadow = true;
+      robot.lengths.lUpper = dist(b.leftarm, b.leftforearm);
+      robot.lengths.lFore  = dist(b.leftforearm, b.lefthand);
+      robot.lengths.rUpper = dist(b.rightarm, b.rightforearm);
+      robot.lengths.rFore  = dist(b.rightforearm, b.righthand);
+      robot.lengths.lThigh = dist(b.leftupleg, b.leftleg);
+      robot.lengths.lShin  = dist(b.leftleg, b.leftfoot);
+      robot.lengths.rThigh = dist(b.rightupleg, b.rightleg);
+      robot.lengths.rShin  = dist(b.rightleg, b.rightfoot);
+
+      if (b.hips) {
+        robot.hipsRestLocalPos.copy(b.hips.position);
+        b.hips.getWorldPosition(robot.hipsRestWorldPos);
+      }
+      if (b.leftfoot) b.leftfoot.getWorldPosition(robot.footRest.lPos);
+      if (b.rightfoot) b.rightfoot.getWorldPosition(robot.footRest.rPos);
+
+      // Calibrate Hand Bases + All 30 Finger Curl Axes
+      ['left', 'right'].forEach((side) => {
+        const handBone = b[`${side}hand`];
+        const idx1 = b[`${side}handindex1`];
+        const mid1 = b[`${side}handmiddle1`];
+        const pky1 = b[`${side}handpinky1`];
+
+        let palmWorld = new THREE.Vector3(0, -1, 0);
+        if (handBone && idx1 && mid1 && pky1) {
+          handBone.getWorldPosition(_v1);
+          mid1.getWorldPosition(_v2);
+          idx1.getWorldPosition(_v3);
+          pky1.getWorldPosition(_v4);
+
+          const fwd = _v2.clone().sub(_v1).normalize();
+          const across = _v4.clone().sub(_v3).normalize();
+          palmWorld.crossVectors(fwd, across).normalize();
+          // In Xbot's T-pose, palms face downward (-Y)
+          if (palmWorld.y > 0) palmWorld.negate();
+
+          const rightAxis = new THREE.Vector3().crossVectors(palmWorld, fwd).normalize();
+          palmWorld.crossVectors(fwd, rightAxis).normalize();
+
+          const m = new THREE.Matrix4().makeBasis(rightAxis, palmWorld, fwd);
+          robot.handCalib[side].invRestBasisT.copy(m).transpose();
+          handBone.getWorldQuaternion(robot.handCalib[side].restWorldQ);
         }
-        if (node.isBone || node.type === 'Bone') {
-          registerBone(node);
-        }
-        if (node.isSkinnedMesh && node.skeleton) {
-          node.skeleton.bones.forEach(registerBone);
-        }
+
+        // Calibrate each phalanx bone's exact inward curl axis & sign
+        robot.fingerBones[side] = {};
+        FINGER_NAMES.forEach((fName) => {
+          const list = [];
+          for (let j = 1; j <= 3; j++) {
+            const fBone = b[`${side}hand${fName}${j}`];
+            if (!fBone) continue;
+            const childBone = b[`${side}hand${fName}${j + 1}`] || fBone.children[0];
+            if (!childBone) continue;
+
+            fBone.getWorldPosition(_v1);
+            childBone.getWorldPosition(_v2);
+            const boneDir = _v2.clone().sub(_v1).normalize();
+
+            // Curl axis is perpendicular to both boneDir and palmWorld
+            let curlAxisWorld = new THREE.Vector3().crossVectors(boneDir, palmWorld);
+            if (fName === 'thumb') {
+              // Thumb curls inward toward palm + slightly across
+              curlAxisWorld.addScaledVector(palmWorld, 0.35);
+            }
+            if (curlAxisWorld.lengthSq() < 1e-5) curlAxisWorld.set(0, 0, 1);
+            curlAxisWorld.normalize();
+
+            fBone.getWorldQuaternion(_q1);
+            const localAxis = curlAxisWorld.clone().applyQuaternion(_q1.clone().invert()).normalize();
+
+            // Test +0.4 rad rotation to verify tip moves toward palmWorld (+dot)
+            const origQ = fBone.quaternion.clone();
+            _q2.setFromAxisAngle(localAxis, 0.4);
+            fBone.quaternion.copy(origQ).multiply(_q2);
+            fBone.updateMatrixWorld(true);
+            fBone.getWorldPosition(_v1);
+            childBone.getWorldPosition(_v2);
+            const newDir = _v2.sub(_v1).normalize();
+            const sign = newDir.dot(palmWorld) >= 0 ? 1 : -1;
+            fBone.quaternion.copy(origQ);
+            fBone.updateMatrixWorld(true);
+
+            list.push({ bone: fBone, restQuat: origQ, curlAxis: localAxis, curlSign: sign });
+          }
+          robot.fingerBones[side][fName] = list;
+        });
       });
+
+      robot.ready = true;
     }
 
     const gltfLoader = new GLTFLoader();
@@ -491,100 +633,123 @@
       XBOT_URL,
       (gltf) => {
         const model = gltf.scene;
-        // Xbot.glb already includes Armature scale 0.01 (~1.78m tall on y=0). Do NOT re-Box3 scale SkinnedMesh!
-        robotState.root.add(model);
-        indexRobotBones(model);
+        robot.root.add(model);
 
-        if (gltf.animations && gltf.animations.length > 0) {
-          robotState.mixer = new THREE.AnimationMixer(model);
-          gltf.animations.forEach((clip) => {
-            robotState.actions[clip.name.toLowerCase()] = robotState.mixer.clipAction(clip);
-          });
-          const idleAction =
-            robotState.actions['idle'] ||
-            Object.values(robotState.actions)[0];
-          if (idleAction) idleAction.play();
-        }
+        const reg = (bone) => {
+          const key = canonicalBoneKey(bone.name);
+          if (!robot.bones[key]) {
+            robot.bones[key] = bone;
+            bone.userData.restQuat = bone.quaternion.clone();
+          }
+        };
+        model.traverse((n) => {
+          if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; }
+          if (n.isBone || n.type === 'Bone') reg(n);
+          if (n.isSkinnedMesh && n.skeleton) n.skeleton.bones.forEach(reg);
+        });
 
-        const totalBones = Object.keys(robotState.bones).length;
-        statusRobotEl.textContent = `Xbot Loaded (${totalBones} Mixamo bones mapped)`;
+        calibrateXbotRig(model);
+
+        const totalBones = Object.keys(robot.bones).length;
+        const fingerCount = FINGER_NAMES.reduce(
+          (acc, f) => acc + (robot.fingerBones.left[f]?.length || 0) + (robot.fingerBones.right[f]?.length || 0),
+          0
+        );
+        statusRobotEl.textContent = `Xbot Ready (${totalBones} bones, ${fingerCount} finger joints)`;
         statusRobotEl.className = 'ok';
-        drawSubtitleBanner('Press Enter VR or Desktop 3D + Voice to talk with me!', 'Xbot Ready');
+        drawSubtitleBanner('Full-body rig active! Enter VR with hands or use Desktop Voice.', 'Xbot Ready');
       },
       undefined,
       (err) => {
-        console.error('Failed to load external Xbot.glb:', err);
-        statusRobotEl.textContent = 'Failed to load Xbot CDN';
+        statusRobotEl.textContent = 'Failed to load Xbot';
         statusRobotEl.className = 'err';
-        statusMsgEl.textContent = `Could not download Xbot.glb (${err.message}). Check internet connection.`;
-        drawSubtitleBanner('Could not load Xbot.glb from Three.js CDN', 'Error', '#f87171');
+        statusMsgEl.textContent = `Could not load external Xbot.glb: ${err.message}`;
       }
     );
 
-    function setLookAtTarget(targetName) {
-      robotState.lookTargetName = (targetName || 'teacher').toLowerCase();
+    // Zero-allocation Two-Bone Analytical IK Solver (World Space)
+    function solveTwoBoneIK(rootBone, midBone, endBone, targetWorldPos, poleWorldDir, l1, l2) {
+      if (!rootBone || !midBone || !endBone) return;
+      rootBone.quaternion.copy(rootBone.userData.restQuat);
+      midBone.quaternion.copy(midBone.userData.restQuat);
+      rootBone.parent.updateMatrixWorld(true);
+
+      rootBone.getWorldPosition(_ikS);
+      midBone.getWorldPosition(_ikE);
+      endBone.getWorldPosition(_ikW);
+
+      _ikDir.subVectors(targetWorldPos, _ikS);
+      let dist = _ikDir.length();
+      const minD = Math.abs(l1 - l2) + 0.012;
+      const maxD = l1 + l2 - 0.004;
+      dist = Math.max(minD, Math.min(maxD, dist));
+      if (dist < 1e-5) return;
+      _ikDir.normalize();
+
+      _ikOrtho.copy(poleWorldDir).addScaledVector(_ikDir, -poleWorldDir.dot(_ikDir));
+      if (_ikOrtho.lengthSq() < 1e-5) _ikOrtho.set(0, 1, 0).addScaledVector(_ikDir, -_ikDir.y);
+      _ikOrtho.normalize();
+
+      const cosA = THREE.MathUtils.clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1);
+      const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+      _ikTargetE.copy(_ikS).addScaledVector(_ikDir, l1 * cosA).addScaledVector(_ikOrtho, l1 * sinA);
+
+      _ikCurDir.subVectors(_ikE, _ikS).normalize();
+      _ikDesDir.subVectors(_ikTargetE, _ikS).normalize();
+      _ikQ1.setFromUnitVectors(_ikCurDir, _ikDesDir);
+
+      rootBone.parent.getWorldQuaternion(_ikInvParentQ).invert();
+      rootBone.getWorldQuaternion(_ikWorldQ).premultiply(_ikQ1);
+      rootBone.quaternion.copy(_ikInvParentQ).multiply(_ikWorldQ);
+      rootBone.updateMatrixWorld(true);
+
+      midBone.getWorldPosition(_ikE);
+      endBone.getWorldPosition(_ikW);
+      _ikCurDir.subVectors(_ikW, _ikE).normalize();
+      _ikDesDir.subVectors(targetWorldPos, _ikE).normalize();
+      if (_ikDesDir.lengthSq() < 1e-5) return;
+      _ikQ1.setFromUnitVectors(_ikCurDir, _ikDesDir);
+
+      midBone.parent.getWorldQuaternion(_ikInvParentQ).invert();
+      midBone.getWorldQuaternion(_ikWorldQ).premultiply(_ikQ1);
+      midBone.quaternion.copy(_ikInvParentQ).multiply(_ikWorldQ);
+      midBone.updateMatrixWorld(true);
     }
 
-    function resolveLookTargetPosition() {
-      const t = robotState.lookTargetName;
-      if (t === 'table') {
-        robotState.lookTargetPos.set(TABLE.x, TABLE.topY + 0.05, TABLE.z);
-        return;
-      }
-      if (t === 'rope') {
-        robotState.lookTargetPos.copy(ropePos[Math.floor(ROPE_NODES / 2)]);
-        return;
-      }
-      for (let i = 0; i < rigidObjects.length; i++) {
-        if (rigidObjects[i].id === t || rigidObjects[i].id.includes(t)) {
-          robotState.lookTargetPos.copy(rigidObjects[i].mesh.position);
-          return;
+    // Orient Xbot wrist to match desired forward + palm normal (zero allocations)
+    function applyWristOrientation(side, fwdDes, palmDes) {
+      const handBone = robot.bones[`${side}hand`];
+      if (!handBone) return;
+      const calib = robot.handCalib[side];
+
+      _ikBasisF.copy(fwdDes).normalize();
+      _ikBasisU.copy(palmDes).addScaledVector(_ikBasisF, -palmDes.dot(_ikBasisF));
+      if (_ikBasisU.lengthSq() < 1e-5) _ikBasisU.set(0, -1, 0);
+      _ikBasisU.normalize();
+      _ikBasisR.crossVectors(_ikBasisU, _ikBasisF).normalize();
+
+      _ikMatDes.makeBasis(_ikBasisR, _ikBasisU, _ikBasisF);
+      _ikMatRes.multiplyMatrices(_ikMatDes, calib.invRestBasisT);
+      _ikQ1.setFromRotationMatrix(_ikMatRes);
+
+      _ikWorldQ.copy(calib.restWorldQ).premultiply(_ikQ1);
+      handBone.parent.getWorldQuaternion(_ikInvParentQ).invert();
+      handBone.quaternion.copy(_ikInvParentQ).multiply(_ikWorldQ);
+    }
+
+    // Curl all 15 finger bones on a hand individually
+    function applyFingerCurls(side, curls) {
+      const fMap = robot.fingerBones[side];
+      for (let f = 0; f < FINGER_NAMES.length; f++) {
+        const list = fMap[FINGER_NAMES[f]];
+        if (!list) continue;
+        const c = curls[f];
+        for (let j = 0; j < list.length; j++) {
+          const item = list[j];
+          const weight = j === 0 ? 0.8 : j === 1 ? 1.05 : 0.75;
+          _ikQ1.setFromAxisAngle(item.curlAxis, c * weight * item.curlSign);
+          item.bone.quaternion.copy(item.restQuat).multiply(_ikQ1);
         }
-      }
-      // Default: look at teacher camera
-      if (renderer.xr.isPresenting) {
-        const xrCam = renderer.xr.getCamera();
-        xrCam.getWorldPosition(robotState.lookTargetPos);
-      } else {
-        robotState.lookTargetPos.copy(camera.position);
-      }
-    }
-
-    function updateRobotAnimation(dt, elapsedSec) {
-      if (robotState.mixer) {
-        robotState.mixer.update(dt);
-      }
-
-      // Compute desired look-at yaw & pitch relative to Xbot's head (~1.65m height at (0,0,-1.5))
-      resolveLookTargetPosition();
-      const dx = robotState.lookTargetPos.x - robotState.root.position.x;
-      const dy = robotState.lookTargetPos.y - 1.62;
-      const dz = robotState.lookTargetPos.z - robotState.root.position.z;
-      const horiz = Math.max(0.25, Math.sqrt(dx * dx + dz * dz));
-
-      const targetYaw = THREE.MathUtils.clamp(Math.atan2(dx, dz), -0.85, 0.85);
-      const targetPitch = THREE.MathUtils.clamp(-Math.atan2(dy, horiz), -0.5, 0.55);
-
-      const lerpAlpha = 1 - Math.exp(-6 * dt);
-      robotState.curYaw = THREE.MathUtils.lerp(robotState.curYaw, targetYaw, lerpAlpha);
-      robotState.curPitch = THREE.MathUtils.lerp(robotState.curPitch, targetPitch, lerpAlpha);
-
-      // Subtle speaking head nod when Gemini audio is playing
-      const speakNod = robotState.isSpeaking
-        ? Math.sin(elapsedSec * 12.0) * (0.03 + robotState.audioLevel * 0.08)
-        : 0;
-
-      const neck = robotState.bones.neck;
-      const head = robotState.bones.head;
-      if (neck) {
-        _e1.set(robotState.curPitch * 0.35 + speakNod * 0.4, robotState.curYaw * 0.35, 0);
-        _q1.setFromEuler(_e1);
-        neck.quaternion.multiply(_q1);
-      }
-      if (head) {
-        _e1.set(robotState.curPitch * 0.65 + speakNod, robotState.curYaw * 0.65, 0);
-        _q1.setFromEuler(_e1);
-        head.quaternion.multiply(_q1);
       }
     }
 
@@ -592,9 +757,7 @@
        8. GRABBABLE RIGID OBJECTS (3 BALLS + 3 CUBES) & VERLET ROPE
        ========================================================================= */
     const rigidObjects = [];
-    const BALL_RADIUS = 0.045;
-    const CUBE_SIZE = 0.08;
-    const CUBE_HALF = CUBE_SIZE * 0.5;
+    const BALL_RADIUS = 0.045, CUBE_SIZE = 0.08, CUBE_HALF = 0.04;
     const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 20, 16);
     const cubeGeo = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
 
@@ -616,14 +779,10 @@
       mesh.receiveShadow = true;
       scene.add(mesh);
       rigidObjects.push({
-        id: def.id,
-        type: def.type,
-        mesh,
+        id: def.id, type: def.type, mesh,
         radius: isBall ? BALL_RADIUS : CUBE_HALF * 1.25,
         halfExtent: isBall ? BALL_RADIUS : CUBE_HALF,
-        vel: new THREE.Vector3(),
-        angVel: new THREE.Vector3(),
-        grabbedBy: null
+        vel: new THREE.Vector3(), angVel: new THREE.Vector3(), grabbedBy: null
       });
     });
 
@@ -637,7 +796,6 @@
       for (let i = 0; i < rigidObjects.length; i++) {
         const obj = rigidObjects[i];
         if (obj.grabbedBy) continue;
-
         obj.vel.y -= 9.81 * dt;
         obj.mesh.position.addScaledVector(obj.vel, dt);
         obj.mesh.updateMatrixWorld(false);
@@ -661,8 +819,7 @@
         }
         if (grounded) {
           const friction = obj.type === 'ball' ? 0.96 : 0.84;
-          obj.vel.x *= friction;
-          obj.vel.z *= friction;
+          obj.vel.x *= friction; obj.vel.z *= friction;
           if (Math.abs(obj.vel.x) < 0.01) obj.vel.x = 0;
           if (Math.abs(obj.vel.z) < 0.01) obj.vel.z = 0;
           if (obj.type === 'ball') {
@@ -673,10 +830,7 @@
               obj.mesh.quaternion.premultiply(_q1).normalize();
             }
           }
-        } else {
-          obj.vel.x *= 0.997;
-          obj.vel.z *= 0.997;
-        }
+        } else { obj.vel.x *= 0.997; obj.vel.z *= 0.997; }
       }
 
       for (let i = 0; i < rigidObjects.length; i++) {
@@ -685,23 +839,19 @@
           const b = rigidObjects[j];
           if (a.grabbedBy && b.grabbedBy) continue;
           _v1.subVectors(b.mesh.position, a.mesh.position);
-          const distSq = _v1.lengthSq();
-          const minDist = a.radius + b.radius;
+          const distSq = _v1.lengthSq(), minDist = a.radius + b.radius;
           if (distSq < minDist * minDist && distSq > 1e-8) {
-            const dist = Math.sqrt(distSq);
-            const overlap = minDist - dist;
+            const dist = Math.sqrt(distSq), overlap = minDist - dist;
             _v1.divideScalar(dist);
-            if (!a.grabbedBy && !b.grabbedBy) {
-              a.mesh.position.addScaledVector(_v1, -overlap * 0.5);
-              b.mesh.position.addScaledVector(_v1,  overlap * 0.5);
-            } else if (a.grabbedBy) b.mesh.position.addScaledVector(_v1, overlap);
+            if (!a.grabbedBy && !b.grabbedBy) { a.mesh.position.addScaledVector(_v1, -overlap * 0.5); b.mesh.position.addScaledVector(_v1, overlap * 0.5); }
+            else if (a.grabbedBy) b.mesh.position.addScaledVector(_v1, overlap);
             else a.mesh.position.addScaledVector(_v1, -overlap);
             _v2.subVectors(b.vel, a.vel);
             const relVel = _v2.dot(_v1);
             if (relVel < 0) {
               const jImp = -0.65 * relVel;
               if (!a.grabbedBy) a.vel.addScaledVector(_v1, -jImp);
-              if (!b.grabbedBy) b.vel.addScaledVector(_v1,  jImp);
+              if (!b.grabbedBy) b.vel.addScaledVector(_v1, jImp);
             }
           }
         }
@@ -714,16 +864,13 @@
     for (let i = 0; i < ROPE_NODES; i++) {
       const t = i / (ROPE_NODES - 1);
       const p = new THREE.Vector3(-0.32 + t * 0.60, TABLE.topY + ROPE_RADIUS, -0.49 + Math.sin(t * Math.PI * 2) * 0.045);
-      ropePos.push(p);
-      ropePrev.push(p.clone());
+      ropePos.push(p); ropePrev.push(p.clone());
     }
     const ropeMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.7 });
     const ropeNodeMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(ROPE_RADIUS, 10, 8), ropeMat, ROPE_NODES);
     const ropeSegMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(ROPE_RADIUS * 0.9, ROPE_RADIUS * 0.9, 1, 10, 1), ropeMat, ROPE_SEGS);
-    ropeNodeMesh.frustumCulled = false;
-    ropeSegMesh.frustumCulled = false;
-    ropeNodeMesh.castShadow = true;
-    ropeSegMesh.castShadow = true;
+    ropeNodeMesh.frustumCulled = false; ropeSegMesh.frustumCulled = false;
+    ropeNodeMesh.castShadow = true; ropeSegMesh.castShadow = true;
     scene.add(ropeNodeMesh, ropeSegMesh);
 
     function updateRopePhysics(dt) {
@@ -733,16 +880,14 @@
           if (ropePinnedBy[i]) { ropePrev[i].copy(ropePos[i]); continue; }
           const p = ropePos[i], prev = ropePrev[i];
           const vx = (p.x - prev.x) * 0.985, vy = (p.y - prev.y) * 0.985, vz = (p.z - prev.z) * 0.985;
-          prev.copy(p);
-          p.x += vx; p.y += vy + gTerm; p.z += vz;
+          prev.copy(p); p.x += vx; p.y += vy + gTerm; p.z += vz;
         }
         for (let iter = 0; iter < 8; iter++) {
           for (let i = 0; i < ROPE_SEGS; i++) {
             const pA = ropePos[i], pB = ropePos[i + 1];
             const pinA = ropePinnedBy[i] !== null, pinB = ropePinnedBy[i + 1] !== null;
             if (pinA && pinB) continue;
-            _v1.subVectors(pB, pA);
-            const dist = _v1.length();
+            _v1.subVectors(pB, pA); const dist = _v1.length();
             if (dist < 1e-6) continue;
             const diff = (dist - ROPE_SEG_LEN) / dist;
             if (!pinA && !pinB) { pA.addScaledVector(_v1, diff * 0.5); pB.addScaledVector(_v1, -diff * 0.5); }
@@ -754,8 +899,7 @@
             const p = ropePos[i], prev = ropePrev[i];
             let touch = false;
             if (p.y < r) { p.y = r; touch = true; }
-            if (p.x > TABLE.minX - r && p.x < TABLE.maxX + r &&
-                p.z > TABLE.minZ - r && p.z < TABLE.maxZ + r &&
+            if (p.x > TABLE.minX - r && p.x < TABLE.maxX + r && p.z > TABLE.minZ - r && p.z < TABLE.maxZ + r &&
                 p.y > TABLE.bottomY - r && p.y < TABLE.topY + r) {
               const dTop = (TABLE.topY + r) - p.y, dBot = p.y - (TABLE.bottomY - r);
               const dL = p.x - (TABLE.minX - r), dR = (TABLE.maxX + r) - p.x;
@@ -795,12 +939,48 @@
     updateRopeVisuals();
 
     /* =========================================================================
-       9. TRAINING FILE (train.txt) — GITHUB REST API + LOCALSTORAGE FALLBACK
+       9. REPO STORAGE: train.txt & clips.json (GITHUB REST API + LOCALSTORAGE)
        ========================================================================= */
-    const trainState = {
-      content: '',
-      sha: null,
-      lastLesson: ''
+    const repoState = {
+      trainText: '',
+      trainSha: null,
+      lastLesson: '',
+      clips: {},
+      clipsSha: null
+    };
+
+    // Starter motion clips so Xbot can wave or nod immediately before custom recording
+    const STARTER_CLIPS = {
+      wave_hello: {
+        duration: 2.0,
+        frames: [
+          { t: 0.0, crouch: 0.02, lean: [0.02, 0], yaw: 0, pitch: 0,
+            l: { p: [0.24, 0.92, -1.42], f: [0, -0.85, 0.52], n: [-0.85, 0, 0.52], c: [0.25, 0.3, 0.35, 0.4, 0.45] },
+            r: { p: [-0.24, 0.92, -1.42], f: [0, -0.85, 0.52], n: [0.85, 0, 0.52], c: [0.25, 0.3, 0.35, 0.4, 0.45] } },
+          { t: 0.5, crouch: 0.04, lean: [0.03, -0.05], yaw: 0.08, pitch: -0.05,
+            l: { p: [0.24, 0.95, -1.42], f: [0, -0.8, 0.6], n: [-0.8, 0, 0.6], c: [0.2, 0.25, 0.3, 0.35, 0.4] },
+            r: { p: [-0.36, 1.56, -1.24], f: [-0.2, 0.96, 0.15], n: [0, -0.15, 0.98], c: [0.05, 0.05, 0.05, 0.05, 0.05] } },
+          { t: 0.9, crouch: 0.02, lean: [0.02, 0.04], yaw: -0.05, pitch: -0.05,
+            l: { p: [0.24, 0.95, -1.42], f: [0, -0.8, 0.6], n: [-0.8, 0, 0.6], c: [0.2, 0.25, 0.3, 0.35, 0.4] },
+            r: { p: [-0.18, 1.58, -1.24], f: [0.25, 0.94, 0.15], n: [0, -0.15, 0.98], c: [0.05, 0.05, 0.05, 0.05, 0.05] } },
+          { t: 1.3, crouch: 0.03, lean: [0.02, -0.04], yaw: 0.05, pitch: -0.05,
+            l: { p: [0.24, 0.95, -1.42], f: [0, -0.8, 0.6], n: [-0.8, 0, 0.6], c: [0.2, 0.25, 0.3, 0.35, 0.4] },
+            r: { p: [-0.36, 1.56, -1.24], f: [-0.2, 0.96, 0.15], n: [0, -0.15, 0.98], c: [0.05, 0.05, 0.05, 0.05, 0.05] } },
+          { t: 2.0, crouch: 0.0, lean: [0, 0], yaw: 0, pitch: 0,
+            l: { p: [0.24, 0.92, -1.42], f: [0, -0.85, 0.52], n: [-0.85, 0, 0.52], c: [0.25, 0.3, 0.35, 0.4, 0.45] },
+            r: { p: [-0.24, 0.92, -1.42], f: [0, -0.85, 0.52], n: [0.85, 0, 0.52], c: [0.25, 0.3, 0.35, 0.4, 0.45] } }
+        ]
+      },
+      nod_agree: {
+        duration: 1.1,
+        frames: [
+          { t: 0.0, crouch: 0.0, lean: [0, 0], yaw: 0, pitch: 0 },
+          { t: 0.28, crouch: 0.04, lean: [0.05, 0], yaw: 0, pitch: 0.28 },
+          { t: 0.55, crouch: 0.01, lean: [0.01, 0], yaw: 0, pitch: -0.05 },
+          { t: 0.82, crouch: 0.03, lean: [0.04, 0], yaw: 0, pitch: 0.22 },
+          { t: 1.1, crouch: 0.0, lean: [0, 0], yaw: 0, pitch: 0 }
+        ]
+      }
     };
 
     function utf8ToBase64(str) {
@@ -817,109 +997,89 @@
       return new TextDecoder().decode(bytes);
     }
 
-    async function loadTrainTxt() {
+    async function fetchRepoFile(path) {
       const { ghToken, ghRepo } = getConfig();
-      // 1. Try GitHub Contents API if repo is configured (captures sha for committing)
       if (ghRepo && ghRepo.includes('/')) {
         try {
           const headers = { Accept: 'application/vnd.github+json' };
           if (ghToken) headers.Authorization = `Bearer ${ghToken}`;
-          const res = await fetch(`https://api.github.com/repos/${ghRepo}/contents/train.txt`, { headers });
+          const res = await fetch(`https://api.github.com/repos/${ghRepo}/contents/${path}`, { headers });
           if (res.ok) {
             const data = await res.json();
-            trainState.sha = data.sha;
-            trainState.content = base64ToUtf8(data.content || '');
-            localStorage.setItem(LOCAL_TRAIN_KEY, trainState.content);
-            statusTrainEl.textContent = `Loaded from GitHub (${trainState.content.split('\n').filter(Boolean).length} lines)`;
-            statusTrainEl.className = 'ok';
-            return;
+            return { text: base64ToUtf8(data.content || ''), sha: data.sha };
           }
-        } catch (e) {
-          console.warn('GitHub train.txt fetch failed:', e);
-        }
+        } catch (e) { console.warn(`GitHub fetch ${path} failed:`, e); }
       }
-
-      // 2. Fallback: fetch ./train.txt from same GitHub Pages origin
       try {
-        const res = await fetch('./train.txt', { cache: 'no-store' });
-        if (res.ok) {
-          trainState.content = await res.text();
-          localStorage.setItem(LOCAL_TRAIN_KEY, trainState.content);
-          statusTrainEl.textContent = `Loaded ./train.txt (${trainState.content.split('\n').filter(Boolean).length} lines)`;
-          statusTrainEl.className = 'ok';
-          return;
-        }
-      } catch (e) {
-        console.warn('./train.txt fetch failed:', e);
-      }
-
-      // 3. Fallback: localStorage
-      trainState.content = localStorage.getItem(LOCAL_TRAIN_KEY) || '2026-12-07 | init | Be friendly, attentive, and follow the teacher.';
-      statusTrainEl.textContent = 'Using local backup';
-      statusTrainEl.className = 'warn';
+        const res = await fetch(`./${path}`, { cache: 'no-store' });
+        if (res.ok) return { text: await res.text(), sha: null };
+      } catch (_) {}
+      return null;
     }
 
-    async function commitTrainTxtToGitHub() {
+    async function commitRepoFile(path, contentText, shaKey, commitMessage) {
       const { ghToken, ghRepo } = getConfig();
-      localStorage.setItem(LOCAL_TRAIN_KEY, trainState.content);
-
       if (!ghToken || !ghRepo || !ghRepo.includes('/')) {
-        statusTrainEl.textContent = 'Saved locally (enter GitHub token + repo to push)';
-        statusTrainEl.className = 'warn';
-        return { ok: true, remote: false, note: 'Saved in localStorage (no GitHub token/repo configured).' };
+        return { ok: true, remote: false };
       }
-
-      const url = `https://api.github.com/repos/${ghRepo}/contents/train.txt`;
+      const url = `https://api.github.com/repos/${ghRepo}/contents/${path}`;
       const headers = {
         Accept: 'application/vnd.github+json',
         Authorization: `Bearer ${ghToken}`,
         'Content-Type': 'application/json'
       };
-
-      const doPut = async () => {
-        const body = {
-          message: `Update train.txt lesson (${new Date().toISOString().slice(0, 10)})`,
-          content: utf8ToBase64(trainState.content)
-        };
-        if (trainState.sha) body.sha = trainState.sha;
+      const putOnce = async () => {
+        const body = { message: commitMessage, content: utf8ToBase64(contentText) };
+        if (repoState[shaKey]) body.sha = repoState[shaKey];
         return fetch(url, { method: 'PUT', headers, body: JSON.stringify(body) });
       };
-
       try {
-        // Refresh sha if we don't have one yet
-        if (!trainState.sha) {
-          const getRes = await fetch(url, { headers });
-          if (getRes.ok) {
-            const existing = await getRes.json();
-            trainState.sha = existing.sha;
-          }
+        if (!repoState[shaKey]) {
+          const g = await fetch(url, { headers });
+          if (g.ok) repoState[shaKey] = (await g.json()).sha;
         }
-        let res = await doPut();
+        let res = await putOnce();
         if (res.status === 409) {
-          // Conflict: fetch newest sha and retry once
-          const getRes = await fetch(url, { headers });
-          if (getRes.ok) {
-            const existing = await getRes.json();
-            trainState.sha = existing.sha;
-            res = await doPut();
-          }
+          const g = await fetch(url, { headers });
+          if (g.ok) { repoState[shaKey] = (await g.json()).sha; res = await putOnce(); }
         }
-        if (!res.ok) {
-          const errText = await res.text();
-          throw new Error(`GitHub ${res.status}: ${errText.slice(0, 120)}`);
-        }
+        if (!res.ok) throw new Error(`GitHub ${res.status}`);
         const saved = await res.json();
-        trainState.sha = saved.content?.sha || trainState.sha;
-        statusTrainEl.textContent = `Synced to GitHub (${trainState.content.split('\n').filter(Boolean).length} lines)`;
-        statusTrainEl.className = 'ok';
+        repoState[shaKey] = saved.content?.sha || repoState[shaKey];
         return { ok: true, remote: true };
       } catch (e) {
-        console.error('GitHub commit error:', e);
-        statusTrainEl.textContent = 'Local save OK (GitHub push failed)';
-        statusTrainEl.className = 'err';
-        appendLog('System', `GitHub push failed: ${e.message}`);
+        appendLog('System', `GitHub push ${path} failed: ${e.message}`);
         return { ok: false, error: e.message };
       }
+    }
+
+    async function loadRepoFiles() {
+      const tFile = await fetchRepoFile('train.txt');
+      if (tFile) {
+        repoState.trainText = tFile.text;
+        repoState.trainSha = tFile.sha;
+        localStorage.setItem(LOCAL_TRAIN_KEY, tFile.text);
+      } else {
+        repoState.trainText = localStorage.getItem(LOCAL_TRAIN_KEY) ||
+          '2026-12-07 | init | Be expressive with your whole body, polite, and concise.';
+      }
+
+      const cFile = await fetchRepoFile('clips.json');
+      let loadedClips = {};
+      if (cFile) {
+        try { loadedClips = JSON.parse(cFile.text); repoState.clipsSha = cFile.sha; }
+        catch (_) {}
+      } else {
+        try { loadedClips = JSON.parse(localStorage.getItem(LOCAL_CLIPS_KEY) || '{}'); }
+        catch (_) {}
+      }
+      repoState.clips = Object.assign({}, STARTER_CLIPS, loadedClips);
+      localStorage.setItem(LOCAL_CLIPS_KEY, JSON.stringify(repoState.clips));
+
+      const lineCount = repoState.trainText.split('\n').filter(Boolean).length;
+      const clipCount = Object.keys(repoState.clips).length;
+      statusTrainEl.textContent = `${lineCount} lessons, ${clipCount} motion clips`;
+      statusTrainEl.className = 'ok';
     }
 
     async function appendLesson(lessonText, context = 'voice_lesson') {
@@ -927,748 +1087,32 @@
       const clean = String(lessonText || '').replace(/\r?\n/g, ' ').trim();
       if (!clean) return { ok: false, error: 'Empty lesson' };
       const line = `${dateStr} | ${context} | ${clean}`;
-      trainState.content = trainState.content.trimEnd()
-        ? `${trainState.content.trimEnd()}\n${line}\n`
-        : `${line}\n`;
-      trainState.lastLesson = clean;
+      repoState.trainText = repoState.trainText.trimEnd() ? `${repoState.trainText.trimEnd()}\n${line}\n` : `${line}\n`;
+      repoState.lastLesson = clean;
+      localStorage.setItem(LOCAL_TRAIN_KEY, repoState.trainText);
       appendLog('System', `Saved lesson: "${clean}"`);
       drawSubtitleBanner(`Lesson saved: "${clean}"`, 'train.txt updated', '#34d399');
-      return commitTrainTxtToGitHub();
+      return commitRepoFile('train.txt', repoState.trainText, 'trainSha', `Add lesson (${dateStr})`);
     }
 
-    loadTrainTxt();
+    async function saveClipsToRepo(clipName) {
+      const jsonStr = JSON.stringify(repoState.clips, null, 2);
+      localStorage.setItem(LOCAL_CLIPS_KEY, jsonStr);
+      appendLog('System', `Saved motion clip "${clipName}" (${repoState.clips[clipName].frames.length} keyframes).`);
+      return commitRepoFile('clips.json', jsonStr, 'clipsSha', `Save motion clip ${clipName}`);
+    }
+
+    loadRepoFiles();
 
     /* =========================================================================
-       10. GEMINI 4 LIVE WEBSOCKET + MICROPHONE (16kHz PCM) + AUDIO OUTPUT (24kHz)
-       ========================================================================= */
-    const geminiState = {
-      ws: null,
-      connected: false,
-      setupDone: false,
-      micEnabled: true,
-      micStream: null,
-      micCtx: null,
-      micNode: null,
-      playCtx: null,
-      nextPlayTime: 0,
-      activeSources: [],
-      subtitleBuf: '',
-      clearSubtitleOnNext: false
-    };
-
-    const GEMINI_TOOLS = [{
-      functionDeclarations: [
-        {
-          name: 'save_lesson',
-          description: 'Save a rule, correction, or lesson taught by the teacher into train.txt so the robot remembers it permanently.',
-          parameters: {
-            type: 'OBJECT',
-            properties: {
-              text: { type: 'STRING', description: 'Concise lesson rule in plain text.' }
-            },
-            required: ['text']
-          }
-        },
-        {
-          name: 'look_at',
-          description: 'Turn the robot head to look at a target in the VR room.',
-          parameters: {
-            type: 'OBJECT',
-            properties: {
-              target: {
-                type: 'STRING',
-                description: 'One of: teacher, table, rope, ball_red, ball_blue, ball_yellow, cube_green, cube_purple, cube_orange'
-              }
-            },
-            required: ['target']
-          }
-        },
-        {
-          name: 'start_imitation',
-          description: 'Start watching and imitating the teacher body movements (Phase 3 motion capture).',
-          parameters: {
-            type: 'OBJECT',
-            properties: { clip_name: { type: 'STRING' } },
-            required: ['clip_name']
-          }
-        },
-        {
-          name: 'stop_imitation',
-          description: 'Stop imitating and save the recorded motion clip.',
-          parameters: { type: 'OBJECT', properties: {} }
-        },
-        {
-          name: 'play_clip',
-          description: 'Replay a saved motion clip.',
-          parameters: {
-            type: 'OBJECT',
-            properties: {
-              name: { type: 'STRING' },
-              speed: { type: 'NUMBER' },
-              amplitude: { type: 'NUMBER' },
-              joint_offsets: { type: 'STRING' }
-            },
-            required: ['name']
-          }
-        },
-        {
-          name: 'grab_object',
-          description: 'Have the robot reach for and grab an object on the table.',
-          parameters: {
-            type: 'OBJECT',
-            properties: { object_id: { type: 'STRING' } },
-            required: ['object_id']
-          }
-        },
-        {
-          name: 'release_object',
-          description: 'Release whatever object the robot is currently holding.',
-          parameters: { type: 'OBJECT', properties: {} }
-        }
-      ]
-    }];
-
-    function buildSystemInstruction() {
-      return [
-        'You are Xbot, a friendly humanoid robot student standing 1.5 meters in front of your human teacher inside a VR classroom.',
-        'Between you and the teacher is a low table holding 3 balls (ball_red, ball_blue, ball_yellow), 3 cubes (cube_green, cube_purple, cube_orange), and 1 rope (rope).',
-        'Speak naturally, warmly, and concisely like an eager learner talking to a teacher.',
-        'You MUST follow every lesson stored in train.txt below:',
-        '--- BEGIN train.txt ---',
-        trainState.content || '(empty)',
-        '--- END train.txt ---',
-        'Available tools: use look_at(target) frequently when referring to the teacher, table, or objects; use save_lesson(text) whenever the teacher corrects you or gives you a rule to remember.',
-        'Note: Full arm IK imitation and object grabbing are arriving in Phase 3; if asked to imitate or grab an object right now, call the tool and cheerfully mention your arm actuators are being calibrated for Phase 3 while looking at the target.'
-      ].join('\n');
-    }
-
-    function ensureAudioPlaybackCtx() {
-      if (!geminiState.playCtx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        geminiState.playCtx = new AudioCtx({ sampleRate: 24000 });
-      }
-      if (geminiState.playCtx.state === 'suspended') {
-        geminiState.playCtx.resume();
-      }
-    }
-
-    function stopAllOutputAudio() {
-      for (let i = 0; i < geminiState.activeSources.length; i++) {
-        try { geminiState.activeSources[i].stop(); } catch (_) {}
-      }
-      geminiState.activeSources.length = 0;
-      if (geminiState.playCtx) {
-        geminiState.nextPlayTime = geminiState.playCtx.currentTime;
-      }
-      robotState.isSpeaking = false;
-      robotState.audioLevel = 0;
-    }
-
-    function playPcm24kBase64(b64) {
-      ensureAudioPlaybackCtx();
-      const ctx = geminiState.playCtx;
-      const bin = atob(b64);
-      const len = bin.length;
-      const bytes = new Uint8Array(len);
-      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
-
-      const sampleCount = Math.floor(len / 2);
-      if (sampleCount === 0) return;
-
-      const audioBuf = ctx.createBuffer(1, sampleCount, 24000);
-      const channel = audioBuf.getChannelData(0);
-      const view = new DataView(bytes.buffer);
-      let sumSq = 0;
-      for (let i = 0; i < sampleCount; i++) {
-        const s = view.getInt16(i * 2, true) / 32768;
-        channel[i] = s;
-        sumSq += s * s;
-      }
-      robotState.audioLevel = Math.min(1, Math.sqrt(sumSq / sampleCount) * 4.5);
-
-      const src = ctx.createBufferSource();
-      src.buffer = audioBuf;
-      src.connect(ctx.destination);
-
-      const now = ctx.currentTime;
-      if (geminiState.nextPlayTime < now + 0.01) {
-        geminiState.nextPlayTime = now + 0.03;
-      }
-      src.start(geminiState.nextPlayTime);
-      geminiState.nextPlayTime += audioBuf.duration;
-      robotState.isSpeaking = true;
-
-      geminiState.activeSources.push(src);
-      src.onended = () => {
-        const idx = geminiState.activeSources.indexOf(src);
-        if (idx !== -1) geminiState.activeSources.splice(idx, 1);
-        if (geminiState.activeSources.length === 0) {
-          robotState.isSpeaking = false;
-          robotState.audioLevel = 0;
-        }
-      };
-    }
-
-    // Inline AudioWorklet that resamples device mic (e.g. 48kHz) -> 16kHz PCM16 LE chunks
-    const WORKLET_CODE = `
-      class Pcm16Downsampler extends AudioWorkletProcessor {
-        constructor() {
-          super();
-          this.phase = 0;
-          this.chunk = new Int16Array(1600);
-          this.offset = 0;
-        }
-        process(inputs) {
-          const input = inputs[0];
-          if (!input || !input[0]) return true;
-          const samples = input[0];
-          const ratio = sampleRate / 16000;
-          while (this.phase < samples.length) {
-            const idx = Math.floor(this.phase);
-            const frac = this.phase - idx;
-            const s0 = samples[idx];
-            const s1 = idx + 1 < samples.length ? samples[idx + 1] : s0;
-            const val = Math.max(-1, Math.min(1, s0 + (s1 - s0) * frac));
-            this.chunk[this.offset++] = val < 0 ? val * 32768 : val * 32767;
-            if (this.offset >= this.chunk.length) {
-              const out = this.chunk.buffer.slice(0);
-              this.port.postMessage(out, [out]);
-              this.offset = 0;
-            }
-            this.phase += ratio;
-          }
-          this.phase -= samples.length;
-          return true;
-        }
-      }
-      registerProcessor('pcm16-downsampler', Pcm16Downsampler);
-    `;
-
-    function sendAudioBufferToGemini(arrayBuffer) {
-      if (!geminiState.connected || !geminiState.setupDone || !geminiState.micEnabled) return;
-      if (!geminiState.ws || geminiState.ws.readyState !== WebSocket.OPEN) return;
-      const bytes = new Uint8Array(arrayBuffer);
-      let bin = '';
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      geminiState.ws.send(JSON.stringify({
-        realtimeInput: {
-          audio: {
-            mimeType: 'audio/pcm;rate=16000',
-            data: btoa(bin)
-          }
-        }
-      }));
-    }
-
-    async function startMicrophone() {
-      if (geminiState.micStream) return true;
-      try {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error('Microphone API not available in this browser context.');
-        }
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            channelCount: 1,
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-          }
-        });
-        geminiState.micStream = stream;
-
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        const micCtx = new AudioCtx();
-        geminiState.micCtx = micCtx;
-        if (micCtx.state === 'suspended') await micCtx.resume();
-
-        const source = micCtx.createMediaStreamSource(stream);
-
-        if (micCtx.audioWorklet) {
-          const blob = new Blob([WORKLET_CODE], { type: 'application/javascript' });
-          const url = URL.createObjectURL(blob);
-          await micCtx.audioWorklet.addModule(url);
-          URL.revokeObjectURL(url);
-          const worklet = new AudioWorkletNode(micCtx, 'pcm16-downsampler');
-          worklet.port.onmessage = (ev) => sendAudioBufferToGemini(ev.data);
-          // Connect through zero-gain node so audio graph stays active without local mic echo
-          const silent = micCtx.createGain();
-          silent.gain.value = 0;
-          source.connect(worklet);
-          worklet.connect(silent);
-          silent.connect(micCtx.destination);
-          geminiState.micNode = worklet;
-        } else {
-          // ScriptProcessor fallback
-          const proc = micCtx.createScriptProcessor(4096, 1, 1);
-          let phase = 0;
-          proc.onaudioprocess = (e) => {
-            const inp = e.inputBuffer.getChannelData(0);
-            const ratio = micCtx.sampleRate / 16000;
-            const out = new Int16Array(Math.floor(inp.length / ratio) + 1);
-            let n = 0;
-            while (phase < inp.length && n < out.length) {
-              const s = Math.max(-1, Math.min(1, inp[Math.floor(phase)]));
-              out[n++] = s < 0 ? s * 32768 : s * 32767;
-              phase += ratio;
-            }
-            phase -= inp.length;
-            sendAudioBufferToGemini(out.buffer.slice(0, n * 2));
-          };
-          const silent = micCtx.createGain();
-          silent.gain.value = 0;
-          source.connect(proc);
-          proc.connect(silent);
-          silent.connect(micCtx.destination);
-          geminiState.micNode = proc;
-        }
-        return true;
-      } catch (err) {
-        console.warn('Mic access error:', err);
-        statusMsgEl.textContent = `Mic warning: ${err.message} — you can still type using the keyboard!`;
-        appendLog('System', `Mic unavailable (${err.message}). Use text input instead.`);
-        drawSubtitleBanner('Mic denied/unavailable — use the Keyboard to chat', 'Mic Warning', '#fbbf24');
-        return false;
-      }
-    }
-
-    async function handleGeminiToolCall(toolCall) {
-      const calls = toolCall.functionCalls || [];
-      const functionResponses = [];
-
-      for (const call of calls) {
-        const args = call.args || {};
-        let resultObj = { status: 'ok' };
-
-        if (call.name === 'save_lesson') {
-          const res = await appendLesson(args.text, 'gemini_tool');
-          resultObj = res.ok
-            ? { status: 'saved', remote: res.remote, lesson: args.text }
-            : { status: 'saved_locally', warning: res.error };
-        } else if (call.name === 'look_at') {
-          setLookAtTarget(args.target);
-          resultObj = { status: 'looking_at', target: args.target };
-        } else if (call.name === 'start_imitation' || call.name === 'stop_imitation' ||
-                   call.name === 'play_clip' || call.name === 'grab_object' || call.name === 'release_object') {
-          appendLog('System', `Tool ${call.name}(${JSON.stringify(args)}) queued for Phase 3.`);
-          resultObj = { status: 'phase3_pending', note: `${call.name} is ready to be wired in Phase 3.` };
-        } else {
-          resultObj = { status: 'unknown_tool' };
-        }
-
-        functionResponses.push({
-          id: call.id,
-          name: call.name,
-          response: resultObj
-        });
-      }
-
-      if (geminiState.ws && geminiState.ws.readyState === WebSocket.OPEN) {
-        geminiState.ws.send(JSON.stringify({
-          toolResponse: { functionResponses }
-        }));
-      }
-    }
-
-    function sendTextToGemini(text) {
-      const clean = (text || '').trim();
-      if (!clean) return;
-      appendLog('You', clean);
-      if (!geminiState.connected || !geminiState.setupDone || !geminiState.ws || geminiState.ws.readyState !== WebSocket.OPEN) {
-        appendLog('System', 'Not connected to Gemini 4 Live yet. Check your API key.');
-        drawSubtitleBanner('Not connected to Gemini 4 Live — enter API key in Setup', 'Disconnected', '#f87171');
-        return;
-      }
-      geminiState.ws.send(JSON.stringify({
-        realtimeInput: { text: clean }
-      }));
-    }
-
-    async function connectGeminiLive(initialPrompt = '') {
-      saveConfig();
-      await loadTrainTxt();
-      ensureAudioPlaybackCtx();
-
-      const { geminiKey, geminiModel } = getConfig();
-      if (!geminiKey) {
-        statusGeminiEl.textContent = 'Missing Gemini API Key';
-        statusGeminiEl.className = 'err';
-        statusMsgEl.textContent = 'Enter your Gemini API Key to enable voice & text chat.';
-        drawSubtitleBanner('Enter your Gemini API Key in Setup to talk with me!', 'API Key Missing', '#fbbf24');
-        return false;
-      }
-
-      if (geminiState.ws && (geminiState.ws.readyState === WebSocket.OPEN || geminiState.ws.readyState === WebSocket.CONNECTING)) {
-        if (initialPrompt && geminiState.setupDone) sendTextToGemini(initialPrompt);
-        return true;
-      }
-
-      await startMicrophone();
-
-      statusGeminiEl.textContent = 'Connecting...';
-      statusGeminiEl.className = 'warn';
-      drawSubtitleBanner(`Connecting to ${geminiModel}...`, 'Connecting', '#fbbf24');
-
-      const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(geminiKey)}`;
-
-      return new Promise((resolve) => {
-        let settled = false;
-        const ws = new WebSocket(wsUrl);
-        geminiState.ws = ws;
-        geminiState.setupDone = false;
-
-        ws.onopen = () => {
-          geminiState.connected = true;
-          const modelId = geminiModel.startsWith('models/') ? geminiModel : `models/${geminiModel}`;
-          // Omit thinkingConfig to stay in fast default mode (lowest latency + reliable tool calls)
-          const setupPayload = {
-            setup: {
-              model: modelId,
-              generationConfig: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: { voiceName: 'Puck' }
-                  }
-                }
-              },
-              systemInstruction: {
-                parts: [{ text: buildSystemInstruction() }]
-              },
-              inputAudioTranscription: {},
-              outputAudioTranscription: {},
-              tools: GEMINI_TOOLS
-            }
-          };
-          ws.send(JSON.stringify(setupPayload));
-        };
-
-        ws.onmessage = async (evt) => {
-          let rawText = '';
-          if (evt.data instanceof Blob) rawText = await evt.data.text();
-          else rawText = evt.data;
-
-          let msg;
-          try { msg = JSON.parse(rawText); } catch { return; }
-
-          if (msg.setupComplete !== undefined) {
-            geminiState.setupDone = true;
-            statusGeminiEl.textContent = `Connected (${geminiModel})`;
-            statusGeminiEl.className = 'ok';
-            appendLog('System', `Connected to ${geminiModel}. Speak or type!`);
-            drawSubtitleBanner("I'm listening! Say hello or teach me a rule.", 'Xbot (Live)', '#34d399');
-            if (initialPrompt) {
-              sendTextToGemini(initialPrompt);
-            }
-            if (!settled) { settled = true; resolve(true); }
-            return;
-          }
-
-          if (msg.toolCall) {
-            handleGeminiToolCall(msg.toolCall);
-          }
-
-          const sc = msg.serverContent;
-          if (sc) {
-            if (sc.interrupted) {
-              stopAllOutputAudio();
-              geminiState.clearSubtitleOnNext = true;
-            }
-            if (sc.inputTranscription && sc.inputTranscription.text) {
-              const t = sc.inputTranscription.text.trim();
-              if (t) appendLog('You', t);
-            }
-            if (sc.outputTranscription && sc.outputTranscription.text) {
-              if (geminiState.clearSubtitleOnNext) {
-                geminiState.subtitleBuf = '';
-                geminiState.clearSubtitleOnNext = false;
-              }
-              geminiState.subtitleBuf += sc.outputTranscription.text;
-              drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini 4 Live)', '#38bdf8');
-            }
-            if (sc.modelTurn && sc.modelTurn.parts) {
-              for (const part of sc.modelTurn.parts) {
-                if (part.inlineData && part.inlineData.data &&
-                    (!part.inlineData.mimeType || part.inlineData.mimeType.startsWith('audio/pcm'))) {
-                  playPcm24kBase64(part.inlineData.data);
-                } else if (part.text) {
-                  if (geminiState.clearSubtitleOnNext) {
-                    geminiState.subtitleBuf = '';
-                    geminiState.clearSubtitleOnNext = false;
-                  }
-                  geminiState.subtitleBuf += part.text;
-                  drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini 4 Live)', '#38bdf8');
-                }
-              }
-            }
-            if (sc.turnComplete) {
-              if (geminiState.subtitleBuf.trim()) {
-                appendLog('Xbot', geminiState.subtitleBuf.trim());
-              }
-              geminiState.clearSubtitleOnNext = true;
-            }
-          }
-        };
-
-        ws.onerror = (err) => {
-          console.error('Gemini WebSocket error:', err);
-          statusGeminiEl.textContent = 'WebSocket error';
-          statusGeminiEl.className = 'err';
-          statusMsgEl.textContent = 'Gemini Live connection failed. Check API key, model name, and internet.';
-          drawSubtitleBanner('Gemini connection failed — check API key', 'Connection Error', '#f87171');
-          if (!settled) { settled = true; resolve(false); }
-        };
-
-        ws.onclose = (ev) => {
-          geminiState.connected = false;
-          geminiState.setupDone = false;
-          stopAllOutputAudio();
-          const reason = ev.reason ? ` (${ev.reason})` : '';
-          statusGeminiEl.textContent = `Closed [${ev.code}]${reason}`;
-          statusGeminiEl.className = 'warn';
-          appendLog('System', `Gemini session closed [${ev.code}]${reason}`);
-          if (!settled) { settled = true; resolve(false); }
-        };
-      });
-    }
-
-    function toggleMic() {
-      geminiState.micEnabled = !geminiState.micEnabled;
-      document.getElementById('desk-mic-btn').textContent = `Mic: ${geminiState.micEnabled ? 'ON' : 'OFF'}`;
-      redrawWristPanel();
-      appendLog('System', `Microphone ${geminiState.micEnabled ? 'unmuted' : 'muted'}.`);
-    }
-
-    /* =========================================================================
-       11. VR CONTROLS: LEFT-WRIST TOUCH PANEL & FLOATING VIRTUAL KEYBOARD
-       ========================================================================= */
-    const wristGroup = new THREE.Group();
-    wristGroup.visible = false;
-    scene.add(wristGroup);
-
-    const wristCanvas = document.createElement('canvas');
-    wristCanvas.width = 512;
-    wristCanvas.height = 192;
-    const wristCtx = wristCanvas.getContext('2d');
-    const wristTex = new THREE.CanvasTexture(wristCanvas);
-    wristTex.colorSpace = THREE.SRGBColorSpace;
-
-    const WRIST_W = 0.24, WRIST_H = 0.09;
-    const wristMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(WRIST_W, WRIST_H),
-      new THREE.MeshBasicMaterial({ map: wristTex, transparent: true, side: THREE.DoubleSide })
-    );
-    wristGroup.add(wristMesh);
-
-    function redrawWristPanel(highlightIdx = -1) {
-      const ctx = wristCtx;
-      ctx.clearRect(0, 0, 512, 192);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-      ctx.beginPath();
-      ctx.roundRect(4, 4, 504, 184, 20);
-      ctx.fill();
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      const labels = [
-        geminiState.micEnabled ? 'Mic: ON' : 'Mic: OFF',
-        vrKeyboardGroup.visible ? 'Hide Keys' : 'Keyboard',
-        'Save Now',
-        'Exit VR'
-      ];
-      const colors = [
-        geminiState.micEnabled ? '#065f46' : '#7f1d1d',
-        '#1e3a5f',
-        '#1e3a5f',
-        '#7f1d1d'
-      ];
-
-      for (let i = 0; i < 4; i++) {
-        const col = i % 2;
-        const row = Math.floor(i / 2);
-        const x = 18 + col * 244;
-        const y = 18 + row * 82;
-        ctx.fillStyle = i === highlightIdx ? '#0ea5e9' : colors[i];
-        ctx.beginPath();
-        ctx.roundRect(x, y, 230, 68, 12);
-        ctx.fill();
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '700 26px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(labels[i], x + 115, y + 34);
-      }
-      wristTex.needsUpdate = true;
-    }
-
-    // Floating VR Virtual Keyboard (1 draw call + UV fingertip hit detection)
-    const vrKeyboardGroup = new THREE.Group();
-    vrKeyboardGroup.visible = false;
-    vrKeyboardGroup.position.set(0, 1.08, -0.42);
-    vrKeyboardGroup.rotation.x = -0.45; // Angled comfortably upward
-    scene.add(vrKeyboardGroup);
-
-    const KB_W = 0.64, KB_H = 0.30;
-    const kbCanvas = document.createElement('canvas');
-    kbCanvas.width = 1024;
-    kbCanvas.height = 480;
-    const kbCtx = kbCanvas.getContext('2d');
-    const kbTex = new THREE.CanvasTexture(kbCanvas);
-    kbTex.colorSpace = THREE.SRGBColorSpace;
-
-    const kbMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(KB_W, KB_H),
-      new THREE.MeshBasicMaterial({ map: kbTex, transparent: true, side: THREE.DoubleSide })
-    );
-    vrKeyboardGroup.add(kbMesh);
-
-    const KB_ROWS = [
-      ['1','2','3','4','5','6','7','8','9','0'],
-      ['Q','W','E','R','T','Y','U','I','O','P'],
-      ['A','S','D','F','G','H','J','K','L'],
-      ['Z','X','C','V','B','N','M','DEL'],
-      ['CLR','SPACE','SEND']
-    ];
-    let kbBuffer = '';
-    let kbFlashKey = '';
-
-    function redrawVRKeyboard() {
-      const ctx = kbCtx;
-      ctx.clearRect(0, 0, 1024, 480);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-      ctx.beginPath();
-      ctx.roundRect(6, 6, 1012, 468, 24);
-      ctx.fill();
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-
-      // Text preview bar
-      ctx.fillStyle = '#090d16';
-      ctx.beginPath();
-      ctx.roundRect(24, 20, 976, 64, 12);
-      ctx.fill();
-      ctx.fillStyle = kbBuffer ? '#f8fafc' : '#64748b';
-      ctx.font = '600 28px system-ui, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(kbBuffer || 'Tap keys to type a lesson for Xbot...', 40, 52, 944);
-
-      const topY = 98;
-      const rowH = 72;
-      for (let r = 0; r < KB_ROWS.length; r++) {
-        const row = KB_ROWS[r];
-        const y = topY + r * rowH;
-        const totalUnits = row.reduce((acc, k) => acc + (k === 'SPACE' ? 4 : k.length > 1 ? 1.6 : 1), 0);
-        let curX = 24;
-        const availW = 976;
-        for (let c = 0; c < row.length; c++) {
-          const key = row[c];
-          const units = key === 'SPACE' ? 4 : key.length > 1 ? 1.6 : 1;
-          const kw = (units / totalUnits) * availW - 8;
-          ctx.fillStyle = key === kbFlashKey ? '#38bdf8' : key === 'SEND' ? '#059669' : key === 'CLR' || key === 'DEL' ? '#7f1d1d' : '#253047';
-          ctx.beginPath();
-          ctx.roundRect(curX + 4, y + 4, kw, rowH - 10, 10);
-          ctx.fill();
-          ctx.fillStyle = '#f8fafc';
-          ctx.font = '700 24px system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(key, curX + 4 + kw * 0.5, y + rowH * 0.5);
-          curX += kw + 8;
-        }
-      }
-      kbTex.needsUpdate = true;
-    }
-    redrawWristPanel();
-    redrawVRKeyboard();
-
-    let lastTouchTimeMs = 0;
-    function checkVRPanelTouches(fingerWorldPos, nowMs) {
-      if (nowMs - lastTouchTimeMs < 280) return false;
-
-      // 1. Check Left-Wrist Panel
-      if (wristGroup.visible) {
-        _v1.copy(fingerWorldPos);
-        wristMesh.worldToLocal(_v1);
-        if (Math.abs(_v1.z) < 0.03 && Math.abs(_v1.x) <= WRIST_W * 0.5 && Math.abs(_v1.y) <= WRIST_H * 0.5) {
-          const u = (_v1.x / WRIST_W) + 0.5;       // 0..1 left->right
-          const v = 0.5 - (_v1.y / WRIST_H);       // 0..1 top->bottom
-          const col = u < 0.5 ? 0 : 1;
-          const row = v < 0.5 ? 0 : 1;
-          const btnIdx = row * 2 + col;
-          lastTouchTimeMs = nowMs;
-
-          if (btnIdx === 0) toggleMic();
-          else if (btnIdx === 1) {
-            vrKeyboardGroup.visible = !vrKeyboardGroup.visible;
-            redrawWristPanel(1);
-          } else if (btnIdx === 2) {
-            appendLesson(trainState.lastLesson || 'Teacher marked checkpoint', 'manual_save');
-            redrawWristPanel(2);
-          } else if (btnIdx === 3) {
-            const session = renderer.xr.getSession();
-            if (session) session.end();
-          }
-          setTimeout(() => redrawWristPanel(-1), 200);
-          return true;
-        }
-      }
-
-      // 2. Check Floating VR Keyboard
-      if (vrKeyboardGroup.visible) {
-        _v1.copy(fingerWorldPos);
-        kbMesh.worldToLocal(_v1);
-        if (Math.abs(_v1.z) < 0.03 && Math.abs(_v1.x) <= KB_W * 0.5 && Math.abs(_v1.y) <= KB_H * 0.5) {
-          const pxX = ((_v1.x / KB_W) + 0.5) * 1024;
-          const pxY = (0.5 - (_v1.y / KB_H)) * 480;
-          const r = Math.floor((pxY - 98) / 72);
-          if (r >= 0 && r < KB_ROWS.length) {
-            const row = KB_ROWS[r];
-            const totalUnits = row.reduce((acc, k) => acc + (k === 'SPACE' ? 4 : k.length > 1 ? 1.6 : 1), 0);
-            let curX = 24;
-            for (let c = 0; c < row.length; c++) {
-              const key = row[c];
-              const units = key === 'SPACE' ? 4 : key.length > 1 ? 1.6 : 1;
-              const kw = (units / totalUnits) * 976 - 8;
-              if (pxX >= curX + 4 && pxX <= curX + 4 + kw) {
-                lastTouchTimeMs = nowMs;
-                kbFlashKey = key;
-                if (key === 'DEL') kbBuffer = kbBuffer.slice(0, -1);
-                else if (key === 'CLR') kbBuffer = '';
-                else if (key === 'SPACE') kbBuffer += ' ';
-                else if (key === 'SEND') {
-                  if (kbBuffer.trim()) sendTextToGemini(kbBuffer.trim());
-                  kbBuffer = '';
-                } else {
-                  kbBuffer += key.toLowerCase();
-                }
-                redrawVRKeyboard();
-                setTimeout(() => { kbFlashKey = ''; redrawVRKeyboard(); }, 180);
-                return true;
-              }
-              curX += kw + 8;
-            }
-          }
-        }
-      }
-      return false;
-    }
-
-    /* =========================================================================
-       12. WEBXR HAND TRACKING, PINCH GRABBING & WRIST ATTACHMENT
+       10. PURE WEBXR HAND TRACKING (NO CONTROLLERS!) + PINCH GRAB + IMITATION INPUT
        ========================================================================= */
     const handModelFactory = new XRHandModelFactory();
-    const controllerModelFactory = new XRControllerModelFactory();
 
     const handStates = [0, 1].map((index) => {
       const hand = renderer.xr.getHand(index);
       hand.add(handModelFactory.createHandModel(hand, 'mesh'));
       scene.add(hand);
-
-      const controller = renderer.xr.getController(index);
-      const grip = renderer.xr.getControllerGrip(index);
-      grip.add(controllerModelFactory.createControllerModel(grip));
-      scene.add(controller, grip);
 
       const cursorMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthTest: false });
       const cursor = new THREE.Mesh(new THREE.SphereGeometry(0.011, 12, 10), cursorMat);
@@ -1677,18 +1121,29 @@
       scene.add(cursor);
 
       const state = {
-        index, hand, controller, cursor, cursorMat,
+        index, hand, cursor, cursorMat,
         handedness: index === 0 ? 'left' : 'right',
-        isPinching: false, ctrlPinching: false,
-        activePinchPos: new THREE.Vector3(), prevPinchPos: new THREE.Vector3(), smoothVel: new THREE.Vector3(),
-        grabbedObj: null, grabLocalOffset: new THREE.Vector3(), grabLocalQuat: new THREE.Quaternion(), grabRopeIdx: -1
+        isTracked: false,
+        isPinching: false,
+        activePinchPos: new THREE.Vector3(),
+        prevPinchPos: new THREE.Vector3(),
+        smoothVel: new THREE.Vector3(),
+        grabbedObj: null,
+        grabLocalOffset: new THREE.Vector3(),
+        grabLocalQuat: new THREE.Quaternion(),
+        grabRopeIdx: -1
       };
 
+      // Update handedness accurately whenever XRHand connects/reconnects
       hand.addEventListener('connected', (e) => {
         if (e.data && e.data.handedness) state.handedness = e.data.handedness;
       });
-      controller.addEventListener('selectstart', () => { state.ctrlPinching = true; });
-      controller.addEventListener('selectend', () => { state.ctrlPinching = false; });
+      hand.addEventListener('disconnected', () => {
+        state.isTracked = false;
+        state.cursor.visible = false;
+        if (state.isPinching) { state.isPinching = false; releaseGrab(state); }
+      });
+
       return state;
     });
 
@@ -1708,15 +1163,12 @@
         if (d < bestDist) { bestDist = d; bestObj = null; bestRopeIdx = i; }
       }
       if (bestObj) {
-        bestObj.grabbedBy = hs;
-        bestObj.vel.set(0, 0, 0);
-        hs.grabbedObj = bestObj;
+        bestObj.grabbedBy = hs; bestObj.vel.set(0, 0, 0); hs.grabbedObj = bestObj;
         _q1.copy(handQuat).invert();
         hs.grabLocalOffset.subVectors(bestObj.mesh.position, pos).applyQuaternion(_q1);
         hs.grabLocalQuat.copy(_q1).multiply(bestObj.mesh.quaternion);
       } else if (bestRopeIdx !== -1) {
-        ropePinnedBy[bestRopeIdx] = hs;
-        hs.grabRopeIdx = bestRopeIdx;
+        ropePinnedBy[bestRopeIdx] = hs; hs.grabRopeIdx = bestRopeIdx;
       }
     }
 
@@ -1730,13 +1182,83 @@
         hs.grabbedObj = null;
       }
       if (hs.grabRopeIdx !== -1) {
-        ropePinnedBy[hs.grabRopeIdx] = null;
-        hs.grabRopeIdx = -1;
+        ropePinnedBy[hs.grabRopeIdx] = null; hs.grabRopeIdx = -1;
       }
     }
 
+    // Compute 5 finger curls [thumb, index, middle, ring, pinky] from WebXR 25 joints
+    const FINGER_JOINT_CHAINS = [
+      ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'],
+      ['index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-phalanx-distal'],
+      ['middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal'],
+      ['ring-finger-metacarpal', 'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal'],
+      ['pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal']
+    ];
+
+    function extractHandPoseAndCurls(hand, outPos, outFwd, outPalm, outCurls, mirrorZ = true) {
+      const joints = hand.joints;
+      const w = joints['wrist'];
+      const idxM = joints['index-finger-metacarpal'];
+      const midM = joints['middle-finger-metacarpal'];
+      const pkyM = joints['pinky-finger-metacarpal'];
+      if (!w || !w.visible || !idxM || !midM || !pkyM) return false;
+
+      _hWrist.copy(w.position);
+      _hIdxM.copy(idxM.position);
+      _hMidM.copy(midM.position);
+      _hPkyM.copy(pkyM.position);
+
+      // Mirror across Z midpoint (user at z~0, robot at z=-1.5)
+      if (mirrorZ) {
+        outPos.set(_hWrist.x, _hWrist.y, -1.5 - _hWrist.z);
+        _hFwd.subVectors(_hMidM, _hWrist).normalize();
+        _hTmp1.subVectors(_hPkyM, _hIdxM).normalize();
+        // Cross product order determines palm side vs back side
+        if (hand === getHandStateBySide('right')?.hand) _hPalm.crossVectors(_hFwd, _hTmp1).normalize();
+        else _hPalm.crossVectors(_hTmp1, _hFwd).normalize();
+
+        outFwd.set(_hFwd.x, _hFwd.y, -_hFwd.z).normalize();
+        outPalm.set(_hPalm.x, _hPalm.y, -_hPalm.z).normalize();
+      } else {
+        outPos.copy(_hWrist);
+      }
+
+      for (let f = 0; f < 5; f++) {
+        const chain = FINGER_JOINT_CHAINS[f];
+        const j0 = joints[chain[0]], j1 = joints[chain[1]], j2 = joints[chain[2]], j3 = joints[chain[3]];
+        if (j0 && j1 && j2 && j3 && j1.visible && j2.visible && j3.visible) {
+          _hTmp1.subVectors(j1.position, j0.position).normalize();
+          _hTmp2.subVectors(j2.position, j1.position).normalize();
+          _hTmp3.subVectors(j3.position, j2.position).normalize();
+          const a1 = Math.acos(THREE.MathUtils.clamp(_hTmp1.dot(_hTmp2), -1, 1));
+          const a2 = Math.acos(THREE.MathUtils.clamp(_hTmp2.dot(_hTmp3), -1, 1));
+          outCurls[f] = THREE.MathUtils.clamp((a1 + a2) * 0.72, 0.02, 1.45);
+        }
+      }
+      return true;
+    }
+
+    function getHandStateBySide(side) {
+      for (let i = 0; i < handStates.length; i++) {
+        if (handStates[i].handedness === side) return handStates[i];
+      }
+      return null;
+    }
+
+    let vrNoHandTimer = 0;
     function updateVRHands(dt, nowMs) {
       let leftWristPlaced = false;
+      let anyHandVisible = false;
+
+      // Also verify handedness directly from active XRInputSources every frame (zero allocation)
+      const session = renderer.xr.getSession();
+      let hasControllerInput = false;
+      if (session) {
+        const sources = session.inputSources;
+        for (let i = 0; i < sources.length; i++) {
+          if (!sources[i].hand) hasControllerInput = true;
+        }
+      }
 
       for (let h = 0; h < handStates.length; h++) {
         const hs = handStates[h];
@@ -1744,41 +1266,34 @@
         const indexTip = hs.hand.joints['index-finger-tip'];
         const wrist = hs.hand.joints['wrist'];
 
-        // Attach floating control panel above left wrist
+        if (wrist && wrist.visible) anyHandVisible = true;
+        hs.isTracked = !!(thumbTip && indexTip && thumbTip.visible && indexTip.visible);
+
+        // Attach floating control panel above LEFT wrist only
         if (hs.handedness === 'left' && wrist && wrist.visible) {
           wristGroup.visible = true;
           _v1.set(0, 0.08, -0.04).applyQuaternion(wrist.quaternion);
           wristGroup.position.copy(wrist.position).add(_v1);
-          const xrCam = renderer.xr.getCamera();
-          xrCam.getWorldPosition(_v2);
+          renderer.xr.getCamera().getWorldPosition(_v2);
           wristGroup.lookAt(_v2);
           leftWristPlaced = true;
         }
 
-        // Check fingertip touch against wrist panel & VR keyboard
         if (indexTip && indexTip.visible) {
           checkVRPanelTouches(indexTip.position, nowMs);
         }
 
-        let poseValid = false, pinchedNow = false;
-        if (thumbTip && indexTip && thumbTip.visible && indexTip.visible) {
-          poseValid = true;
-          const pinchDist = thumbTip.position.distanceTo(indexTip.position);
-          hs.activePinchPos.addVectors(thumbTip.position, indexTip.position).multiplyScalar(0.5);
-          _q2.copy(wrist ? wrist.quaternion : indexTip.quaternion);
-          pinchedNow = hs.isPinching ? pinchDist < PINCH_END_DIST : pinchDist < PINCH_START_DIST;
-        } else if (hs.ctrlPinching || hs.grabbedObj || hs.grabRopeIdx !== -1) {
-          hs.controller.getWorldPosition(hs.activePinchPos);
-          hs.controller.getWorldQuaternion(_q2);
-          poseValid = hs.activePinchPos.lengthSq() > 0.0001;
-          pinchedNow = hs.ctrlPinching;
-        }
-
-        if (!poseValid) {
+        if (!hs.isTracked) {
           hs.cursor.visible = false;
           if (hs.isPinching) { hs.isPinching = false; releaseGrab(hs); }
           continue;
         }
+
+        const pinchDist = thumbTip.position.distanceTo(indexTip.position);
+        hs.activePinchPos.addVectors(thumbTip.position, indexTip.position).multiplyScalar(0.5);
+        _q2.copy(wrist ? wrist.quaternion : indexTip.quaternion);
+
+        const pinchedNow = hs.isPinching ? pinchDist < PINCH_END_DIST : pinchDist < PINCH_START_DIST;
 
         if (dt > 1e-4) {
           _v3.subVectors(hs.activePinchPos, hs.prevPinchPos).divideScalar(dt);
@@ -1803,13 +1318,946 @@
         hs.cursorMat.color.setHex((hs.grabbedObj || hs.grabRopeIdx !== -1) ? 0x34d399 : 0x38bdf8);
       }
 
-      if (!leftWristPlaced) {
-        wristGroup.visible = false;
+      if (!leftWristPlaced) wristGroup.visible = false;
+
+      if (!anyHandVisible) {
+        vrNoHandTimer += dt;
+        if (vrNoHandTimer > 3.0) {
+          drawSubtitleBanner(
+            hasControllerInput
+              ? 'Put controllers aside & hold bare hands up for Hand Tracking'
+              : 'Hold your hands in front of Quest cameras for Hand Tracking',
+            'Waiting for Hands',
+            '#fbbf24'
+          );
+        }
+      } else {
+        vrNoHandTimer = 0;
       }
     }
 
     /* =========================================================================
-       13. DESKTOP MOUSE DRAG & UI BUTTON HANDLERS
+       11. FULL-BODY ANIMATION, LIVE IMITATION, CLIP PLAYBACK & OBJECT GRABBING
+       ========================================================================= */
+    function resolveLookTarget() {
+      const t = robot.lookTargetName;
+      if (t === 'table') robot.lookTargetPos.set(TABLE.x, TABLE.topY + 0.05, TABLE.z);
+      else if (t === 'rope') robot.lookTargetPos.copy(ropePos[7]);
+      else {
+        const obj = rigidObjects.find((o) => o.id === t || o.id.includes(t));
+        if (obj) robot.lookTargetPos.copy(obj.mesh.position);
+        else if (renderer.xr.isPresenting) renderer.xr.getCamera().getWorldPosition(robot.lookTargetPos);
+        else robot.lookTargetPos.copy(camera.position);
+      }
+    }
+
+    function startImitation(clipName) {
+      robot.mode = 'imitate';
+      robot.imitateClipName = (clipName || `clip_${Date.now()}`).trim().replace(/\s+/g, '_');
+      robot.imitateFrames = [];
+      robot.imitateStartMs = performance.now();
+      robot.lastSampleMs = 0;
+      drawSubtitleBanner(`Watching & mirroring you ("${robot.imitateClipName}")... Say "stop" when done!`, 'Imitating', '#34d399');
+      appendLog('System', `Imitation started: ${robot.imitateClipName}`);
+    }
+
+    async function stopImitation() {
+      if (robot.mode !== 'imitate') return null;
+      const name = robot.imitateClipName || `clip_${Date.now()}`;
+      const frames = robot.imitateFrames;
+      robot.mode = 'idle';
+      if (frames.length > 1) {
+        const duration = frames[frames.length - 1].t;
+        repoState.clips[name] = { duration, frames };
+        await saveClipsToRepo(name);
+        drawSubtitleBanner(`Saved "${name}" (${duration.toFixed(1)}s)!`, 'Clip Saved', '#34d399');
+        return { name, duration, keyframes: frames.length };
+      }
+      drawSubtitleBanner('Imitation stopped (no hand/head frames recorded).', 'Stopped', '#fbbf24');
+      return { name, duration: 0, keyframes: 0 };
+    }
+
+    function playClip(name, speed = 1, amplitude = 1, jointOffsets = null) {
+      const clip = repoState.clips[name];
+      if (!clip || !clip.frames || clip.frames.length === 0) return false;
+      robot.mode = 'play_clip';
+      robot.clipName = name;
+      robot.clipData = clip;
+      robot.clipTime = 0;
+      robot.clipSpeed = Number(speed) || 1;
+      robot.clipAmp = Number(amplitude) || 1;
+      let parsedOffsets = {};
+      if (typeof jointOffsets === 'string') {
+        try { parsedOffsets = JSON.parse(jointOffsets); } catch (_) {}
+      } else if (jointOffsets && typeof jointOffsets === 'object') {
+        parsedOffsets = jointOffsets;
+      }
+      robot.clipOffsets = parsedOffsets;
+      drawSubtitleBanner(`Replaying "${name}"`, 'Motion Clip', '#38bdf8');
+      return true;
+    }
+
+    function startRobotGrab(objectId) {
+      const id = (objectId || '').toLowerCase();
+      if (id.includes('rope')) {
+        robot.grabRopeIdx = 7;
+        robot.grabObj = null;
+        robot.grabSide = ropePos[7].x >= 0 ? 'left' : 'right';
+      } else {
+        const obj = rigidObjects.find((o) => o.id === id || o.id.includes(id)) || rigidObjects[0];
+        if (!obj) return false;
+        if (obj.grabbedBy && obj.grabbedBy !== 'robot') return false;
+        robot.grabObj = obj;
+        robot.grabRopeIdx = -1;
+        robot.grabSide = obj.mesh.position.x >= 0 ? 'left' : 'right';
+      }
+      robot.mode = 'grab';
+      robot.grabState = 'reaching';
+      robot.grabTimer = 0;
+      robot.lookTargetName = id || 'table';
+      return true;
+    }
+
+    function releaseRobotGrab() {
+      if (robot.grabObj) {
+        robot.grabObj.grabbedBy = null;
+        robot.grabObj.vel.set(0, -0.2, 0.15);
+        robot.grabObj = null;
+      }
+      if (robot.grabRopeIdx !== -1) {
+        ropePinnedBy[robot.grabRopeIdx] = null;
+        robot.grabRopeIdx = -1;
+      }
+      if (robot.mode === 'grab') {
+        robot.grabState = 'none';
+        robot.mode = 'idle';
+      }
+    }
+
+    // Interpolate 3-element array
+    function lerpArr3(outVec, a, b, alpha, amp = 1, baseX = 0, baseY = 0, baseZ = 0) {
+      const x = a[0] + (b[0] - a[0]) * alpha;
+      const y = a[1] + (b[1] - a[1]) * alpha;
+      const z = a[2] + (b[2] - a[2]) * alpha;
+      outVec.set(baseX + (x - baseX) * amp, baseY + (y - baseY) * amp, baseZ + (z - baseZ) * amp);
+    }
+
+    function updateFullBodyRobot(dt, elapsedSec, nowMs) {
+      if (!robot.ready) return;
+      const b = robot.bones;
+
+      // Default neutral targets for this frame
+      let tgtHipX = Math.sin(elapsedSec * 0.7) * 0.025;
+      let tgtHipY = -Math.abs(Math.sin(elapsedSec * 1.4)) * 0.014;
+      let tgtHipZ = 0;
+      let tgtLeanX = Math.sin(elapsedSec * 1.4) * 0.025;
+      let tgtLeanZ = Math.sin(elapsedSec * 0.7) * 0.025;
+
+      // Relaxed arms + conversational speaking gestures
+      const talkAmt = robot.isSpeaking ? (0.08 + robot.audioLevel * 0.18) : 0;
+      _v1.set(0.24 + Math.sin(elapsedSec * 2.1) * talkAmt * 0.4, 0.90 + Math.sin(elapsedSec * 3.8) * talkAmt * 0.65, -1.40 + talkAmt * 0.35);
+      _v2.set(-0.24 - Math.cos(elapsedSec * 2.3) * talkAmt * 0.4, 0.90 + Math.cos(elapsedSec * 3.4) * talkAmt * 0.65, -1.40 + talkAmt * 0.35);
+
+      _hLFwd.set(0, -0.86, 0.50).normalize();
+      _hLPalm.set(-0.86, 0.1, 0.50).normalize();
+      _hRFwd.set(0, -0.86, 0.50).normalize();
+      _hRPalm.set(0.86, 0.1, 0.50).normalize();
+
+      // Organic breathing & talking curl wave across all 5 fingers on both hands
+      for (let f = 0; f < 5; f++) {
+        const wave = Math.sin(elapsedSec * (robot.isSpeaking ? 4.5 : 1.6) + f * 0.45);
+        robot.curLCurls[f] = THREE.MathUtils.lerp(robot.curLCurls[f], 0.32 + wave * (robot.isSpeaking ? 0.22 : 0.08), 0.15);
+        robot.curRCurls[f] = THREE.MathUtils.lerp(robot.curRCurls[f], 0.32 - wave * (robot.isSpeaking ? 0.22 : 0.08), 0.15);
+      }
+
+      // Compute look-at yaw & pitch (overridden by imitation/clip if active)
+      resolveLookTarget();
+      const ldx = robot.lookTargetPos.x - robot.root.position.x;
+      const ldy = robot.lookTargetPos.y - 1.62;
+      const ldz = robot.lookTargetPos.z - robot.root.position.z;
+      let tgtYaw = THREE.MathUtils.clamp(Math.atan2(ldx, ldz), -0.85, 0.85);
+      let tgtPitch = THREE.MathUtils.clamp(-Math.atan2(ldy, Math.max(0.25, Math.hypot(ldx, ldz))), -0.5, 0.55);
+
+      /* --- MODE 1: LIVE IMITATION (Mirroring Head, Torso/Knees, Arms, Wrists & 25 Hand Joints) --- */
+      if (robot.mode === 'imitate') {
+        const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+        cam.getWorldPosition(_hTmp1);
+        cam.getWorldQuaternion(_q1);
+        // Mirror headset forward vector across Z plane
+        _hTmp2.set(0, 0, -1).applyQuaternion(_q1);
+        tgtYaw = THREE.MathUtils.clamp(Math.atan2(_hTmp2.x, -_hTmp2.z), -0.85, 0.85);
+        tgtPitch = THREE.MathUtils.clamp(-Math.asin(THREE.MathUtils.clamp(_hTmp2.y, -0.9, 0.9)), -0.55, 0.55);
+
+        // User crouching/squatting -> Xbot lowers hips & bends knees!
+        const userSquat = THREE.MathUtils.clamp(1.62 - _hTmp1.y, 0, 0.42);
+        tgtHipY = -userSquat;
+        tgtHipX = THREE.MathUtils.clamp(_hTmp1.x, -0.35, 0.35);
+        tgtLeanX = userSquat * 0.45;
+        tgtLeanZ = THREE.MathUtils.clamp(-_hTmp1.x * 0.25, -0.2, 0.2);
+
+        // Mirror Human Right Hand -> Robot Left Arm, Human Left Hand -> Robot Right Arm
+        const hRight = getHandStateBySide('right');
+        const hLeft = getHandStateBySide('left');
+
+        let lTracked = false, rTracked = false;
+        if (hRight && hRight.isTracked) {
+          lTracked = extractHandPoseAndCurls(hRight.hand, _hLTarget, _hLFwd, _hLPalm, robot.curLCurls, true);
+          if (lTracked) _v1.copy(_hLTarget);
+        }
+        if (hLeft && hLeft.isTracked) {
+          rTracked = extractHandPoseAndCurls(hLeft.hand, _hRTarget, _hRFwd, _hRPalm, robot.curRCurls, true);
+          if (rTracked) _v2.copy(_hRTarget);
+        }
+
+        // Record keyframe at ~20 Hz
+        if (nowMs - robot.lastSampleMs >= 50) {
+          robot.lastSampleMs = nowMs;
+          const tSec = Number(((nowMs - robot.imitateStartMs) * 0.001).toFixed(3));
+          const r3 = (x, y, z) => [Number(x.toFixed(3)), Number(y.toFixed(3)), Number(z.toFixed(3))];
+          const frame = {
+            t: tSec,
+            crouch: Number(userSquat.toFixed(3)),
+            lean: [Number(tgtLeanX.toFixed(3)), Number(tgtLeanZ.toFixed(3))],
+            yaw: Number(tgtYaw.toFixed(3)),
+            pitch: Number(tgtPitch.toFixed(3))
+          };
+          if (lTracked) {
+            frame.l = {
+              p: r3(_v1.x, _v1.y, _v1.z),
+              f: r3(_hLFwd.x, _hLFwd.y, _hLFwd.z),
+              n: r3(_hLPalm.x, _hLPalm.y, _hLPalm.z),
+              c: robot.curLCurls.map((v) => Number(v.toFixed(2)))
+            };
+          }
+          if (rTracked) {
+            frame.r = {
+              p: r3(_v2.x, _v2.y, _v2.z),
+              f: r3(_hRFwd.x, _hRFwd.y, _hRFwd.z),
+              n: r3(_hRPalm.x, _hRPalm.y, _hRPalm.z),
+              c: robot.curRCurls.map((v) => Number(v.toFixed(2)))
+            };
+          }
+          robot.imitateFrames.push(frame);
+        }
+      }
+
+      /* --- MODE 2: REPLAY SAVED MOTION CLIP --- */
+      else if (robot.mode === 'play_clip' && robot.clipData) {
+        robot.clipTime += dt * robot.clipSpeed;
+        const frames = robot.clipData.frames;
+        const dur = robot.clipData.duration || frames[frames.length - 1].t || 1;
+        if (robot.clipTime >= dur) {
+          robot.mode = 'idle';
+        } else {
+          let idx = 0;
+          while (idx < frames.length - 2 && frames[idx + 1].t < robot.clipTime) idx++;
+          const fA = frames[idx];
+          const fB = frames[Math.min(idx + 1, frames.length - 1)];
+          const span = Math.max(1e-4, fB.t - fA.t);
+          const alpha = THREE.MathUtils.clamp((robot.clipTime - fA.t) / span, 0, 1);
+          const amp = robot.clipAmp;
+          const off = robot.clipOffsets || {};
+
+          tgtHipY = -THREE.MathUtils.lerp(fA.crouch || 0, fB.crouch || 0, alpha) * amp;
+          tgtLeanX = THREE.MathUtils.lerp(fA.lean?.[0] || 0, fB.lean?.[0] || 0, alpha) * amp;
+          tgtLeanZ = THREE.MathUtils.lerp(fA.lean?.[1] || 0, fB.lean?.[1] || 0, alpha) * amp;
+          tgtYaw = THREE.MathUtils.lerp(fA.yaw || 0, fB.yaw || 0, alpha) * amp + (off.headYaw || 0);
+          tgtPitch = THREE.MathUtils.lerp(fA.pitch || 0, fB.pitch || 0, alpha) * amp + (off.headPitch || 0);
+
+          if (fA.l && fB.l) {
+            lerpArr3(_v1, fA.l.p, fB.l.p, alpha, amp, 0.24, 0.90, -1.40);
+            _v1.y += (off.leftArmY || 0);
+            lerpArr3(_hLFwd, fA.l.f, fB.l.f, alpha); _hLFwd.normalize();
+            lerpArr3(_hLPalm, fA.l.n, fB.l.n, alpha); _hLPalm.normalize();
+            for (let f = 0; f < 5; f++) robot.curLCurls[f] = THREE.MathUtils.lerp(fA.l.c[f], fB.l.c[f], alpha);
+          }
+          if (fA.r && fB.r) {
+            lerpArr3(_v2, fA.r.p, fB.r.p, alpha, amp, -0.24, 0.90, -1.40);
+            _v2.y += (off.rightArmY || 0);
+            lerpArr3(_hRFwd, fA.r.f, fB.r.f, alpha); _hRFwd.normalize();
+            lerpArr3(_hRPalm, fA.r.n, fB.r.n, alpha); _hRPalm.normalize();
+            for (let f = 0; f < 5; f++) robot.curRCurls[f] = THREE.MathUtils.lerp(fA.r.c[f], fB.r.c[f], alpha);
+          }
+        }
+      }
+
+      /* --- MODE 3: OBJECT INTERACTION (REACH, BEND KNEES, GRASP & LIFT) --- */
+      else if (robot.mode === 'grab') {
+        robot.grabTimer += dt;
+        const targetVec = robot.grabObj ? robot.grabObj.mesh.position : ropePos[robot.grabRopeIdx];
+        const isLeft = robot.grabSide === 'left';
+
+        if (robot.grabState === 'reaching') {
+          tgtHipZ = 0.22;
+          tgtHipY = -0.14;
+          tgtLeanX = 0.34;
+          if (isLeft) {
+            _v1.copy(targetVec).add(_v3.set(0, 0.04, -0.02));
+            _hLFwd.set(0, -0.5, 0.86).normalize();
+            _hLPalm.set(0, -0.86, -0.5).normalize();
+            for (let f = 0; f < 5; f++) robot.curLCurls[f] = 0.2;
+          } else {
+            _v2.copy(targetVec).add(_v3.set(0, 0.04, -0.02));
+            _hRFwd.set(0, -0.5, 0.86).normalize();
+            _hRPalm.set(0, -0.86, -0.5).normalize();
+            for (let f = 0; f < 5; f++) robot.curRCurls[f] = 0.2;
+          }
+          if (robot.grabTimer > 0.65) {
+            robot.grabState = 'holding';
+            if (robot.grabObj) { robot.grabObj.grabbedBy = 'robot'; robot.grabObj.vel.set(0, 0, 0); }
+            if (robot.grabRopeIdx !== -1) ropePinnedBy[robot.grabRopeIdx] = 'robot';
+          }
+        } else if (robot.grabState === 'holding') {
+          tgtHipZ = 0.06;
+          tgtHipY = -0.03;
+          tgtLeanX = 0.05;
+          if (isLeft) {
+            _v1.set(0.20, 1.12, -1.16);
+            _hLFwd.set(-0.2, 0.2, 0.95).normalize();
+            _hLPalm.set(-0.85, 0.4, 0.2).normalize();
+            for (let f = 0; f < 5; f++) robot.curLCurls[f] = 1.15;
+            if (b.lefthand) b.lefthand.getWorldPosition(_v3);
+          } else {
+            _v2.set(-0.20, 1.12, -1.16);
+            _hRFwd.set(0.2, 0.2, 0.95).normalize();
+            _hRPalm.set(0.85, 0.4, 0.2).normalize();
+            for (let f = 0; f < 5; f++) robot.curRCurls[f] = 1.15;
+            if (b.righthand) b.righthand.getWorldPosition(_v3);
+          }
+          if (robot.grabObj) robot.grabObj.mesh.position.copy(_v3).add(_v4.set(0, 0.03, 0.04));
+          if (robot.grabRopeIdx !== -1) {
+            ropePos[robot.grabRopeIdx].copy(_v3).add(_v4.set(0, 0.02, 0.04));
+            ropePrev[robot.grabRopeIdx].copy(ropePos[robot.grabRopeIdx]);
+          }
+        }
+      }
+
+      /* --- SMOOTHLY APPLY FULL-BODY BONE TRANSFORMS --- */
+      const smooth = 1 - Math.exp(-10 * dt);
+      robot.curHipOffset.x = THREE.MathUtils.lerp(robot.curHipOffset.x, tgtHipX, smooth);
+      robot.curHipOffset.y = THREE.MathUtils.lerp(robot.curHipOffset.y, tgtHipY, smooth);
+      robot.curHipOffset.z = THREE.MathUtils.lerp(robot.curHipOffset.z, tgtHipZ, smooth);
+      robot.curTorsoLean.x = THREE.MathUtils.lerp(robot.curTorsoLean.x, tgtLeanX, smooth);
+      robot.curTorsoLean.y = THREE.MathUtils.lerp(robot.curTorsoLean.y, tgtLeanZ, smooth);
+
+      robot.curLArmPos.lerp(_v1, smooth);
+      robot.curRArmPos.lerp(_v2, smooth);
+      robot.curLFwd.lerp(_hLFwd, smooth).normalize();
+      robot.curLPalm.lerp(_hLPalm, smooth).normalize();
+      robot.curRFwd.lerp(_hRFwd, smooth).normalize();
+      robot.curRPalm.lerp(_hRPalm, smooth).normalize();
+
+      robot.curYaw = THREE.MathUtils.lerp(robot.curYaw, tgtYaw, smooth);
+      robot.curPitch = THREE.MathUtils.lerp(robot.curPitch, tgtPitch, smooth);
+
+      // 1. Hips position (crouch, weight shift, reach lean)
+      if (b.hips) {
+        // Convert world offset into Armature's local scaled frame (Armature has scale 0.01)
+        const invScale = 1 / (b.hips.parent ? b.hips.parent.scale.x : 1);
+        b.hips.position.set(
+          robot.hipsRestLocalPos.x + robot.curHipOffset.x * invScale,
+          robot.hipsRestLocalPos.y + robot.curHipOffset.y * invScale,
+          robot.hipsRestLocalPos.z + robot.curHipOffset.z * invScale
+        );
+      }
+
+      // 2. Spine & Chest lean + breathing
+      const breath = Math.sin(elapsedSec * 1.5) * 0.02;
+      if (b.spine) {
+        _e1.set(robot.curTorsoLean.x * 0.45, 0, robot.curTorsoLean.y * 0.45);
+        b.spine.quaternion.copy(b.spine.userData.restQuat).multiply(_q1.setFromEuler(_e1));
+      }
+      if (b.spine1) {
+        _e1.set(robot.curTorsoLean.x * 0.35 + breath, 0, robot.curTorsoLean.y * 0.35);
+        b.spine1.quaternion.copy(b.spine1.userData.restQuat).multiply(_q1.setFromEuler(_e1));
+      }
+      if (b.spine2) {
+        _e1.set(robot.curTorsoLean.x * 0.25 + breath, robot.curYaw * 0.12, robot.curTorsoLean.y * 0.25);
+        b.spine2.quaternion.copy(b.spine2.userData.restQuat).multiply(_q1.setFromEuler(_e1));
+      }
+
+      // 3. Neck & Head look-at + speaking nods
+      const speakNod = robot.isSpeaking ? Math.sin(elapsedSec * 12) * (0.03 + robot.audioLevel * 0.07) : 0;
+      if (b.neck) {
+        _e1.set(robot.curPitch * 0.35 + speakNod * 0.4, robot.curYaw * 0.35, 0);
+        b.neck.quaternion.copy(b.neck.userData.restQuat).multiply(_q1.setFromEuler(_e1));
+      }
+      if (b.head) {
+        _e1.set(robot.curPitch * 0.65 + speakNod, robot.curYaw * 0.65, 0);
+        b.head.quaternion.copy(b.head.userData.restQuat).multiply(_q1.setFromEuler(_e1));
+      }
+
+      robot.root.updateMatrixWorld(true);
+
+      // 4. Legs, Knees & Ankles via Two-Bone IK (keeps feet planted on floor!)
+      _ikPole.set(0.08, 0.2, 1.0).normalize();
+      solveTwoBoneIK(b.leftupleg, b.leftleg, b.leftfoot, robot.footRest.lPos, _ikPole, robot.lengths.lThigh, robot.lengths.lShin);
+      _ikPole.set(-0.08, 0.2, 1.0).normalize();
+      solveTwoBoneIK(b.rightupleg, b.rightleg, b.rightfoot, robot.footRest.rPos, _ikPole, robot.lengths.rThigh, robot.lengths.rShin);
+
+      // Keep feet flat on the floor
+      if (b.leftfoot) b.leftfoot.quaternion.copy(b.leftfoot.userData.restQuat);
+      if (b.rightfoot) b.rightfoot.quaternion.copy(b.rightfoot.userData.restQuat);
+
+      // 5. Left & Right Arms (Shoulders, Elbows, Wrists) via Two-Bone IK
+      _ikPole.set(0.35, -0.55, -0.75).normalize();
+      solveTwoBoneIK(b.leftarm, b.leftforearm, b.lefthand, robot.curLArmPos, _ikPole, robot.lengths.lUpper, robot.lengths.lFore);
+      applyWristOrientation('left', robot.curLFwd, robot.curLPalm);
+
+      _ikPole.set(-0.35, -0.55, -0.75).normalize();
+      solveTwoBoneIK(b.rightarm, b.rightforearm, b.righthand, robot.curRArmPos, _ikPole, robot.lengths.rUpper, robot.lengths.rFore);
+      applyWristOrientation('right', robot.curRFwd, robot.curRPalm);
+
+      // 6. All 30 Finger Bones (15 left + 15 right)
+      applyFingerCurls('left', robot.curLCurls);
+      applyFingerCurls('right', robot.curRCurls);
+    }
+
+    /* =========================================================================
+       12. GEMINI 4 LIVE WEBSOCKET + MICROPHONE (16kHz PCM) + AUDIO OUTPUT (24kHz)
+       ========================================================================= */
+    const geminiState = {
+      ws: null, connected: false, setupDone: false, micEnabled: true,
+      micStream: null, micCtx: null, micNode: null, playCtx: null,
+      nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false
+    };
+
+    const GEMINI_TOOLS = [{
+      functionDeclarations: [
+        {
+          name: 'start_imitation',
+          description: 'Start watching and mirroring the teacher full-body and hand movements live via IK, recording a named clip.',
+          parameters: { type: 'OBJECT', properties: { clip_name: { type: 'STRING' } }, required: ['clip_name'] }
+        },
+        {
+          name: 'stop_imitation',
+          description: 'Stop mirroring and save the recorded motion clip into clips.json.',
+          parameters: { type: 'OBJECT', properties: {} }
+        },
+        {
+          name: 'play_clip',
+          description: 'Replay a saved motion clip (such as wave_hello, nod_agree, or any recorded clip).',
+          parameters: {
+            type: 'OBJECT',
+            properties: {
+              name: { type: 'STRING' },
+              speed: { type: 'NUMBER' },
+              amplitude: { type: 'NUMBER' },
+              joint_offsets: { type: 'STRING', description: 'Optional JSON string like {"rightArmY":0.2,"headPitch":0.1}' }
+            },
+            required: ['name']
+          }
+        },
+        {
+          name: 'grab_object',
+          description: 'Reach out with arm IK and fingers to pick up an object from the table.',
+          parameters: {
+            type: 'OBJECT',
+            properties: {
+              object_id: { type: 'STRING', description: 'ball_red, ball_blue, ball_yellow, cube_green, cube_purple, cube_orange, or rope' }
+            },
+            required: ['object_id']
+          }
+        },
+        {
+          name: 'release_object',
+          description: 'Open fingers and drop the held object.',
+          parameters: { type: 'OBJECT', properties: {} }
+        },
+        {
+          name: 'look_at',
+          description: 'Turn head/neck toward a target: teacher, table, rope, ball_red, ball_blue, ball_yellow, cube_green, cube_purple, cube_orange.',
+          parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' } }, required: ['target'] }
+        },
+        {
+          name: 'save_lesson',
+          description: 'Append a new rule or correction taught by the teacher into train.txt.',
+          parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] }
+        }
+      ]
+    }];
+
+    function buildSystemInstruction() {
+      const clipNames = Object.keys(repoState.clips).join(', ') || 'none';
+      return [
+        'You are Xbot, an expressive humanoid robot student standing 1.5m in front of your human teacher in a VR room.',
+        'You control your full body: head, neck, spine, hips, knees, legs, arms, wrists, and all 30 finger joints.',
+        'Between you and the teacher is a low table with: ball_red, ball_blue, ball_yellow, cube_green, cube_purple, cube_orange, and rope.',
+        'Follow EVERY lesson in train.txt strictly:',
+        '--- BEGIN train.txt ---',
+        repoState.trainText || '(empty)',
+        '--- END train.txt ---',
+        `Saved motion clips available for play_clip(): ${clipNames}.`,
+        'Rules:',
+        '- Only imitate when asked ("watch me", "copy me", "imitate me") by calling start_imitation(clip_name). When told "stop", call stop_imitation().',
+        '- Use play_clip(name, speed, amplitude, joint_offsets) to gesture naturally or replay taught movements (applying train.txt adjustments in joint_offsets).',
+        '- Use grab_object(object_id) and release_object() when asked to pick up or drop objects.',
+        '- Use look_at(target) frequently and save_lesson(text) whenever corrected or taught a rule.'
+      ].join('\n');
+    }
+
+    function ensureAudioPlaybackCtx() {
+      if (!geminiState.playCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        geminiState.playCtx = new AudioCtx({ sampleRate: 24000 });
+      }
+      if (geminiState.playCtx.state === 'suspended') geminiState.playCtx.resume();
+    }
+
+    function stopAllOutputAudio() {
+      for (let i = 0; i < geminiState.activeSources.length; i++) {
+        try { geminiState.activeSources[i].stop(); } catch (_) {}
+      }
+      geminiState.activeSources.length = 0;
+      if (geminiState.playCtx) geminiState.nextPlayTime = geminiState.playCtx.currentTime;
+      robot.isSpeaking = false;
+      robot.audioLevel = 0;
+    }
+
+    function playPcm24kBase64(b64) {
+      ensureAudioPlaybackCtx();
+      const ctx = geminiState.playCtx;
+      const bin = atob(b64), len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      const sampleCount = Math.floor(len / 2);
+      if (sampleCount === 0) return;
+
+      const audioBuf = ctx.createBuffer(1, sampleCount, 24000);
+      const channel = audioBuf.getChannelData(0);
+      const view = new DataView(bytes.buffer);
+      let sumSq = 0;
+      for (let i = 0; i < sampleCount; i++) {
+        const s = view.getInt16(i * 2, true) / 32768;
+        channel[i] = s;
+        sumSq += s * s;
+      }
+      robot.audioLevel = Math.min(1, Math.sqrt(sumSq / sampleCount) * 4.5);
+
+      const src = ctx.createBufferSource();
+      src.buffer = audioBuf;
+      src.connect(ctx.destination);
+      const now = ctx.currentTime;
+      if (geminiState.nextPlayTime < now + 0.01) geminiState.nextPlayTime = now + 0.03;
+      src.start(geminiState.nextPlayTime);
+      geminiState.nextPlayTime += audioBuf.duration;
+      robot.isSpeaking = true;
+
+      geminiState.activeSources.push(src);
+      src.onended = () => {
+        const idx = geminiState.activeSources.indexOf(src);
+        if (idx !== -1) geminiState.activeSources.splice(idx, 1);
+        if (geminiState.activeSources.length === 0) { robot.isSpeaking = false; robot.audioLevel = 0; }
+      };
+    }
+
+    const WORKLET_CODE = `
+      class Pcm16Downsampler extends AudioWorkletProcessor {
+        constructor() { super(); this.phase = 0; this.chunk = new Int16Array(1600); this.offset = 0; }
+        process(inputs) {
+          const input = inputs[0];
+          if (!input || !input[0]) return true;
+          const samples = input[0], ratio = sampleRate / 16000;
+          while (this.phase < samples.length) {
+            const idx = Math.floor(this.phase), frac = this.phase - idx;
+            const s0 = samples[idx], s1 = idx + 1 < samples.length ? samples[idx + 1] : s0;
+            const val = Math.max(-1, Math.min(1, s0 + (s1 - s0) * frac));
+            this.chunk[this.offset++] = val < 0 ? val * 32768 : val * 32767;
+            if (this.offset >= this.chunk.length) {
+              const out = this.chunk.buffer.slice(0);
+              this.port.postMessage(out, [out]);
+              this.offset = 0;
+            }
+            this.phase += ratio;
+          }
+          this.phase -= samples.length;
+          return true;
+        }
+      }
+      registerProcessor('pcm16-downsampler', Pcm16Downsampler);
+    `;
+
+    function sendAudioBufferToGemini(arrayBuffer) {
+      if (!geminiState.connected || !geminiState.setupDone || !geminiState.micEnabled) return;
+      if (!geminiState.ws || geminiState.ws.readyState !== WebSocket.OPEN) return;
+      const bytes = new Uint8Array(arrayBuffer);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      geminiState.ws.send(JSON.stringify({
+        realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } }
+      }));
+    }
+
+    async function startMicrophone() {
+      if (geminiState.micStream) return true;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        geminiState.micStream = stream;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const micCtx = new AudioCtx();
+        geminiState.micCtx = micCtx;
+        if (micCtx.state === 'suspended') await micCtx.resume();
+        const source = micCtx.createMediaStreamSource(stream);
+
+        if (micCtx.audioWorklet) {
+          const url = URL.createObjectURL(new Blob([WORKLET_CODE], { type: 'application/javascript' }));
+          await micCtx.audioWorklet.addModule(url);
+          URL.revokeObjectURL(url);
+          const worklet = new AudioWorkletNode(micCtx, 'pcm16-downsampler');
+          worklet.port.onmessage = (ev) => sendAudioBufferToGemini(ev.data);
+          const silent = micCtx.createGain(); silent.gain.value = 0;
+          source.connect(worklet); worklet.connect(silent); silent.connect(micCtx.destination);
+          geminiState.micNode = worklet;
+        } else {
+          const proc = micCtx.createScriptProcessor(4096, 1, 1);
+          let phase = 0;
+          proc.onaudioprocess = (e) => {
+            const inp = e.inputBuffer.getChannelData(0), ratio = micCtx.sampleRate / 16000;
+            const out = new Int16Array(Math.floor(inp.length / ratio) + 1);
+            let n = 0;
+            while (phase < inp.length && n < out.length) {
+              const s = Math.max(-1, Math.min(1, inp[Math.floor(phase)]));
+              out[n++] = s < 0 ? s * 32768 : s * 32767;
+              phase += ratio;
+            }
+            phase -= inp.length;
+            sendAudioBufferToGemini(out.buffer.slice(0, n * 2));
+          };
+          const silent = micCtx.createGain(); silent.gain.value = 0;
+          source.connect(proc); proc.connect(silent); silent.connect(micCtx.destination);
+          geminiState.micNode = proc;
+        }
+        return true;
+      } catch (err) {
+        appendLog('System', `Mic unavailable (${err.message}). Use Keyboard/Text instead.`);
+        drawSubtitleBanner('Mic denied/unavailable — use Keyboard to type', 'Mic Warning', '#fbbf24');
+        return false;
+      }
+    }
+
+    async function handleGeminiToolCall(toolCall) {
+      const calls = toolCall.functionCalls || [];
+      const functionResponses = [];
+
+      for (const call of calls) {
+        const args = call.args || {};
+        let resultObj = { status: 'ok' };
+
+        if (call.name === 'start_imitation') {
+          startImitation(args.clip_name);
+          resultObj = { status: 'imitating', clip_name: robot.imitateClipName };
+        } else if (call.name === 'stop_imitation') {
+          const info = await stopImitation();
+          resultObj = info ? { status: 'saved', ...info } : { status: 'not_imitating' };
+        } else if (call.name === 'play_clip') {
+          const ok = playClip(args.name, args.speed, args.amplitude, args.joint_offsets);
+          resultObj = ok ? { status: 'playing', name: args.name } : { status: 'clip_not_found', available: Object.keys(repoState.clips) };
+        } else if (call.name === 'grab_object') {
+          const ok = startRobotGrab(args.object_id);
+          resultObj = ok ? { status: 'grabbing', object_id: args.object_id } : { status: 'object_unavailable' };
+        } else if (call.name === 'release_object') {
+          releaseRobotGrab();
+          resultObj = { status: 'released' };
+        } else if (call.name === 'look_at') {
+          robot.lookTargetName = (args.target || 'teacher').toLowerCase();
+          resultObj = { status: 'looking_at', target: robot.lookTargetName };
+        } else if (call.name === 'save_lesson') {
+          const res = await appendLesson(args.text, 'gemini_tool');
+          resultObj = res.ok ? { status: 'saved', remote: res.remote, lesson: args.text } : { status: 'saved_locally' };
+        }
+
+        functionResponses.push({ id: call.id, name: call.name, response: resultObj });
+      }
+
+      if (geminiState.ws && geminiState.ws.readyState === WebSocket.OPEN) {
+        geminiState.ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+      }
+    }
+
+    function sendTextToGemini(text) {
+      const clean = (text || '').trim();
+      if (!clean) return;
+      appendLog('You', clean);
+      if (!geminiState.connected || !geminiState.setupDone || !geminiState.ws || geminiState.ws.readyState !== WebSocket.OPEN) {
+        appendLog('System', 'Not connected to Gemini 4 Live yet.');
+        return;
+      }
+      geminiState.ws.send(JSON.stringify({ realtimeInput: { text: clean } }));
+    }
+
+    async function connectGeminiLive(initialPrompt = '') {
+      saveConfig();
+      await loadRepoFiles();
+      ensureAudioPlaybackCtx();
+
+      const { geminiKey, geminiModel } = getConfig();
+      if (!geminiKey) {
+        statusGeminiEl.textContent = 'Missing Gemini API Key';
+        statusGeminiEl.className = 'err';
+        drawSubtitleBanner('Enter your Gemini API Key in Setup to talk with me!', 'API Key Missing', '#fbbf24');
+        return false;
+      }
+
+      if (geminiState.ws && (geminiState.ws.readyState === WebSocket.OPEN || geminiState.ws.readyState === WebSocket.CONNECTING)) {
+        if (initialPrompt && geminiState.setupDone) sendTextToGemini(initialPrompt);
+        return true;
+      }
+
+      await startMicrophone();
+      statusGeminiEl.textContent = 'Connecting...';
+      statusGeminiEl.className = 'warn';
+      drawSubtitleBanner(`Connecting to ${geminiModel}...`, 'Connecting', '#fbbf24');
+
+      const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(geminiKey)}`;
+
+      return new Promise((resolve) => {
+        let settled = false;
+        const ws = new WebSocket(wsUrl);
+        geminiState.ws = ws;
+        geminiState.setupDone = false;
+
+        ws.onopen = () => {
+          geminiState.connected = true;
+          const modelId = geminiModel.startsWith('models/') ? geminiModel : `models/${geminiModel}`;
+          ws.send(JSON.stringify({
+            setup: {
+              model: modelId,
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } }
+              },
+              systemInstruction: { parts: [{ text: buildSystemInstruction() }] },
+              inputAudioTranscription: {},
+              outputAudioTranscription: {},
+              tools: GEMINI_TOOLS
+            }
+          }));
+        };
+
+        ws.onmessage = async (evt) => {
+          const rawText = evt.data instanceof Blob ? await evt.data.text() : evt.data;
+          let msg;
+          try { msg = JSON.parse(rawText); } catch { return; }
+
+          if (msg.setupComplete !== undefined) {
+            geminiState.setupDone = true;
+            statusGeminiEl.textContent = `Connected (${geminiModel})`;
+            statusGeminiEl.className = 'ok';
+            appendLog('System', `Connected to ${geminiModel}.`);
+            drawSubtitleBanner("I'm listening! Say hello or 'watch me'!", 'Xbot (Live)', '#34d399');
+            if (initialPrompt) sendTextToGemini(initialPrompt);
+            if (!settled) { settled = true; resolve(true); }
+            return;
+          }
+
+          if (msg.toolCall) handleGeminiToolCall(msg.toolCall);
+
+          const sc = msg.serverContent;
+          if (sc) {
+            if (sc.interrupted) { stopAllOutputAudio(); geminiState.clearSubtitleOnNext = true; }
+            if (sc.inputTranscription?.text?.trim()) appendLog('You', sc.inputTranscription.text.trim());
+            if (sc.outputTranscription?.text) {
+              if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; }
+              geminiState.subtitleBuf += sc.outputTranscription.text;
+              drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini 4 Live)', '#38bdf8');
+            }
+            if (sc.modelTurn?.parts) {
+              for (const part of sc.modelTurn.parts) {
+                if (part.inlineData?.data && (!part.inlineData.mimeType || part.inlineData.mimeType.startsWith('audio/pcm'))) {
+                  playPcm24kBase64(part.inlineData.data);
+                } else if (part.text) {
+                  if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; }
+                  geminiState.subtitleBuf += part.text;
+                  drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini 4 Live)', '#38bdf8');
+                }
+              }
+            }
+            if (sc.turnComplete) {
+              if (geminiState.subtitleBuf.trim()) appendLog('Xbot', geminiState.subtitleBuf.trim());
+              geminiState.clearSubtitleOnNext = true;
+            }
+          }
+        };
+
+        ws.onerror = () => {
+          statusGeminiEl.textContent = 'WebSocket error';
+          statusGeminiEl.className = 'err';
+          drawSubtitleBanner('Gemini connection failed — check API key', 'Error', '#f87171');
+          if (!settled) { settled = true; resolve(false); }
+        };
+
+        ws.onclose = (ev) => {
+          geminiState.connected = false; geminiState.setupDone = false;
+          stopAllOutputAudio();
+          statusGeminiEl.textContent = `Closed [${ev.code}]`;
+          statusGeminiEl.className = 'warn';
+          if (!settled) { settled = true; resolve(false); }
+        };
+      });
+    }
+
+    function toggleMic() {
+      geminiState.micEnabled = !geminiState.micEnabled;
+      document.getElementById('desk-mic-btn').textContent = `Mic: ${geminiState.micEnabled ? 'ON' : 'OFF'}`;
+      redrawWristPanel();
+      appendLog('System', `Microphone ${geminiState.micEnabled ? 'unmuted' : 'muted'}.`);
+    }
+
+    /* =========================================================================
+       13. VR CONTROLS: LEFT-WRIST TOUCH PANEL & FLOATING VIRTUAL KEYBOARD
+       ========================================================================= */
+    const wristGroup = new THREE.Group();
+    wristGroup.visible = false;
+    scene.add(wristGroup);
+
+    const wristCanvas = document.createElement('canvas');
+    wristCanvas.width = 512; wristCanvas.height = 192;
+    const wristCtx = wristCanvas.getContext('2d');
+    const wristTex = new THREE.CanvasTexture(wristCanvas);
+    wristTex.colorSpace = THREE.SRGBColorSpace;
+    const WRIST_W = 0.24, WRIST_H = 0.09;
+    const wristMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(WRIST_W, WRIST_H),
+      new THREE.MeshBasicMaterial({ map: wristTex, transparent: true, side: THREE.DoubleSide })
+    );
+    wristGroup.add(wristMesh);
+
+    function redrawWristPanel(highlightIdx = -1) {
+      const ctx = wristCtx;
+      ctx.clearRect(0, 0, 512, 192);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.beginPath(); ctx.roundRect(4, 4, 504, 184, 20); ctx.fill();
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.stroke();
+
+      const labels = [geminiState.micEnabled ? 'Mic: ON' : 'Mic: OFF', vrKeyboardGroup.visible ? 'Hide Keys' : 'Keyboard', 'Save Now', 'Exit VR'];
+      const colors = [geminiState.micEnabled ? '#065f46' : '#7f1d1d', '#1e3a5f', '#1e3a5f', '#7f1d1d'];
+
+      for (let i = 0; i < 4; i++) {
+        const x = 18 + (i % 2) * 244, y = 18 + Math.floor(i / 2) * 82;
+        ctx.fillStyle = i === highlightIdx ? '#0ea5e9' : colors[i];
+        ctx.beginPath(); ctx.roundRect(x, y, 230, 68, 12); ctx.fill();
+        ctx.fillStyle = '#f8fafc'; ctx.font = '700 26px system-ui, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(labels[i], x + 115, y + 34);
+      }
+      wristTex.needsUpdate = true;
+    }
+
+    const vrKeyboardGroup = new THREE.Group();
+    vrKeyboardGroup.visible = false;
+    vrKeyboardGroup.position.set(0, 1.08, -0.42);
+    vrKeyboardGroup.rotation.x = -0.45;
+    scene.add(vrKeyboardGroup);
+
+    const KB_W = 0.64, KB_H = 0.30;
+    const kbCanvas = document.createElement('canvas');
+    kbCanvas.width = 1024; kbCanvas.height = 480;
+    const kbCtx = kbCanvas.getContext('2d');
+    const kbTex = new THREE.CanvasTexture(kbCanvas);
+    kbTex.colorSpace = THREE.SRGBColorSpace;
+    const kbMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(KB_W, KB_H),
+      new THREE.MeshBasicMaterial({ map: kbTex, transparent: true, side: THREE.DoubleSide })
+    );
+    vrKeyboardGroup.add(kbMesh);
+
+    const KB_ROWS = [
+      ['1','2','3','4','5','6','7','8','9','0'],
+      ['Q','W','E','R','T','Y','U','I','O','P'],
+      ['A','S','D','F','G','H','J','K','L'],
+      ['Z','X','C','V','B','N','M','DEL'],
+      ['CLR','SPACE','SEND']
+    ];
+    let kbBuffer = '', kbFlashKey = '';
+
+    function redrawVRKeyboard() {
+      const ctx = kbCtx;
+      ctx.clearRect(0, 0, 1024, 480);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.beginPath(); ctx.roundRect(6, 6, 1012, 468, 24); ctx.fill();
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4; ctx.stroke();
+
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath(); ctx.roundRect(24, 20, 976, 64, 12); ctx.fill();
+      ctx.fillStyle = kbBuffer ? '#f8fafc' : '#64748b';
+      ctx.font = '600 28px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(kbBuffer || 'Tap keys to type a message or lesson...', 40, 52, 944);
+
+      const topY = 98, rowH = 72;
+      for (let r = 0; r < KB_ROWS.length; r++) {
+        const row = KB_ROWS[r], y = topY + r * rowH;
+        const totalUnits = row.reduce((acc, k) => acc + (k === 'SPACE' ? 4 : k.length > 1 ? 1.6 : 1), 0);
+        let curX = 24;
+        for (let c = 0; c < row.length; c++) {
+          const key = row[c], units = key === 'SPACE' ? 4 : key.length > 1 ? 1.6 : 1;
+          const kw = (units / totalUnits) * 976 - 8;
+          ctx.fillStyle = key === kbFlashKey ? '#38bdf8' : key === 'SEND' ? '#059669' : key === 'CLR' || key === 'DEL' ? '#7f1d1d' : '#253047';
+          ctx.beginPath(); ctx.roundRect(curX + 4, y + 4, kw, rowH - 10, 10); ctx.fill();
+          ctx.fillStyle = '#f8fafc'; ctx.font = '700 24px system-ui, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(key, curX + 4 + kw * 0.5, y + rowH * 0.5);
+          curX += kw + 8;
+        }
+      }
+      kbTex.needsUpdate = true;
+    }
+    redrawWristPanel();
+    redrawVRKeyboard();
+
+    let lastTouchTimeMs = 0;
+    function checkVRPanelTouches(fingerWorldPos, nowMs) {
+      if (nowMs - lastTouchTimeMs < 280) return false;
+      if (wristGroup.visible) {
+        _v1.copy(fingerWorldPos);
+        wristMesh.worldToLocal(_v1);
+        if (Math.abs(_v1.z) < 0.03 && Math.abs(_v1.x) <= WRIST_W * 0.5 && Math.abs(_v1.y) <= WRIST_H * 0.5) {
+          const col = ((_v1.x / WRIST_W) + 0.5) < 0.5 ? 0 : 1;
+          const row = (0.5 - (_v1.y / WRIST_H)) < 0.5 ? 0 : 1;
+          const btnIdx = row * 2 + col;
+          lastTouchTimeMs = nowMs;
+          if (btnIdx === 0) toggleMic();
+          else if (btnIdx === 1) { vrKeyboardGroup.visible = !vrKeyboardGroup.visible; redrawWristPanel(1); }
+          else if (btnIdx === 2) { appendLesson(repoState.lastLesson || 'Teacher marked checkpoint', 'manual_save'); redrawWristPanel(2); }
+          else if (btnIdx === 3) { const s = renderer.xr.getSession(); if (s) s.end(); }
+          setTimeout(() => redrawWristPanel(-1), 200);
+          return true;
+        }
+      }
+      if (vrKeyboardGroup.visible) {
+        _v1.copy(fingerWorldPos);
+        kbMesh.worldToLocal(_v1);
+        if (Math.abs(_v1.z) < 0.03 && Math.abs(_v1.x) <= KB_W * 0.5 && Math.abs(_v1.y) <= KB_H * 0.5) {
+          const pxX = ((_v1.x / KB_W) + 0.5) * 1024, pxY = (0.5 - (_v1.y / KB_H)) * 480;
+          const r = Math.floor((pxY - 98) / 72);
+          if (r >= 0 && r < KB_ROWS.length) {
+            const row = KB_ROWS[r];
+            const totalUnits = row.reduce((acc, k) => acc + (k === 'SPACE' ? 4 : k.length > 1 ? 1.6 : 1), 0);
+            let curX = 24;
+            for (let c = 0; c < row.length; c++) {
+              const key = row[c], units = key === 'SPACE' ? 4 : key.length > 1 ? 1.6 : 1;
+              const kw = (units / totalUnits) * 976 - 8;
+              if (pxX >= curX + 4 && pxX <= curX + 4 + kw) {
+                lastTouchTimeMs = nowMs; kbFlashKey = key;
+                if (key === 'DEL') kbBuffer = kbBuffer.slice(0, -1);
+                else if (key === 'CLR') kbBuffer = '';
+                else if (key === 'SPACE') kbBuffer += ' ';
+                else if (key === 'SEND') { if (kbBuffer.trim()) sendTextToGemini(kbBuffer.trim()); kbBuffer = ''; }
+                else kbBuffer += key.toLowerCase();
+                redrawVRKeyboard();
+                setTimeout(() => { kbFlashKey = ''; redrawVRKeyboard(); }, 180);
+                return true;
+              }
+              curX += kw + 8;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    /* =========================================================================
+       14. DESKTOP MOUSE DRAG & SETUP/SESSION HANDLERS
        ========================================================================= */
     const raycaster = new THREE.Raycaster(), pointerNDC = new THREE.Vector2();
     const dragPlane = new THREE.Plane(), dragPoint = new THREE.Vector3();
@@ -1822,14 +2270,12 @@
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
       if (renderer.xr.isPresenting || e.button !== 0) return;
-      setPointer(e);
-      raycaster.setFromCamera(pointerNDC, camera);
+      setPointer(e); raycaster.setFromCamera(pointerNDC, camera);
       const hits = raycaster.intersectObjects(rigidObjects.map((o) => o.mesh), false);
       if (hits.length > 0) {
         const obj = rigidObjects.find((o) => o.mesh === hits[0].object);
-        if (obj) {
-          mouseGrab.obj = obj; obj.grabbedBy = mouseGrab; obj.vel.set(0, 0, 0);
-          orbitControls.enabled = false;
+        if (obj && obj.grabbedBy !== 'robot') {
+          mouseGrab.obj = obj; obj.grabbedBy = mouseGrab; obj.vel.set(0, 0, 0); orbitControls.enabled = false;
           _v1.copy(camera.position).sub(hits[0].point).normalize();
           dragPlane.setFromNormalAndCoplanarPoint(_v1, hits[0].point);
           mouseGrab.offset.subVectors(obj.mesh.position, hits[0].point);
@@ -1840,7 +2286,7 @@
       let bestIdx = -1, bestDist = 0.08;
       for (let i = 0; i < ROPE_NODES; i++) {
         const d = raycaster.ray.distanceToPoint(ropePos[i]);
-        if (d < bestDist) { bestDist = d; bestIdx = i; }
+        if (d < bestDist && ropePinnedBy[i] !== 'robot') { bestDist = d; bestIdx = i; }
       }
       if (bestIdx !== -1) {
         mouseGrab.ropeIdx = bestIdx; ropePinnedBy[bestIdx] = mouseGrab; orbitControls.enabled = false;
@@ -1851,18 +2297,15 @@
 
     window.addEventListener('pointermove', (e) => {
       if (renderer.xr.isPresenting || (!mouseGrab.obj && mouseGrab.ropeIdx === -1)) return;
-      setPointer(e);
-      raycaster.setFromCamera(pointerNDC, camera);
+      setPointer(e); raycaster.setFromCamera(pointerNDC, camera);
       if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
         if (mouseGrab.obj) {
           _v1.copy(dragPoint).add(mouseGrab.offset); _v1.y = Math.max(0.05, _v1.y);
           mouseGrab.vel.subVectors(_v1, mouseGrab.lastPos).multiplyScalar(30);
-          mouseGrab.lastPos.copy(_v1);
-          mouseGrab.obj.mesh.position.copy(_v1);
+          mouseGrab.lastPos.copy(_v1); mouseGrab.obj.mesh.position.copy(_v1);
         } else {
           dragPoint.y = Math.max(ROPE_RADIUS, dragPoint.y);
-          ropePos[mouseGrab.ropeIdx].copy(dragPoint);
-          ropePrev[mouseGrab.ropeIdx].copy(dragPoint);
+          ropePos[mouseGrab.ropeIdx].copy(dragPoint); ropePrev[mouseGrab.ropeIdx].copy(dragPoint);
         }
       }
     });
@@ -1878,7 +2321,6 @@
       orbitControls.enabled = true;
     });
 
-    // Setup & Desktop Buttons
     const setupOverlay = document.getElementById('setup-overlay');
     const enterVrBtn = document.getElementById('enter-vr-btn');
     const desktopBtn = document.getElementById('desktop-btn');
@@ -1892,37 +2334,25 @@
       const ok = await connectGeminiLive(msg);
       if (ok && msg) setupTextMsg.value = '';
     });
-
     document.getElementById('desk-mic-btn').addEventListener('click', toggleMic);
     document.getElementById('desk-save-btn').addEventListener('click', () => {
-      appendLesson(trainState.lastLesson || 'Teacher saved session checkpoint', 'manual_save');
+      appendLesson(repoState.lastLesson || 'Teacher saved session checkpoint', 'manual_save');
     });
     document.getElementById('desk-send-btn').addEventListener('click', () => {
-      sendTextToGemini(deskTextInput.value);
-      deskTextInput.value = '';
+      sendTextToGemini(deskTextInput.value); deskTextInput.value = '';
     });
     deskTextInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        sendTextToGemini(deskTextInput.value);
-        deskTextInput.value = '';
-      }
+      if (e.key === 'Enter') { sendTextToGemini(deskTextInput.value); deskTextInput.value = ''; }
     });
 
     async function checkXRSupport() {
-      if (!('xr' in navigator)) {
-        statusXrEl.textContent = 'Unavailable';
-        statusXrEl.className = 'err';
-        return;
-      }
+      if (!('xr' in navigator)) { statusXrEl.textContent = 'Unavailable'; statusXrEl.className = 'err'; return; }
       try {
         const supported = await navigator.xr.isSessionSupported('immersive-vr');
-        statusXrEl.textContent = supported ? 'Ready (immersive-vr)' : 'Not supported on this device';
+        statusXrEl.textContent = supported ? 'Ready (Hand Tracking)' : 'Not supported on this device';
         statusXrEl.className = supported ? 'ok' : 'warn';
         if (supported) enterVrBtn.disabled = false;
-      } catch (err) {
-        statusXrEl.textContent = 'Check failed';
-        statusXrEl.className = 'err';
-      }
+      } catch { statusXrEl.textContent = 'Check failed'; statusXrEl.className = 'err'; }
     }
     checkXRSupport();
 
@@ -1934,11 +2364,9 @@
           optionalFeatures: ['hand-tracking', 'local-floor']
         });
         session.addEventListener('end', () => {
-          handStates.forEach((hs) => { hs.isPinching = false; hs.ctrlPinching = false; releaseGrab(hs); });
-          wristGroup.visible = false;
-          vrKeyboardGroup.visible = false;
-          setupOverlay.classList.remove('hidden');
-          enterVrBtn.disabled = false;
+          handStates.forEach((hs) => { hs.isPinching = false; hs.isTracked = false; releaseGrab(hs); });
+          wristGroup.visible = false; vrKeyboardGroup.visible = false;
+          setupOverlay.classList.remove('hidden'); enterVrBtn.disabled = false;
         });
         await renderer.xr.setSession(session);
         setupOverlay.classList.add('hidden');
@@ -1971,7 +2399,7 @@
     });
 
     /* =========================================================================
-       14. MAIN 72 FPS RENDER & SIMULATION LOOP
+       15. MAIN 72 FPS RENDER & SIMULATION LOOP
        ========================================================================= */
     let prevTimeMs = performance.now();
 
@@ -1986,7 +2414,7 @@
         orbitControls.update();
       }
 
-      updateRobotAnimation(dt, elapsedSec);
+      updateFullBodyRobot(dt, elapsedSec, nowMs);
       updateRigidPhysics(dt);
       updateRopePhysics(dt);
       updateRopeVisuals();
