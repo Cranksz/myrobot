@@ -155,7 +155,6 @@
     </div>
   </div>
 
-  <!-- Global Error Reporter (catches module / Quest errors before main script) -->
   <script>
     (function () {
       function showBootErr(msg) {
@@ -203,6 +202,13 @@
     const statusGeminiEl = document.getElementById('status-gemini');
     const statusMsgEl = document.getElementById('status-msg');
     const desktopLogEl = document.getElementById('desktop-log');
+
+    // Declare geminiState early so UI panels can read geminiState.micEnabled safely
+    const geminiState = {
+      ws: null, connected: false, setupDone: false, micEnabled: true,
+      micStream: null, micCtx: null, micNode: null, playCtx: null,
+      nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false, lastEyeSentMs: 0
+    };
 
     function detectGitHubRepoSlug() {
       if (location.hostname.endsWith('.github.io')) {
@@ -645,17 +651,13 @@
     loadExternalScript('hand.txt', statusHandFileEl, 'Hand Physics');
     loadExternalScript('ik.txt', statusIkFileEl, 'IK Engine');
 
-    // Load FBXLoader dynamically so any CDN issue never blocks WebXR or Gemini!
     import('three/addons/loaders/FBXLoader.js')
-      .then((mod) => {
-        APP.FBXLoader = mod.FBXLoader;
-        APP.fbxLoader = new mod.FBXLoader();
-      })
+      .then((mod) => { APP.FBXLoader = mod.FBXLoader; APP.fbxLoader = new mod.FBXLoader(); })
       .catch((err) => { console.warn('FBXLoader optional load skipped:', err); })
       .finally(() => { loadExternalScript('fbx.txt', statusFbxFileEl, 'FBX Inspiration'); });
 
     /* =========================================================================
-       8. PURE WEBXR HAND TRACKING + WRIST PANEL + KEYBOARD + PERCEPTION
+       8. PURE WEBXR HAND TRACKING + PERCEPTION
        ========================================================================= */
     const handModelFactory = new XRHandModelFactory();
     const handStates = [0, 1].map((index) => {
@@ -813,9 +815,8 @@
         if (pinchedNow && !hs.isPinching) { hs.isPinching = true; tryFallbackGrab(hs, hs.activePinchPos, _q2); }
         else if (!pinchedNow && hs.isPinching) { hs.isPinching = false; releaseFallbackGrab(hs); }
 
-        if (hs.ikHandle) {
-          APP.ik?.moveHandle?.(hs.ikHandle, hs.activePinchPos, _q2);
-        } else if (hs.grabbedObj) {
+        if (hs.ikHandle) APP.ik?.moveHandle?.(hs.ikHandle, hs.activePinchPos, _q2);
+        else if (hs.grabbedObj) {
           _v4.copy(hs.grabLocalOffset).applyQuaternion(_q2).add(hs.activePinchPos);
           hs.grabbedObj.mesh.position.copy(_v4); hs.grabbedObj.mesh.quaternion.copy(_q2).multiply(hs.grabLocalQuat);
         } else if (hs.grabRopeIdx !== -1) {
@@ -884,6 +885,15 @@
     const wristMesh = new THREE.Mesh(new THREE.PlaneGeometry(WRIST_W, WRIST_H), new THREE.MeshBasicMaterial({ map: wristTex, transparent: true, side: THREE.DoubleSide }));
     wristGroup.add(wristMesh);
 
+    const vrKeyboardGroup = new THREE.Group();
+    vrKeyboardGroup.visible = false; vrKeyboardGroup.position.set(0, 1.08, -0.42); vrKeyboardGroup.rotation.x = -0.45; scene.add(vrKeyboardGroup);
+    const KB_W = 0.64, KB_H = 0.30, kbCanvas = document.createElement('canvas'); kbCanvas.width = 1024; kbCanvas.height = 480;
+    const kbCtx = kbCanvas.getContext('2d'), kbTex = new THREE.CanvasTexture(kbCanvas); kbTex.colorSpace = THREE.SRGBColorSpace;
+    const kbMesh = new THREE.Mesh(new THREE.PlaneGeometry(KB_W, KB_H), new THREE.MeshBasicMaterial({ map: kbTex, transparent: true, side: THREE.DoubleSide }));
+    vrKeyboardGroup.add(kbMesh);
+    const KB_ROWS = [['1','2','3','4','5','6','7','8','9','0'], ['Q','W','E','R','T','Y','U','I','O','P'], ['A','S','D','F','G','H','J','K','L'], ['Z','X','C','V','B','N','M','DEL'], ['CLR','SPACE','SEND']];
+    let kbBuffer = '', kbFlashKey = '';
+
     function redrawWristPanel(highlightIdx = -1) {
       const ctx = wristCtx; ctx.clearRect(0, 0, 512, 256);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.9)'; ctx.beginPath(); ctx.roundRect(4, 4, 504, 248, 20); ctx.fill();
@@ -907,15 +917,6 @@
       wristTex.needsUpdate = true;
     }
 
-    const vrKeyboardGroup = new THREE.Group();
-    vrKeyboardGroup.visible = false; vrKeyboardGroup.position.set(0, 1.08, -0.42); vrKeyboardGroup.rotation.x = -0.45; scene.add(vrKeyboardGroup);
-    const KB_W = 0.64, KB_H = 0.30, kbCanvas = document.createElement('canvas'); kbCanvas.width = 1024; kbCanvas.height = 480;
-    const kbCtx = kbCanvas.getContext('2d'), kbTex = new THREE.CanvasTexture(kbCanvas); kbTex.colorSpace = THREE.SRGBColorSpace;
-    const kbMesh = new THREE.Mesh(new THREE.PlaneGeometry(KB_W, KB_H), new THREE.MeshBasicMaterial({ map: kbTex, transparent: true, side: THREE.DoubleSide }));
-    vrKeyboardGroup.add(kbMesh);
-    const KB_ROWS = [['1','2','3','4','5','6','7','8','9','0'], ['Q','W','E','R','T','Y','U','I','O','P'], ['A','S','D','F','G','H','J','K','L'], ['Z','X','C','V','B','N','M','DEL'], ['CLR','SPACE','SEND']];
-    let kbBuffer = '', kbFlashKey = '';
-
     function redrawVRKeyboard() {
       const ctx = kbCtx; ctx.clearRect(0, 0, 1024, 480);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.92)'; ctx.beginPath(); ctx.roundRect(6, 6, 1012, 468, 24); ctx.fill();
@@ -936,7 +937,8 @@
       }
       kbTex.needsUpdate = true;
     }
-    redrawWristPanel(); redrawVRKeyboard();
+    redrawWristPanel();
+    redrawVRKeyboard();
 
     let lastTouchTimeMs = 0;
     function checkVRPanelTouches(fingerWorldPos, nowMs) {
@@ -985,12 +987,6 @@
     /* =========================================================================
        10. GEMINI LIVE WEBSOCKET + EYE CAMERA + SCHEMA-SAFE TOOL DECLARATIONS
        ========================================================================= */
-    const geminiState = {
-      ws: null, connected: false, setupDone: false, micEnabled: true,
-      micStream: null, micCtx: null, micNode: null, playCtx: null,
-      nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false, lastEyeSentMs: 0
-    };
-
     function streamRobotEyeFrame(nowMs) {
       if (!APP.ik?.getEyeTransform || !geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) return;
       if (nowMs - geminiState.lastEyeSentMs < 2000) return;
@@ -1211,6 +1207,7 @@
       const { geminiKey, geminiModel } = getConfig();
       if (!geminiKey) {
         statusGeminiEl.textContent = 'Missing Gemini API Key'; statusGeminiEl.className = 'err';
+        statusMsgEl.style.color = '#f87171';
         statusMsgEl.textContent = 'Enter your Gemini API Key above first.';
         return false;
       }
@@ -1223,7 +1220,6 @@
       statusMsgEl.style.color = '#94a3b8';
       statusMsgEl.textContent = `Opening WebSocket to ${geminiModel}...`;
 
-      // Start mic non-blocking so it NEVER prevents WebSocket from opening!
       if (requestMic) startMicrophone();
 
       const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(geminiKey)}`;
@@ -1394,7 +1390,6 @@
     enterVrBtn.addEventListener('click', async () => {
       enterVrBtn.disabled = true;
       try {
-        // Request WebXR cleanly BEFORE mic prompt so Quest browser never cancels immersive mode!
         const session = await navigator.xr.requestSession('immersive-vr', {
           optionalFeatures: ['hand-tracking', 'local-floor']
         });
@@ -1407,7 +1402,6 @@
         await renderer.xr.setSession(session);
         setupOverlay.classList.add('hidden'); topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active');
 
-        // Connect Gemini after entering VR if not already connected via "Connect Gemini" button
         if (!geminiState.connected && getConfig().geminiKey) {
           connectGeminiLive(setupTextMsg.value.trim(), true);
         }
