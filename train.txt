@@ -1,2 +1,3 @@
 
 2026-12-07 | gemini_tool | Never walk in the direction where there is a collider.
+2026-12-07 | gemini_tool | Do not push objects off the edge of the table.
