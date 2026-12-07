@@ -1782,8 +1782,8 @@
       if (armState.root) {
         const leftVis = hasLeftRig && leftPhysicsActive, rightVis = hasRightRig && rightPhysicsActive;
         armState.root.visible = leftVis || rightVis;
-        setDefaultHandModelVisible(leftSlot, !(armState.enabled && leftVis));
-        setDefaultHandModelVisible(rightSlot, !(armState.enabled && rightVis));
+        setDefaultHandModelVisible(leftSlot, !(armState.enabled && leftVis && armState.sideMeshes.left.length));
+        setDefaultHandModelVisible(rightSlot, !(armState.enabled && rightVis && armState.sideMeshes.right.length));
         armState.sideMeshes.left.forEach((m) => { m.visible = leftVis; });
         armState.sideMeshes.right.forEach((m) => { m.visible = rightVis; });
       }

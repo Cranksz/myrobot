@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -106,7 +107,7 @@
       </div>
       <div class="grid-2">
         <div class="field">
-          <label for="gh-token">GitHub Token (train.txt &amp; clips.json)</label>
+          <label for="gh-token">GitHub Token (train.txt, clips.json, FBX)</label>
           <input id="gh-token" type="password" placeholder="github_pat_..." autocomplete="off" />
         </div>
         <div class="field">
@@ -117,7 +118,7 @@
       <div class="field">
         <label for="setup-text-msg">Optional Starter Prompt</label>
         <div style="display:flex; gap:8px;">
-          <input id="setup-text-msg" type="text" placeholder="Pick up the green cube, turn around, or improvise a greeting!" />
+          <input id="setup-text-msg" type="text" placeholder="Pick up the green cube, turn around, or teach a pose!" />
           <button id="setup-send-btn" class="secondary-btn" style="flex:none; min-width:auto; padding:9px 14px;">Connect &amp; Send</button>
         </div>
       </div>
@@ -150,7 +151,7 @@
   <div id="desktop-hud">
     <div id="desktop-log"></div>
     <div id="desktop-controls">
-      <input id="desk-text-input" type="text" placeholder="Say 'pick up ball_red', 'turn around', 'walk over here', or teach a rule..." />
+      <input id="desk-text-input" type="text" placeholder="Say 'turn around', 'pick up ball_red', 'show IK handles', or teach a rule..." />
       <button id="desk-send-btn" class="primary-btn">Send</button>
     </div>
   </div>
@@ -206,20 +207,25 @@
     const geminiState = {
       ws: null, connected: false, setupDone: false, micEnabled: true,
       micStream: null, micCtx: null, micNode: null, playCtx: null,
-      nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false,
-      lastEyeSentMs: 0, speaking: false, userTurnActive: false
+      nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false, lastEyeSentMs: 0
     };
-    const recentWorldEvents = [];
 
     function detectGitHubRepoSlug() {
       if (location.hostname.endsWith('.github.io')) {
         const owner = location.hostname.split('.')[0];
-        const segs = location.pathname.split('/').filter(Boolean);
-        const seg = segs[0] && !segs[0].includes('.') ? segs[0] : '';
-        if (owner && seg) return `${owner}/${seg}`;
-        if (owner) return `${owner}/${owner}.github.io`;
+        const seg = location.pathname.split('/').filter(Boolean)[0];
+        if (!seg || /\.html?$/i.test(seg)) return `${owner}/${owner}.github.io`;
+        return `${owner}/${seg}`;
       }
       return '';
+    }
+
+    function normalizeRepoSlug(raw) {
+      return String(raw || '')
+        .replace(/^https?:\/\/github\.com\//i, '')
+        .replace(/\.git$/i, '')
+        .replace(/^\/+|\/+$/g, '')
+        .trim();
     }
 
     function getConfig() {
@@ -227,7 +233,7 @@
         geminiKey: inputs.geminiKey.value.trim(),
         geminiModel: inputs.geminiModel.value.trim() || 'gemini-4-live',
         ghToken: inputs.ghToken.value.trim(),
-        ghRepo: inputs.ghRepo.value.trim() || detectGitHubRepoSlug()
+        ghRepo: normalizeRepoSlug(inputs.ghRepo.value) || detectGitHubRepoSlug()
       };
     }
 
@@ -237,11 +243,22 @@
         if (cfg.geminiKey) inputs.geminiKey.value = cfg.geminiKey;
         if (cfg.geminiModel) inputs.geminiModel.value = cfg.geminiModel;
         if (cfg.ghToken) inputs.ghToken.value = cfg.ghToken;
-        inputs.ghRepo.value = cfg.ghRepo || detectGitHubRepoSlug();
+        inputs.ghRepo.value = normalizeRepoSlug(cfg.ghRepo) || detectGitHubRepoSlug();
       } catch (_) {}
     }
+
+    let repoRefreshTimer = null;
     function saveConfig() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(getConfig())); } catch (_) {} }
-    Object.values(inputs).forEach((el) => el.addEventListener('input', saveConfig));
+    Object.values(inputs).forEach((el) => el.addEventListener('input', () => {
+      saveConfig();
+      if (el === inputs.ghToken || el === inputs.ghRepo) {
+        clearTimeout(repoRefreshTimer);
+        repoRefreshTimer = setTimeout(() => {
+          loadRepoFiles();
+          APP.fbx?.scanAssetsFolder?.();
+        }, 550);
+      }
+    }));
     loadConfig();
 
     function appendLog(speaker, text) {
@@ -292,7 +309,7 @@
     dirLight.shadow.bias = -0.0005;
     scene.add(dirLight);
 
-    const EYE_W = 160, EYE_H = 120;
+    const EYE_W = 256, EYE_H = 192;
     const eyeCamera = new THREE.PerspectiveCamera(68, EYE_W / EYE_H, 0.08, 16);
     const eyeTarget = new THREE.WebGLRenderTarget(EYE_W, EYE_H, { depthBuffer: true });
     const eyePixels = new Uint8Array(EYE_W * EYE_H * 4);
@@ -567,10 +584,10 @@
     async function loadRepoFiles() {
       const tFile = await fetchRepoFile('train.txt');
       if (tFile) { repoState.trainText = tFile.text; repoState.trainSha = tFile.sha; localStorage.setItem(LOCAL_TRAIN_KEY, tFile.text); }
-      else repoState.trainText = localStorage.getItem(LOCAL_TRAIN_KEY) || '2026-12-07 | init | Understand physics, use IK & FBX inspiration, and never clip objects.';
+      else repoState.trainText = localStorage.getItem(LOCAL_TRAIN_KEY) || '2026-12-07 | init | Understand physics, use BVH realistic hand grabbing, turn your whole body cleanly when asked, and never clip objects or body.';
       const cFile = await fetchRepoFile('clips.json');
       let loadedClips = {};
-      if (cFile) { try { loadedClips = JSON.parse(cFile.text); repoState.clipsSha = cFile.sha; } catch (_) {} }
+      if (cFile) { try { loadedClips = JSON.parse(cFile.text); repoState.clipsSha = cFile.sha; localStorage.setItem(LOCAL_CLIPS_KEY, cFile.text); } catch (_) {} }
       else { try { loadedClips = JSON.parse(localStorage.getItem(LOCAL_CLIPS_KEY) || '{}'); } catch (_) {} }
       repoState.clips = loadedClips;
       statusTrainEl.textContent = `${repoState.trainText.split('\n').filter(Boolean).length} lessons, ${Object.keys(repoState.clips).length} skills`;
@@ -583,13 +600,14 @@
       const line = `${dateStr} | ${context} | ${clean}`;
       repoState.trainText = repoState.trainText.trimEnd() ? `${repoState.trainText.trimEnd()}\n${line}\n` : `${line}\n`;
       repoState.lastLesson = clean; localStorage.setItem(LOCAL_TRAIN_KEY, repoState.trainText);
-      appendLog('System', `Saved lesson: "${clean}"`);
       statusTrainEl.textContent = `${repoState.trainText.split('\n').filter(Boolean).length} lessons, ${Object.keys(repoState.clips).length} skills`;
+      appendLog('System', `Saved lesson: "${clean}"`); drawSubtitleBanner(`Lesson saved: "${clean}"`, 'train.txt updated', '#34d399');
       return commitRepoFile('train.txt', repoState.trainText, 'trainSha', `Add lesson (${dateStr})`);
     }
 
     async function saveClipsToRepo(clipName) {
       const jsonStr = JSON.stringify(repoState.clips, null, 2); localStorage.setItem(LOCAL_CLIPS_KEY, jsonStr);
+      statusTrainEl.textContent = `${repoState.trainText.split('\n').filter(Boolean).length} lessons, ${Object.keys(repoState.clips).length} skills`;
       return commitRepoFile('clips.json', jsonStr, 'clipsSha', `Save learned skill ${clipName}`);
     }
 
@@ -613,13 +631,13 @@
       repoState,
       getConfig, appendLog, drawSubtitleBanner, appendLesson, saveClipsToRepo,
       notifyWorldEvent, buildWorldPerceptionSnapshot,
-      ui: { toast(msg) { appendLog('System', msg); } },
+      ui: { toast(msg) { appendLog('System', msg); drawSubtitleBanner(msg, 'Notice', '#38bdf8'); } },
       disposeObject3D(obj) {
         obj.traverse((c) => { if (c.geometry) c.geometry.dispose?.(); if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => m.dispose?.()); });
       }
     });
 
-    async function loadExternalScript(path, statusEl, label) {
+    async function loadExternalScript(path, statusEl, label, keepModuleStatus = false) {
       try {
         const res = await fetch(`./${path}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -632,9 +650,8 @@
           s.onerror = (e) => { URL.revokeObjectURL(blobUrl); reject(e); };
           document.head.appendChild(s);
         });
-        if (statusEl.textContent === 'Loading...') {
-          statusEl.textContent = `Loaded ./${path}`;
-          statusEl.className = 'ok';
+        if (!keepModuleStatus) {
+          statusEl.textContent = `Loaded ./${path}`; statusEl.className = 'ok';
         }
       } catch (err) {
         statusEl.textContent = `Missing ./${path}`; statusEl.className = 'warn';
@@ -658,13 +675,10 @@
     loadExternalScript('hand.txt', statusHandFileEl, 'Hand Physics');
     loadExternalScript('ik.txt', statusIkFileEl, 'IK Engine');
 
-    const fbxReadyPromise = import('three/addons/loaders/FBXLoader.js')
+    import('three/addons/loaders/FBXLoader.js')
       .then((mod) => { APP.FBXLoader = mod.FBXLoader; APP.fbxLoader = new mod.FBXLoader(); })
-      .catch((err) => {
-        statusFbxFileEl.textContent = 'FBXLoader import error'; statusFbxFileEl.className = 'err';
-        console.warn('FBXLoader error:', err);
-      })
-      .finally(() => loadExternalScript('fbx.txt', statusFbxFileEl, 'FBX Inspiration'));
+      .catch((err) => { console.warn('FBXLoader optional load skipped:', err); })
+      .finally(() => { loadExternalScript('fbx.txt', statusFbxFileEl, 'FBX Inspiration', true); });
 
     /* =========================================================================
        8. PURE WEBXR HAND TRACKING + PERCEPTION
@@ -838,13 +852,13 @@
         hs.cursorMat.color.setHex((hs.ikHandle || hs.grabbedObj || hs.grabRopeIdx !== -1) ? 0x34d399 : 0x38bdf8);
       }
 
-      if (nowMs - lastOfferAlertMs > 6000 && APP.ik?.getRobotPos) {
+      if (nowMs - lastOfferAlertMs > 5000 && APP.ik?.getRobotPos) {
         const rPos = APP.ik.getRobotPos();
         for (let i = 0; i < rigidObjects.length; i++) {
           const o = rigidObjects[i];
           if (o.isHeld && o.heldBy !== 'robot' && Math.hypot(o.mesh.position.x - rPos.x, o.mesh.position.z - rPos.z) < 0.85) {
             lastOfferAlertMs = nowMs; APP.ik.setLookTarget?.(o.id);
-            notifyWorldEvent(`Teacher held ${o.id} close in front of Xbot.`, false); break;
+            notifyWorldEvent(`Teacher is holding ${o.id} close in front of you.`); break;
           }
         }
       }
@@ -864,26 +878,45 @@
     function buildWorldPerceptionSnapshot() {
       const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; cam.getWorldPosition(_v1);
       const r3 = (v) => [Number(v.x.toFixed(2)), Number(v.y.toFixed(2)), Number(v.z.toFixed(2))];
+      const robStatus = APP.ik?.getStatus ? APP.ik.getStatus() : { status: 'ik_not_loaded' };
+      const rPos = APP.ik?.getRobotPos ? APP.ik.getRobotPos() : _v2.set(0, 0, -1.5);
+      const yawRad = THREE.MathUtils.degToRad(robStatus.body_yaw_deg || 0);
+      const fwdX = Math.sin(yawRad), fwdZ = Math.cos(yawRad);
+      const rightX = Math.cos(yawRad), rightZ = -Math.sin(yawRad);
+
+      const relDescribe = (wp) => {
+        const dx = wp.x - rPos.x, dz = wp.z - rPos.z;
+        const dist = Number(Math.hypot(dx, dz).toFixed(2));
+        const fwd = dx * fwdX + dz * fwdZ;
+        const side = dx * rightX + dz * rightZ;
+        const dir = Math.abs(fwd) >= Math.abs(side) ? (fwd >= 0 ? 'in_front' : 'behind') : (side >= 0 ? 'to_left' : 'to_right');
+        return { dist, dir };
+      };
+
       const objects = rigidObjects.map((o) => {
         const p = o.mesh.position; let state = 'air';
         if (o.heldBy === 'robot') state = 'held_by_robot';
         else if (o.isHeld) state = 'held_by_teacher';
         else if (p.y <= 0.08) state = 'on_floor';
         else if (p.y >= TABLE.topY && p.y <= TABLE.topY + 0.14 && p.x >= TABLE.minX && p.x <= TABLE.maxX && p.z >= TABLE.minZ && p.z <= TABLE.maxZ) state = 'on_table';
-        return { id: o.id, world_pos: r3(p), speed: Number(o.physics.vel.length().toFixed(2)), state };
+        const rel = relDescribe(p);
+        return { id: o.id, world_pos: r3(p), dist_m: rel.dist, relative_to_robot: rel.dir, speed: Number(o.physics.vel.length().toFixed(2)), state };
       });
       const hLeft = APP.getHandStateBySide('left'), hRight = APP.getHandStateBySide('right');
+      const teacherRel = relDescribe(_v1);
+      const recentLessons = (repoState.trainText || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(-12);
+
       return {
         teacher: {
-          head_pos: r3(_v1), posture: _v1.y < 1.25 ? 'crouching' : 'standing', holding_any: getTeacherHeldItem(),
+          head_pos: r3(_v1), dist_m: teacherRel.dist, relative_to_robot: teacherRel.dir,
+          posture: _v1.y < 1.25 ? 'crouching' : 'standing', holding_any: getTeacherHeldItem(),
           left_hand: hLeft?.isTracked ? { pos: r3(hLeft.activePinchPos), pose: hLeft.handPoseLabel, pointing_at: hLeft.pointingAt, waving: hLeft.isWaving } : 'not_visible',
           right_hand: hRight?.isTracked ? { pos: r3(hRight.activePinchPos), pose: hRight.handPoseLabel, pointing_at: hRight.pointingAt, waving: hRight.isWaving } : 'not_visible'
         },
-        robot: APP.ik?.getStatus ? APP.ik.getStatus() : { status: 'ik_not_loaded' },
+        robot: robStatus,
+        learned_skills: Object.entries(repoState.clips || {}).map(([name, c]) => ({ name, description: c.description || '', object: c.interaction?.objectId || null })),
+        recent_lessons: recentLessons,
         fbx_assets_available: APP.fbx?.listAnimations ? APP.fbx.listAnimations() : [],
-        fbx_diagnostics: APP.fbx?.getDiagnostics ? APP.fbx.getDiagnostics() : null,
-        recent_events: recentWorldEvents.slice(-5),
-        lessons_learned: (repoState.trainText || '').split('\n').filter(Boolean).slice(-10),
         objects, rope_mid_world: r3(ropePos[7])
       };
     }
@@ -1000,10 +1033,9 @@
     /* =========================================================================
        10. GEMINI LIVE WEBSOCKET + EYE CAMERA + SCHEMA-SAFE TOOL DECLARATIONS
        ========================================================================= */
-    function streamRobotEyeFrame(nowMs, dt) {
+    function streamRobotEyeFrame(nowMs) {
       if (!APP.ik?.getEyeTransform || !geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) return;
-      if (geminiState.speaking || dt > 0.024) return;
-      if (nowMs - geminiState.lastEyeSentMs < 5000) return;
+      if (nowMs - geminiState.lastEyeSentMs < 2000) return;
       geminiState.lastEyeSentMs = nowMs;
       APP.ik.getEyeTransform(eyeCamera.position, _v1);
       eyeCamera.lookAt(_v1);
@@ -1021,30 +1053,28 @@
         for (let x = 0; x < EYE_W * 4; x++) dst[d + x] = eyePixels[s + x];
       }
       eyeCtx.putImageData(eyeImgData, 0, 0);
-      const b64 = eyeCanvas.toDataURL('image/jpeg', 0.5).split(',')[1];
+      const b64 = eyeCanvas.toDataURL('image/jpeg', 0.6).split(',')[1];
       geminiState.ws.send(JSON.stringify({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } }));
     }
 
-    // Record events quietly for perceive_world; only interrupt Gemini when urgent (e.g. dodge!)
-    function notifyWorldEvent(eventText, urgentSpeak = false) {
-      recentWorldEvents.push(`${new Date().toISOString().slice(11, 19)}: ${eventText}`);
-      if (recentWorldEvents.length > 6) recentWorldEvents.shift();
+    function notifyWorldEvent(eventText) {
       appendLog('System', eventText);
-      if (urgentSpeak && geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN) {
-        geminiState.ws.send(JSON.stringify({ realtimeInput: { text: `[URGENT_EVENT] ${eventText}` } }));
+      if (geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN) {
+        geminiState.ws.send(JSON.stringify({ realtimeInput: { text: `[WORLD_EVENT] ${eventText}` } }));
       }
     }
 
     const GEMINI_TOOLS = [{
       functionDeclarations: [
-        { name: 'perceive_world', description: 'Inspect 3D positions/states of objects, teacher hands/pointing, available /assets/*.fbx animations, recent events, learned lessons, and robot IK state.' },
-        { name: 'fbx_inspired_action', description: 'Use a matching .fbx from animations/ or assets/ as motion inspiration (wave, dance, kick, bow, jump, grab, etc.) blended toward target_object if given. Returns found=false if unavailable so you improvise via improvise_motion.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target_object: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['intent'] } },
-        { name: 'spawn_fbx', description: 'Spawn an .fbx file from /assets/ or /animations/ into the room if asked.', parameters: { type: 'OBJECT', properties: { filename: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['filename'] } },
+        { name: 'perceive_world', description: 'Inspect 3D positions, relative directions (in_front, behind, to_left, to_right), teacher hands, learned skills, recent lessons, available .fbx animations, and robot IK state.' },
+        { name: 'turn_to', description: 'Physically pivot Xbot whole body and feet to face a direction or target. Use "around" or "back" (180 deg), "left" (+90), "right" (-90), "teacher", "table", "home", or an object id, or angle_deg. ALWAYS use turn_to when asked to turn around or face another direction.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, angle_deg: { type: 'NUMBER' }, relative: { type: 'BOOLEAN' } } } },
+        { name: 'walk_to', description: 'Walk Xbot smoothly around obstacles with bipedal footsteps to target (teacher, home, table_left, table_right, ball_red, etc.) or (x, z).', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' } } } },
+        { name: 'fbx_inspired_action', description: 'Search GitHub animations/ & assets/ *.fbx matching intent (grab, pickup, wave, kick, dance) and blend it with real BVH physical interaction. Do NOT use for turn around (use turn_to). Returns found=false if missing so you improvise via improvise_motion.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target_object: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['intent'] } },
+        { name: 'spawn_fbx', description: 'Spawn an .fbx file from GitHub into the room if asked.', parameters: { type: 'OBJECT', properties: { filename: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['filename'] } },
         { name: 'set_ik_handles', description: 'Show or hide the 3D interactive IK handles on Xbot so the teacher can grab and pose limbs/feet/knees/elbows/head directly.', parameters: { type: 'OBJECT', properties: { visible: { type: 'BOOLEAN' } }, required: ['visible'] } },
-        { name: 'walk_to', description: 'Walk or turn Xbot with bipedal footsteps. Supports targets: "turn_around", "turn_left", "turn_right", "face_teacher", "face_table", "teacher", "home", "table_left", "table_right", any object id (e.g. "ball_red"), or numeric (x, z).', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' } } } },
         {
           name: 'improvise_motion',
-          description: 'Improvise whole-body gestures/poses across hips, spine, knees, feet, shoulders, arms, wrists, fingers, and whole-body turns.',
+          description: 'Improvise whole-body gestures/poses across body yaw, hips, spine, knees, feet, shoulders, arms, wrists, and fingers.',
           parameters: {
             type: 'OBJECT',
             properties: {
@@ -1054,7 +1084,7 @@
                 items: {
                   type: 'OBJECT',
                   properties: {
-                    duration: { type: 'NUMBER' }, turn: { type: 'NUMBER' }, body_yaw: { type: 'NUMBER' },
+                    duration: { type: 'NUMBER' }, body_yaw_deg: { type: 'NUMBER' }, turn_deg: { type: 'NUMBER' },
                     crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' },
                     hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } },
                     head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } },
@@ -1069,27 +1099,36 @@
           }
         },
         { name: 'relax_pose', description: 'Return smoothly to relaxed standing pose.' },
-        { name: 'interact_physics', description: 'Realistic BVH grasping & object actions: pick_up (reaches, wraps fingers on surface — never teleports), shake, place_on_table, place_on_object, hand_to_teacher, toss_to_teacher, push, release.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, object_id: { type: 'STRING' }, target: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['action'] } },
-        { name: 'look_at', description: 'Turn head/neck toward: teacher, teacher_hand, table, sky, floor, rope, or object id.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' } }, required: ['target'] } },
+        { name: 'interact_physics', description: 'Realistic BVH physics actions (hand moves to object and wraps fingers around BVH surface): pick_up (even from teacher hand), shake, place_on_table, place_on_object, hand_to_teacher, toss_to_teacher, push, release.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, object_id: { type: 'STRING' }, target: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['action'] } },
+        { name: 'look_at', description: 'Turn head/neck toward: forward, teacher, teacher_hand, table, sky, floor, rope, or object id.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' } }, required: ['target'] } },
         { name: 'start_imitation', description: 'Anatomically mirror teacher movements (right=right, left=left) on request.', parameters: { type: 'OBJECT', properties: { clip_name: { type: 'STRING' } }, required: ['clip_name'] } },
         { name: 'stop_imitation', description: 'Stop imitation, analyze intent/object, and save skill.' },
+        { name: 'learn_pose_skill', description: 'Capture Xbot current full-body pose (including any IK handles the teacher dragged) as a named reusable skill in clips.json and record it in train.txt.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, description: { type: 'STRING' }, duration: { type: 'NUMBER' } }, required: ['name'] } },
         { name: 'play_clip', description: 'Execute a saved skill (grabs required object first if needed).', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, joint_offsets: { type: 'STRING' } }, required: ['name'] } },
-        { name: 'save_lesson', description: 'Save a rule, correction, or teacher preference to train.txt.', parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } }
+        { name: 'save_lesson', description: 'Save a rule, correction, or preference to train.txt so you always remember it.', parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } }
       ]
     }];
 
     function buildSystemInstruction() {
-      const clipNames = Object.keys(repoState.clips).join(', ') || 'none';
+      const clipList = Object.entries(repoState.clips || {})
+        .map(([n, c]) => c?.description ? `${n} (${c.description})` : n)
+        .join(', ') || 'none';
       const fbxNames = APP.fbx?.listAnimations ? APP.fbx.listAnimations().join(', ') : 'none';
       return [
-        'You are Xbot, an intelligent humanoid robot in VR with a live eye camera, realistic BVH hand/finger collision, interactive IK handles, and GitHub FBX motion inspiration.',
-        'RULES FOR SPEED, REALISM & PERSONALITY:',
-        '1. ACT FAST & BE QUIET/CONCISE: Execute the requested tool immediately without calling perceive_world unnecessarily. Do NOT give long commentary or narrate every step — give short 1-sentence replies only when answering or confirming.',
-        '2. TURNING & WALKING: To turn around, turn left/right, or face someone, ALWAYS use walk_to("turn_around"), walk_to("turn_left"), walk_to("turn_right"), walk_to("face_teacher"), or walk_to("face_table"). NEVER use torso twist to turn your body.',
-        '3. PICKING UP & OBJECTS: Use interact_physics("pick_up", object_id) for realistic BVH finger-wrap pickup (never cartoony snapping). Use fbx_inspired_action(intent, target_object) when an available FBX matches the requested movement, or improvise smoothly with improvise_motion.',
-        '4. LEARNING: Whenever the teacher corrects you, teaches a rule, or poses your IK handles and asks you to remember, immediately save a concise rule via save_lesson.',
+        'You are Xbot, an intelligent, visually-aware humanoid robot in VR with a live eye camera, realistic BVH hand/finger collision, interactive IK handles, and GitHub animations.',
+        'CORE INTELLIGENCE & LEARNING RULES:',
+        '1. Call perceive_world() only when you need object or teacher positions for an action. Do not call it before every reply or movement.',
+        'SPEECH RULES: Speak only when the teacher talks to you or asks a question. Never narrate or describe your own movements. Ignore [WORLD_EVENT] messages unless they need a reply, and never reply to them with more than a few words. Keep spoken replies to one short sentence.',
+        '2. When asked to turn around, face left/right, face away, or face a target: ALWAYS call turn_to(target=...) — e.g. turn_to(target="around") for 180 degrees. NEVER fake a turn with improvise_motion or fbx_inspired_action!',
+        '3. When asked to pick up, grab, place, shake, hand over, or toss an object: ALWAYS use interact_physics (or fbx_inspired_action if an appropriate .fbx exists). Your hand moves physically to the object and wraps its fingers using real BVH collision.',
+        '4. LEARNING & MEMORY: Whenever the teacher teaches you a rule, corrects a mistake ("no, do it like this"), or adjusts your IK handles, acknowledge it in a few words, adjust your behavior, and save it with save_lesson(...) AND/OR learn_pose_skill(...) if they posed your body!',
+        '5. CREATIVE IMPROVISATION: for any expressive or physical request (dance, salute, stretch, celebrate, show off, act out), act immediately. If an .fbx matches, call fbx_inspired_action and treat it as inspiration, not a script: also call improvise_motion in the same turn to add your own variation (different tempo, amplitude, arm choice, torso/head accents, a small flourish). If no FBX matches, improvise_motion directly with 3-6 expressive keyframes. Never ask the teacher what you should do when you can just try something fitting.',
+        '5b. ACT FIRST, THINK LITTLE: call tools right away, in the same turn, without deliberating out loud. walk_to, turn_to and interact_physics resolve object names and distances themselves, so never call perceive_world before them. Every tool result includes a live "world" field (robot, teacher, objects with distance, direction, state). Use it to react and to chain the next action instead of re-checking.',
+        `5c. Objects in the room right now: ${(typeof rigidObjects !== 'undefined' ? rigidObjects.map((o) => o.id).join(', ') : 'unknown') || 'none'}.`,
+        '6. Follow every lesson in train.txt strictly:',
         '--- BEGIN train.txt ---', repoState.trainText || '(empty)', '--- END train.txt ---',
-        `Saved skills: ${clipNames} | Available FBX files: ${fbxNames}`
+        `Saved skills (clips.json): ${clipList}`,
+        `Discovered GitHub FBX animations: ${fbxNames}`
       ].join('\n');
     }
 
@@ -1101,7 +1140,6 @@
       for (let i = 0; i < geminiState.activeSources.length; i++) { try { geminiState.activeSources[i].stop(); } catch (_) {} }
       geminiState.activeSources.length = 0;
       if (geminiState.playCtx) geminiState.nextPlayTime = geminiState.playCtx.currentTime;
-      geminiState.speaking = false;
       APP.ik?.setSpeaking?.(false, 0);
     }
     function playPcm24kBase64(b64) {
@@ -1116,14 +1154,9 @@
       const src = ctx.createBufferSource(); src.buffer = audioBuf; src.connect(ctx.destination);
       const now = ctx.currentTime; if (geminiState.nextPlayTime < now + 0.01) geminiState.nextPlayTime = now + 0.03;
       src.start(geminiState.nextPlayTime); geminiState.nextPlayTime += audioBuf.duration;
-      geminiState.speaking = true;
       APP.ik?.setSpeaking?.(true, lvl);
       geminiState.activeSources.push(src);
-      src.onended = () => {
-        const idx = geminiState.activeSources.indexOf(src);
-        if (idx !== -1) geminiState.activeSources.splice(idx, 1);
-        if (geminiState.activeSources.length === 0) { geminiState.speaking = false; APP.ik?.setSpeaking?.(false, 0); }
-      };
+      src.onended = () => { const idx = geminiState.activeSources.indexOf(src); if (idx !== -1) geminiState.activeSources.splice(idx, 1); if (geminiState.activeSources.length === 0) APP.ik?.setSpeaking?.(false, 0); };
     }
 
     const WORKLET_CODE = `
@@ -1186,7 +1219,10 @@
       for (const call of calls) {
         const args = call.args || {}; let resultObj = { status: 'ok' };
         if (call.name === 'perceive_world') resultObj = buildWorldPerceptionSnapshot();
-        else if (call.name === 'fbx_inspired_action') {
+        else if (call.name === 'turn_to') {
+          const targetArg = args.angle_deg !== undefined ? args.angle_deg : (args.target || 'around');
+          resultObj = APP.ik?.turnTo ? APP.ik.turnTo(targetArg, args.relative) : { error: 'ik.txt not loaded' };
+        } else if (call.name === 'fbx_inspired_action') {
           resultObj = APP.fbx ? await APP.fbx.playAsInspiration(args.intent, { objectId: args.target_object, speed: args.speed }) : { found: false, reason: 'fbx.txt not loaded' };
         } else if (call.name === 'spawn_fbx') {
           resultObj = APP.fbx ? await APP.fbx.spawnFBX(args.filename, args.x, args.y, args.z) : { ok: false, error: 'fbx.txt not loaded' };
@@ -1208,11 +1244,23 @@
           APP.ik?.startImitation?.(args.clip_name); resultObj = { status: 'imitating', clip_name: args.clip_name };
         } else if (call.name === 'stop_imitation') {
           resultObj = APP.ik?.stopImitation ? await APP.ik.stopImitation() : { error: 'ik.txt not loaded' };
+        } else if (call.name === 'learn_pose_skill') {
+          resultObj = APP.ik?.captureCurrentPoseSkill ? await APP.ik.captureCurrentPoseSkill(args.name, args.description, args.duration) : { error: 'ik.txt not loaded' };
         } else if (call.name === 'play_clip') {
           resultObj = APP.ik?.playClip ? APP.ik.playClip(args.name, args.speed, args.amplitude, args.joint_offsets) : { error: 'ik.txt not loaded' };
         } else if (call.name === 'save_lesson') {
           const res = await appendLesson(args.text, 'gemini_tool');
           resultObj = res.ok ? { status: 'saved', remote: res.remote, lesson: args.text } : { status: 'saved_locally' };
+        }
+        if (call.name !== 'perceive_world' && resultObj && typeof resultObj === 'object') {
+          try {
+            const w = buildWorldPerceptionSnapshot();
+            resultObj = Object.assign({}, resultObj, { world: {
+              robot: w.robot,
+              teacher: { dist_m: w.teacher.dist_m, dir: w.teacher.relative_to_robot, posture: w.teacher.posture, holding: w.teacher.holding_any },
+              objects: w.objects.map((o) => ({ id: o.id, dist_m: o.dist_m, dir: o.relative_to_robot, state: o.state }))
+            } });
+          } catch (_) {}
         }
         functionResponses.push({ id: call.id, name: call.name, response: resultObj });
       }
@@ -1222,7 +1270,12 @@
     function sendTextToGemini(text) {
       const clean = (text || '').trim(); if (!clean) return; appendLog('You', clean);
       if (!geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) { appendLog('System', 'Not connected to Gemini Live.'); return; }
-      geminiState.ws.send(JSON.stringify({ realtimeInput: { text: clean } }));
+      geminiState.ws.send(JSON.stringify({
+        clientContent: {
+          turns: [{ role: 'user', parts: [{ text: clean }] }],
+          turnComplete: true
+        }
+      }));
     }
 
     async function connectGeminiLive(initialPrompt = '', requestMic = true) {
@@ -1240,17 +1293,14 @@
         return true;
       }
 
-      // Give fbx.txt a moment to finish scanning animations before sending systemInstruction
-      try {
-        await Promise.race([
-          fbxReadyPromise.then(() => APP.fbx?.scanAssetsFolder ? APP.fbx.scanAssetsFolder() : null),
-          new Promise((r) => setTimeout(r, 1200))
-        ]);
-      } catch (_) {}
-
-      statusGeminiEl.textContent = 'Connecting...'; statusGeminiEl.className = 'warn';
+      statusGeminiEl.textContent = 'Syncing memory & connecting...'; statusGeminiEl.className = 'warn';
       statusMsgEl.style.color = '#94a3b8';
-      statusMsgEl.textContent = `Opening WebSocket to ${geminiModel}...`;
+      statusMsgEl.textContent = `Loading train.txt, clips.json & FBX list, then opening ${geminiModel}...`;
+
+      await Promise.all([
+        loadRepoFiles(),
+        APP.fbx?.scanAssetsFolder ? APP.fbx.scanAssetsFolder() : Promise.resolve()
+      ]);
 
       if (requestMic) startMicrophone();
 
@@ -1287,7 +1337,7 @@
             statusMsgEl.style.color = '#34d399';
             statusMsgEl.textContent = `Live session active (${geminiModel}).`;
             appendLog('System', `Connected to ${geminiModel}.`);
-            drawSubtitleBanner("I'm ready!", 'Xbot (Live)', '#34d399');
+            drawSubtitleBanner("I'm ready! Talk, pose my IK handles, or play!", 'Xbot (Live)', '#34d399');
             if (initialPrompt) sendTextToGemini(initialPrompt);
             if (!settled) { settled = true; resolve(true); }
             return;
@@ -1477,7 +1527,7 @@
       updateRigidPhysics(dt, nowMs);
       updateRopePhysics(dt);
       updateRopeVisuals();
-      streamRobotEyeFrame(nowMs, dt);
+      streamRobotEyeFrame(nowMs);
 
       renderer.render(scene, camera);
     });

@@ -1611,6 +1611,31 @@
 
   const unsubUpdate = APP.onUpdate(updateIKFrame);
 
+  function turnTo(target, relative) {
+    const t = String(target ?? 'around').toLowerCase().trim();
+    const num = Number(t);
+    if (t !== '' && !Number.isNaN(num)) {
+      const rad = THREE.MathUtils.degToRad(num);
+      return turnInPlace(relative ? robot.bodyYaw + rad : rad);
+    }
+    if (t.includes('around') || t === 'back' || t.includes('180')) return turnInPlace(robot.bodyYaw + Math.PI);
+    if (t === 'left') return turnInPlace(robot.bodyYaw + Math.PI * 0.5);
+    if (t === 'right') return turnInPlace(robot.bodyYaw - Math.PI * 0.5);
+    if (t === 'home' || t === 'forward') return turnInPlace(0);
+    if (t.includes('teacher') || t.includes('user') || t.includes('me')) {
+      return turnInPlace(Math.atan2(APP.headPos.x - robot.worldPos.x, APP.headPos.z - robot.worldPos.z));
+    }
+    if (t.includes('table') && APP.TABLE) {
+      return turnInPlace(Math.atan2(APP.TABLE.x - robot.worldPos.x, APP.TABLE.z - robot.worldPos.z));
+    }
+    const obj = (APP.rigidObjects || []).find((o) => o.id === t || o.id.includes(t));
+    if (obj) {
+      const p = obj.mesh.position;
+      return turnInPlace(Math.atan2(p.x - robot.worldPos.x, p.z - robot.worldPos.z));
+    }
+    return { status: 'error', error: `Unknown turn target "${target}"` };
+  }
+
   APP.ik = {
     initRobot,
     getRobotPos: () => robot.worldPos,
@@ -1641,7 +1666,7 @@
       }
       return false;
     },
-    walkTo, turnInPlace, improviseMotion, relaxPose, interactPhysics, startImitation, stopImitation, playClip, startInspiredAction,
+    walkTo, turnInPlace, turnTo, improviseMotion, relaxPose, interactPhysics, startImitation, stopImitation, playClip, startInspiredAction,
     setHandlesVisible, toggleHandles, areHandlesVisible: () => handlesGroup.visible,
     tryGrabHandle, raycastHandles, moveHandle, releaseHandle
   };
