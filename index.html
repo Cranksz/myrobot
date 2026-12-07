@@ -91,8 +91,8 @@
         <span class="badge">Modular: Core + hand + ik + fbx</span>
       </div>
       <p class="subtitle">
-        Modular architecture: <code>hand.txt</code> (BVH hand physics), <code>ik.txt</code> (full-body IK handles,
-        walking &amp; robot BVH grasping), and <code>fbx.txt</code> (GitHub <code>/assets/*.fbx</code> inspiration).
+        Tip: Click <strong>Connect Gemini</strong> first to grant mic permission and verify Live connection,
+        then press <strong>Enter VR (Hands Only)</strong>.
       </p>
       <div class="grid-2">
         <div class="field">
@@ -155,10 +155,28 @@
     </div>
   </div>
 
+  <!-- Global Error Reporter (catches module / Quest errors before main script) -->
+  <script>
+    (function () {
+      function showBootErr(msg) {
+        var el = document.getElementById('status-msg');
+        if (el) {
+          el.style.color = '#f87171';
+          el.textContent = 'Runtime error: ' + msg;
+        }
+      }
+      window.addEventListener('error', function (e) {
+        showBootErr((e.message || 'Script error') + (e.lineno ? ' (line ' + e.lineno + ')' : ''));
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        showBootErr(e.reason && e.reason.message ? e.reason.message : String(e.reason));
+      });
+    })();
+  </script>
+
   <script type="module">
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-    import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 
@@ -273,7 +291,6 @@
     const eyeCtx = eyeCanvas.getContext('2d'), eyeImgData = eyeCtx.createImageData(EYE_W, EYE_H);
 
     const gltfLoader = new GLTFLoader();
-    const fbxLoader = new FBXLoader();
 
     /* =========================================================================
        4. ROOM, TABLE, RIGID OBJECTS & VERLET ROPE
@@ -570,7 +587,7 @@
        7. SHARED APP BRIDGE & DYNAMIC MODULE LOADER
        ========================================================================= */
     const APP = (window.APP = {
-      THREE, scene, camera, renderer, gltfLoader, FBXLoader, fbxLoader,
+      THREE, scene, camera, renderer, gltfLoader, FBXLoader: null, fbxLoader: null,
       TABLE, entities, rigidObjects, subMesh,
       rope: { pos: ropePos, prev: ropePrev, pinnedBy: ropePinnedBy, radius: ROPE_RADIUS, nodes: ROPE_NODES },
       headPos: new THREE.Vector3(0, 1.55, 0),
@@ -627,7 +644,15 @@
     loadRepoFiles();
     loadExternalScript('hand.txt', statusHandFileEl, 'Hand Physics');
     loadExternalScript('ik.txt', statusIkFileEl, 'IK Engine');
-    loadExternalScript('fbx.txt', statusFbxFileEl, 'FBX Inspiration');
+
+    // Load FBXLoader dynamically so any CDN issue never blocks WebXR or Gemini!
+    import('three/addons/loaders/FBXLoader.js')
+      .then((mod) => {
+        APP.FBXLoader = mod.FBXLoader;
+        APP.fbxLoader = new mod.FBXLoader();
+      })
+      .catch((err) => { console.warn('FBXLoader optional load skipped:', err); })
+      .finally(() => { loadExternalScript('fbx.txt', statusFbxFileEl, 'FBX Inspiration'); });
 
     /* =========================================================================
        8. PURE WEBXR HAND TRACKING + WRIST PANEL + KEYBOARD + PERCEPTION
@@ -997,7 +1022,6 @@
       }
     }
 
-    // NOTE: Parameterless functions omit `parameters` completely (Gemini rejects empty `properties: {}` with 1007!)
     const GEMINI_TOOLS = [{
       functionDeclarations: [
         { name: 'perceive_world', description: 'Inspect 3D positions/states of objects, teacher hands/pointing, available /assets/*.fbx animations, and robot IK state.' },
@@ -1046,7 +1070,7 @@
       return [
         'You are Xbot, an intelligent, visually-aware humanoid robot in VR with a live eye camera, BVH collision, interactive IK handles, and GitHub /assets/*.fbx motion inspiration.',
         'HOW TO ACT INTELLIGENT:',
-        '1. When asked to perform physical tasks or expressive motions, check if an .fbx matches via fbx_inspired_action(intent, target_object) — it uses the FBX as human-like motion inspiration while steering your actual hand to the real target with BVH collision. If no FBX matches, IMPROVISE creatively with improvise_motion + interact_physics!',
+        '1. When asked to perform physical tasks or expressive motions, check if an .fbx matches via fbx_inspired_action(intent, target_object). If no FBX matches, IMPROVISE creatively with improvise_motion + interact_physics!',
         '2. You can TAKE objects straight from the teacher hand (interact_physics("pick_up", object_id)) and can shake, move your wrist, or throw while holding.',
         '3. If the teacher drags your IK handles to teach/correct you, acknowledge the adjustment and save the principle with save_lesson.',
         '4. Follow every lesson in train.txt below:',
@@ -1109,6 +1133,7 @@
     async function startMicrophone() {
       if (geminiState.micStream) return true;
       try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('getUserMedia unavailable');
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
         geminiState.micStream = stream;
         const AC = window.AudioContext || window.webkitAudioContext, micCtx = new AC(); geminiState.micCtx = micCtx;
@@ -1133,7 +1158,7 @@
           geminiState.micNode = proc;
         }
         return true;
-      } catch (err) { appendLog('System', `Mic unavailable (${err.message}).`); return false; }
+      } catch (err) { appendLog('System', `Mic warning (${err.message}) — text input still works.`); return false; }
     }
 
     async function handleGeminiToolCall(toolCall) {
@@ -1180,7 +1205,7 @@
       geminiState.ws.send(JSON.stringify({ realtimeInput: { text: clean } }));
     }
 
-    async function connectGeminiLive(initialPrompt = '') {
+    async function connectGeminiLive(initialPrompt = '', requestMic = true) {
       saveConfig();
       ensureAudioPlaybackCtx();
       const { geminiKey, geminiModel } = getConfig();
@@ -1195,9 +1220,11 @@
       }
 
       statusGeminiEl.textContent = 'Connecting...'; statusGeminiEl.className = 'warn';
+      statusMsgEl.style.color = '#94a3b8';
       statusMsgEl.textContent = `Opening WebSocket to ${geminiModel}...`;
-      await loadRepoFiles();
-      await startMicrophone();
+
+      // Start mic non-blocking so it NEVER prevents WebSocket from opening!
+      if (requestMic) startMicrophone();
 
       const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(geminiKey)}`;
       return new Promise((resolve) => {
@@ -1222,12 +1249,14 @@
           const rawText = evt.data instanceof Blob ? await evt.data.text() : evt.data;
           let msg; try { msg = JSON.parse(rawText); } catch { return; }
           if (msg.error) {
+            statusMsgEl.style.color = '#f87171';
             statusMsgEl.textContent = `Gemini error: ${msg.error.message || JSON.stringify(msg.error)}`;
             appendLog('System', statusMsgEl.textContent);
           }
           if (msg.setupComplete !== undefined) {
             geminiState.setupDone = true;
             statusGeminiEl.textContent = `Connected (${geminiModel} + Vision)`; statusGeminiEl.className = 'ok';
+            statusMsgEl.style.color = '#34d399';
             statusMsgEl.textContent = `Live session active (${geminiModel}).`;
             appendLog('System', `Connected to ${geminiModel}.`);
             drawSubtitleBanner("I'm ready! Talk, pose my IK handles, or play!", 'Xbot (Live)', '#34d399');
@@ -1256,7 +1285,8 @@
 
         ws.onerror = () => {
           statusGeminiEl.textContent = 'WebSocket error'; statusGeminiEl.className = 'err';
-          statusMsgEl.textContent = 'WebSocket error — check API key, model name, or network.';
+          statusMsgEl.style.color = '#f87171';
+          statusMsgEl.textContent = 'WebSocket error — check API key, model name, or internet.';
           if (!settled) { settled = true; resolve(false); }
         };
 
@@ -1264,6 +1294,7 @@
           geminiState.connected = false; geminiState.setupDone = false; stopAllOutputAudio();
           const reason = ev.reason ? ` — ${ev.reason}` : '';
           statusGeminiEl.textContent = `Closed [${ev.code}]`; statusGeminiEl.className = ev.code === 1000 ? 'warn' : 'err';
+          statusMsgEl.style.color = ev.code === 1000 ? '#fbbf24' : '#f87171';
           statusMsgEl.textContent = `Gemini closed [${ev.code}]${reason}`;
           appendLog('System', `Gemini closed [${ev.code}]${reason}`);
           drawSubtitleBanner(`Disconnected [${ev.code}]${reason}`, 'Gemini Closed', '#f87171');
@@ -1338,8 +1369,8 @@
     const setupOverlay = document.getElementById('setup-overlay'), enterVrBtn = document.getElementById('enter-vr-btn'), desktopBtn = document.getElementById('desktop-btn');
     const topBarDesktop = document.getElementById('top-bar-desktop'), desktopHud = document.getElementById('desktop-hud'), deskTextInput = document.getElementById('desk-text-input'), setupTextMsg = document.getElementById('setup-text-msg');
 
-    document.getElementById('connect-gemini-btn').addEventListener('click', () => connectGeminiLive(''));
-    document.getElementById('setup-send-btn').addEventListener('click', async () => { const msg = setupTextMsg.value.trim(); const ok = await connectGeminiLive(msg); if (ok && msg) setupTextMsg.value = ''; });
+    document.getElementById('connect-gemini-btn').addEventListener('click', () => connectGeminiLive('', true));
+    document.getElementById('setup-send-btn').addEventListener('click', async () => { const msg = setupTextMsg.value.trim(); const ok = await connectGeminiLive(msg, true); if (ok && msg) setupTextMsg.value = ''; });
     document.getElementById('desk-ik-btn').addEventListener('click', () => { const on = APP.ik?.toggleHandles?.(); document.getElementById('desk-ik-btn').textContent = `IK Handles: ${on ? 'ON' : 'OFF'}`; redrawWristPanel(); });
     document.getElementById('desk-mic-btn').addEventListener('click', toggleMic);
     document.getElementById('desk-save-btn').addEventListener('click', () => appendLesson(repoState.lastLesson || 'Teacher saved session checkpoint', 'manual_save'));
@@ -1347,19 +1378,26 @@
     deskTextInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { sendTextToGemini(deskTextInput.value); deskTextInput.value = ''; } });
 
     async function checkXRSupport() {
-      if (!('xr' in navigator)) { statusXrEl.textContent = 'Unavailable'; statusXrEl.className = 'err'; return; }
-      try { const supported = await navigator.xr.isSessionSupported('immersive-vr'); statusXrEl.textContent = supported ? 'Ready (Hand Tracking)' : 'Not supported'; statusXrEl.className = supported ? 'ok' : 'warn'; if (supported) enterVrBtn.disabled = false; }
-      catch { statusXrEl.textContent = 'Check failed'; statusXrEl.className = 'err'; }
+      if (!('xr' in navigator)) { statusXrEl.textContent = 'Unavailable (Desktop / non-HTTPS)'; statusXrEl.className = 'err'; return; }
+      try {
+        const supported = await navigator.xr.isSessionSupported('immersive-vr');
+        statusXrEl.textContent = supported ? 'Ready (Hand Tracking)' : 'Not supported on this device';
+        statusXrEl.className = supported ? 'ok' : 'warn';
+        if (supported) enterVrBtn.disabled = false;
+      } catch (e) {
+        statusXrEl.textContent = 'Check failed'; statusXrEl.className = 'err';
+        statusMsgEl.textContent = `WebXR check error: ${e.message}`;
+      }
     }
     checkXRSupport();
 
     enterVrBtn.addEventListener('click', async () => {
       enterVrBtn.disabled = true;
-      // IMPORTANT: Call requestSession SYNCHRONOUSLY inside user gesture before any await!
-      const sessionPromise = navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['hand-tracking', 'local-floor'] });
-      connectGeminiLive(setupTextMsg.value.trim());
       try {
-        const session = await sessionPromise;
+        // Request WebXR cleanly BEFORE mic prompt so Quest browser never cancels immersive mode!
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['hand-tracking', 'local-floor']
+        });
         session.addEventListener('end', () => {
           handStates.forEach((hs) => { hs.isPinching = false; hs.isTracked = false; releaseFallbackGrab(hs); });
           APP.hands.left.active = false; APP.hands.right.active = false;
@@ -1368,10 +1406,22 @@
         });
         await renderer.xr.setSession(session);
         setupOverlay.classList.add('hidden'); topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active');
-      } catch (err) { enterVrBtn.disabled = false; statusMsgEl.textContent = `Could not start VR session: ${err.message}`; }
+
+        // Connect Gemini after entering VR if not already connected via "Connect Gemini" button
+        if (!geminiState.connected && getConfig().geminiKey) {
+          connectGeminiLive(setupTextMsg.value.trim(), true);
+        }
+      } catch (err) {
+        enterVrBtn.disabled = false;
+        statusMsgEl.style.color = '#f87171';
+        statusMsgEl.textContent = `Could not start VR session: ${err.message}`;
+      }
     });
 
-    desktopBtn.addEventListener('click', async () => { setupOverlay.classList.add('hidden'); topBarDesktop.classList.add('active'); desktopHud.classList.add('active'); await connectGeminiLive(setupTextMsg.value.trim()); });
+    desktopBtn.addEventListener('click', async () => {
+      setupOverlay.classList.add('hidden'); topBarDesktop.classList.add('active'); desktopHud.classList.add('active');
+      await connectGeminiLive(setupTextMsg.value.trim(), true);
+    });
     document.getElementById('exit-desktop-btn').addEventListener('click', () => { topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active'); setupOverlay.classList.remove('hidden'); });
     window.addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
 
