@@ -1,6 +1,6 @@
 /* ======================================================================
- * fbx.txt — GitHub /assets/*.fbx Discovery, Retargeted Inspiration Extractor,
- *   & Goal-Blended Action Helper (Never blindly grabs empty air!)
+ * fbx.txt — GitHub animations/ & assets/ *.fbx Discovery,
+ *   With-Skin & Without-Skin Bone Retargeting, & Goal-Blended Inspiration
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -8,23 +8,26 @@
   if (!THREE || !APP.fbxLoader) return;
 
   const fbxState = {
-    catalog: [],       // [{ name, url, tags }]
+    catalog: [],          // [{ name, path, url, tags }]
     clipCache: new Map(), // name -> { duration, frames }
     spawned: [],
     scanned: false
   };
 
   const INTENT_SYNONYMS = {
-    grab:   ['grab', 'pickup', 'pick', 'take', 'grasp', 'reach', 'catch', 'hold'],
-    wave:   ['wave', 'hello', 'hi', 'greet', 'salute'],
-    walk:   ['walk', 'step', 'stroll', 'march', 'run', 'jog'],
-    kick:   ['kick', 'foot', 'punt'],
-    dance:  ['dance', 'boogie', 'groove', 'party'],
-    jump:   ['jump', 'cheer', 'celebrate', 'victory', 'happy'],
-    bow:    ['bow', 'nod', 'agree', 'polite'],
-    throw:  ['throw', 'toss', 'pitch', 'fling'],
-    push:   ['push', 'shove', 'poke', 'hit', 'punch'],
-    sit:    ['sit', 'crouch', 'squat', 'kneel']
+    grab:  ['grab', 'pickup', 'pick', 'picking', 'take', 'grasp', 'reach', 'catch', 'hold', 'lift'],
+    wave:  ['wave', 'waving', 'hello', 'hi', 'greet', 'greeting', 'salute'],
+    walk:  ['walk', 'walking', 'step', 'stroll', 'march', 'run', 'running', 'jog', 'stride'],
+    kick:  ['kick', 'kicking', 'foot', 'punt'],
+    dance: ['dance', 'dancing', 'boogie', 'groove', 'party', 'salsa', 'hiphop'],
+    jump:  ['jump', 'jumping', 'cheer', 'cheering', 'celebrate', 'victory', 'happy', 'excited'],
+    bow:   ['bow', 'bowing', 'nod', 'agree', 'polite', 'thank'],
+    throw: ['throw', 'throwing', 'toss', 'tossing', 'pitch', 'fling'],
+    push:  ['push', 'pushing', 'shove', 'poke', 'hit', 'punch', 'tap'],
+    sit:   ['sit', 'sitting', 'crouch', 'crouching', 'squat', 'kneel'],
+    point: ['point', 'pointing', 'show', 'indicate'],
+    idle:  ['idle', 'stand', 'breathing', 'look', 'looking', 'think', 'thinking'],
+    turn:  ['turn', 'turning', 'spin']
   };
 
   function inferTags(filename) {
@@ -40,38 +43,62 @@
     return Array.from(tags);
   }
 
+  function encodeRelPath(relPath) {
+    return './' + String(relPath).replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
+  }
+
+  async function listGitHubDir(repo, dirPath, headers, found, depth = 0) {
+    if (depth > 2) return;
+    try {
+      const apiPath = dirPath ? `/${dirPath}` : '';
+      const res = await fetch(`https://api.github.com/repos/${repo}/contents${apiPath}`, { headers });
+      if (!res.ok) return;
+      const items = await res.json();
+      if (!Array.isArray(items)) return;
+      for (const item of items) {
+        if (item.type === 'file' && /\.fbx$/i.test(item.name)) {
+          if (!found.some((f) => f.path === item.path)) {
+            found.push({
+              name: item.name,
+              path: item.path,
+              url: encodeRelPath(item.path),
+              tags: inferTags(item.name)
+            });
+          }
+        } else if (item.type === 'dir' && depth < 2) {
+          await listGitHubDir(repo, item.path, headers, found, depth + 1);
+        }
+      }
+    } catch (_) {}
+  }
+
   async function scanAssetsFolder() {
     const cfg = APP.getConfig ? APP.getConfig() : {};
-    const repo = cfg.ghRepo;
+    const repo = String(cfg.ghRepo || '')
+      .replace(/^https?:\/\/github\.com\//i, '')
+      .replace(/\/+$/, '')
+      .trim();
     const found = [];
 
     if (repo && repo.includes('/')) {
-      try {
-        const headers = { Accept: 'application/vnd.github+json' };
-        if (cfg.ghToken) headers.Authorization = `Bearer ${cfg.ghToken}`;
-        const res = await fetch(`https://api.github.com/repos/${repo}/contents/assets`, { headers });
-        if (res.ok) {
-          const items = await res.json();
-          if (Array.isArray(items)) {
-            for (const item of items) {
-              if (item.type === 'file' && /\.fbx$/i.test(item.name)) {
-                found.push({
-                  name: item.name,
-                  url: `./assets/${encodeURIComponent(item.name)}`,
-                  tags: inferTags(item.name)
-                });
-              }
-            }
-          }
-        }
-      } catch (e) {
-        console.warn('[fbx.txt] GitHub assets scan failed:', e.message);
-      }
+      const headers = { Accept: 'application/vnd.github+json' };
+      if (cfg.ghToken) headers.Authorization = `Bearer ${cfg.ghToken}`;
+      // Scan animations/ first (primary), then assets/
+      await listGitHubDir(repo, 'animations', headers, found, 0);
+      await listGitHubDir(repo, 'assets', headers, found, 0);
     }
 
     fbxState.catalog = found;
     fbxState.scanned = true;
-    console.log(`[fbx.txt] Discovered ${found.length} FBX animation(s):`, found.map((f) => f.name));
+
+    const statusEl = document.getElementById('status-fbxfile');
+    if (statusEl) {
+      statusEl.textContent = found.length
+        ? `Loaded ./fbx.txt (${found.length} FBX in repo)`
+        : 'Loaded ./fbx.txt (0 FBX found — AI will improvise)';
+      statusEl.className = found.length ? 'ok' : 'warn';
+    }
+    console.log(`[fbx.txt] Discovered ${found.length} FBX animation(s):`, found.map((f) => f.path));
     return found;
   }
 
@@ -101,18 +128,9 @@
     return String(name || '').toLowerCase().replace(/^mixamorig[:_]?/, '').replace(/[^a-z0-9]/g, '');
   }
 
-  // Sample an FBX AnimationClip into scale-normalized, robot-local effector tracks at 20 Hz
+  // Sample FBX AnimationClip (supports both With-Skin and Without-Skin bone-only Mixamo FBX!)
   function extractInspirationTracks(fbxObj, clip) {
     fbxObj.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(fbxObj);
-    const size = new THREE.Vector3(); box.getSize(size);
-    const scale = size.y > 0.05 ? (1.68 / size.y) : 1.0;
-    fbxObj.scale.multiplyScalar(scale);
-    fbxObj.updateMatrixWorld(true);
-    box.setFromObject(fbxObj);
-    fbxObj.position.y -= box.min.y;
-    fbxObj.updateMatrixWorld(true);
-
     const bones = {};
     fbxObj.traverse((n) => {
       if (n.isBone || n.type === 'Bone') {
@@ -121,14 +139,46 @@
       }
     });
 
+    // Measure height via mesh Box3 if present, otherwise via skeleton bones (for Without-Skin FBX)
+    const box = new THREE.Box3().setFromObject(fbxObj);
+    const size = new THREE.Vector3();
+    let minY = 0, spanY = 0;
+    if (!box.isEmpty()) {
+      box.getSize(size);
+      spanY = size.y;
+      minY = box.min.y;
+    }
+    if (spanY <= 0.05) {
+      let bMinY = Infinity, bMaxY = -Infinity;
+      const tmp = new THREE.Vector3();
+      fbxObj.traverse((n) => {
+        if (n.isBone || n.type === 'Bone') {
+          n.getWorldPosition(tmp);
+          if (tmp.y < bMinY) bMinY = tmp.y;
+          if (tmp.y > bMaxY) bMaxY = tmp.y;
+        }
+      });
+      if (Number.isFinite(bMinY) && bMaxY > bMinY) {
+        spanY = bMaxY - bMinY;
+        minY = bMinY;
+      } else {
+        spanY = 165; // fallback Mixamo cm scale
+        minY = 0;
+      }
+    }
+
+    const scale = spanY > 0.05 ? (1.65 / spanY) : 0.01;
+    fbxObj.scale.multiplyScalar(scale);
+    fbxObj.position.y -= minY * scale;
+    fbxObj.updateMatrixWorld(true);
+
     const mixer = new THREE.AnimationMixer(fbxObj);
-    const action = mixer.clipAction(clip);
-    action.play();
+    mixer.clipAction(clip).play();
 
     const duration = Math.max(0.2, Math.min(8.0, clip.duration || 1.5));
     const step = 0.05;
     const frames = [];
-    const vHips = new THREE.Vector3(), vSpine = new THREE.Vector3(), vHead = new THREE.Vector3();
+    const vHips = new THREE.Vector3(), vSpine = new THREE.Vector3();
     const vLHand = new THREE.Vector3(), vRHand = new THREE.Vector3();
     const vLFoot = new THREE.Vector3(), vRFoot = new THREE.Vector3();
     let restHipsY = 0.94;
@@ -141,13 +191,11 @@
       if (t === 0) restHipsY = Math.max(0.5, vHips.y);
       if (bones.spine2 || bones.spine1 || bones.spine) (bones.spine2 || bones.spine1 || bones.spine).getWorldPosition(vSpine);
       else vSpine.set(0, 1.35, 0);
-      if (bones.head) bones.head.getWorldPosition(vHead); else vHead.set(0, 1.65, 0);
       if (bones.lefthand) bones.lefthand.getWorldPosition(vLHand); else vLHand.set(0.24, 0.94, 0.12);
       if (bones.righthand) bones.righthand.getWorldPosition(vRHand); else vRHand.set(-0.24, 0.94, 0.12);
       if (bones.leftfoot) bones.leftfoot.getWorldPosition(vLFoot); else vLFoot.set(0.11, 0.08, 0);
       if (bones.rightfoot) bones.rightfoot.getWorldPosition(vRFoot); else vRFoot.set(-0.11, 0.08, 0);
 
-      // Torso forward & side lean inferred from hips->spine vector
       const sdx = vSpine.x - vHips.x, sdy = Math.max(0.15, vSpine.y - vHips.y), sdz = vSpine.z - vHips.z;
       const leanF = THREE.MathUtils.clamp(Math.atan2(sdz, sdy), -0.4, 0.65);
       const leanS = THREE.MathUtils.clamp(-Math.atan2(sdx, sdy), -0.35, 0.35);
@@ -173,91 +221,75 @@
   }
 
   async function loadAnimationEntry(entry) {
-    if (fbxState.clipCache.has(entry.name)) return fbxState.clipCache.get(entry.name);
-    const fbxObj = await new Promise((resolve, reject) => {
-      APP.fbxLoader.load(entry.url, resolve, undefined, reject);
-    });
+    if (fbxState.clipCache.has(entry.path)) return fbxState.clipCache.get(entry.path);
+    const fbxObj = await new Promise((resolve, reject) => APP.fbxLoader.load(entry.url, resolve, undefined, reject));
     const clip = fbxObj.animations && fbxObj.animations[0];
     if (!clip) throw new Error(`${entry.name} contains no animation tracks`);
     const extracted = extractInspirationTracks(fbxObj, clip);
-    fbxState.clipCache.set(entry.name, extracted);
+    fbxState.clipCache.set(entry.path, extracted);
     return extracted;
   }
 
   async function playAsInspiration(intent, goalSpec = {}) {
     if (!fbxState.scanned) await scanAssetsFolder();
     let match = findBestMatch(intent);
-    // Also try matching exact filename if user named an fbx directly
     if (!match && /\.fbx$/i.test(intent || '')) {
-      match = { name: intent, url: `./assets/${encodeURIComponent(intent)}`, tags: inferTags(intent) };
+      const cleanName = intent.replace(/^.*[\\/]/, '');
+      match = { name: cleanName, path: `animations/${cleanName}`, url: encodeRelPath(`animations/${cleanName}`), tags: inferTags(cleanName) };
     }
     if (!match) {
       return {
         found: false,
-        available: fbxState.catalog.map((c) => c.name),
-        instruction: 'No matching .fbx in /assets/. Improvise this movement directly using improvise_motion and interact_physics!'
+        available: fbxState.catalog.map((c) => c.path),
+        instruction: 'No matching .fbx in animations/ or assets/. Improvise this movement directly using improvise_motion and interact_physics!'
       };
     }
 
     try {
       const tracks = await loadAnimationEntry(match);
-      if (APP.ik?.startInspiredAction) {
-        APP.ik.startInspiredAction(match.name, tracks, goalSpec);
-      }
-      APP.appendLog?.('System', `Using ${match.name} as inspiration -> goal: ${goalSpec.objectId || 'expressive'}`);
-      return {
-        found: true,
-        fbx_used: match.name,
-        duration: Number(tracks.duration.toFixed(2)),
-        blended_with_goal: goalSpec.objectId || 'none'
-      };
+      if (APP.ik?.startInspiredAction) APP.ik.startInspiredAction(match.name, tracks, goalSpec);
+      APP.appendLog?.('System', `Using ${match.path} as inspiration -> goal: ${goalSpec.objectId || 'expressive'}`);
+      return { found: true, fbx_used: match.path, duration: Number(tracks.duration.toFixed(2)), blended_with_goal: goalSpec.objectId || 'none' };
     } catch (err) {
-      console.warn('[fbx.txt] Load failed:', err);
-      return {
-        found: false,
-        error: err.message,
-        instruction: 'FBX failed to load; improvise directly using improvise_motion and interact_physics!'
-      };
+      return { found: false, error: err.message, instruction: 'FBX failed to load; improvise directly using improvise_motion and interact_physics!' };
     }
   }
 
   async function spawnFBX(filename, x = 0.6, y = 0, z = -1.2) {
+    if (!fbxState.scanned) await scanAssetsFolder();
     const clean = String(filename || '').trim();
     if (!clean) return { ok: false, error: 'Missing filename' };
-    const url = clean.startsWith('./') || clean.startsWith('http') ? clean : `./assets/${encodeURIComponent(clean)}`;
-    try {
-      const obj = await new Promise((resolve, reject) => APP.fbxLoader.load(url, resolve, undefined, reject));
-      const box = new THREE.Box3().setFromObject(obj), size = new THREE.Vector3(); box.getSize(size);
-      if (size.y > 2.5 || (size.y > 0.01 && size.y < 0.25)) {
-        obj.scale.multiplyScalar(1.2 / size.y);
-        obj.updateMatrixWorld(true);
-        box.setFromObject(obj);
-      }
-      obj.position.set(Number(x) || 0.6, (Number(y) || 0) - box.min.y, Number(z) || -1.2);
-      obj.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
-      APP.scene.add(obj);
-      let mixer = null;
-      if (obj.animations?.length) {
-        mixer = new THREE.AnimationMixer(obj);
-        mixer.clipAction(obj.animations[0]).play();
-      }
-      fbxState.spawned.push({ obj, mixer });
-      APP.appendLog?.('System', `Spawned ${clean} at (${obj.position.x.toFixed(2)}, ${obj.position.z.toFixed(2)})`);
-      return { ok: true, spawned: clean, animated: !!mixer };
-    } catch (err) {
-      return { ok: false, error: err.message };
+    const hit = fbxState.catalog.find((c) => c.name.toLowerCase() === clean.toLowerCase() || c.path.toLowerCase().includes(clean.toLowerCase()));
+    const urls = hit ? [hit.url] : (clean.startsWith('./') || clean.startsWith('http') ? [clean] : [encodeRelPath(`animations/${clean}`), encodeRelPath(`assets/${clean}`), encodeRelPath(clean)]);
+
+    let obj = null, usedUrl = '';
+    for (const url of urls) {
+      try {
+        obj = await new Promise((resolve, reject) => APP.fbxLoader.load(url, resolve, undefined, reject));
+        usedUrl = url; break;
+      } catch (_) {}
     }
+    if (!obj) return { ok: false, error: `Could not find/load ${clean}` };
+
+    const box = new THREE.Box3().setFromObject(obj), size = new THREE.Vector3(); box.getSize(size);
+    if (size.y > 2.5 || (size.y > 0.01 && size.y < 0.25)) { obj.scale.multiplyScalar(1.2 / size.y); obj.updateMatrixWorld(true); box.setFromObject(obj); }
+    obj.position.set(Number(x) || 0.6, (Number(y) || 0) - (box.isEmpty() ? 0 : box.min.y), Number(z) || -1.2);
+    obj.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+    APP.scene.add(obj);
+    let mixer = null;
+    if (obj.animations?.length) { mixer = new THREE.AnimationMixer(obj); mixer.clipAction(obj.animations[0]).play(); }
+    fbxState.spawned.push({ obj, mixer });
+    APP.appendLog?.('System', `Spawned ${usedUrl}`);
+    return { ok: true, spawned: usedUrl, animated: !!mixer };
   }
 
   APP.onUpdate((dt) => {
-    for (let i = 0; i < fbxState.spawned.length; i++) {
-      if (fbxState.spawned[i].mixer) fbxState.spawned[i].mixer.update(dt);
-    }
+    for (let i = 0; i < fbxState.spawned.length; i++) if (fbxState.spawned[i].mixer) fbxState.spawned[i].mixer.update(dt);
   });
 
   APP.fbx = {
     scanAssetsFolder,
-    listAnimations: () => fbxState.catalog.map((c) => c.name),
+    listAnimations: () => fbxState.catalog.map((c) => c.path),
     findBestMatch,
     playAsInspiration,
     spawnFBX
