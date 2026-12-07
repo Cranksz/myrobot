@@ -1,12 +1,9 @@
-Here is the complete, untruncated index.html (save as index.html at the root of
-your repo alongside hand.txt, train.txt, and assets/arms.glb).
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>VR Robot Teacher — Vision + BVH Physics + Full-Body IK</title>
+  <title>VR Robot Teacher — Modular AI + IK + FBX + BVH Hands</title>
   <style>
     :root {
       --bg:#0f131c; --card:#181f2e; --border:#2a354d; --accent:#38bdf8;
@@ -22,7 +19,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     }
     #setup-overlay.hidden { display:none; }
     .card {
-      width:100%; max-width:600px; background:var(--card); border:1px solid var(--border);
+      width:100%; max-width:610px; background:var(--card); border:1px solid var(--border);
       border-radius:16px; padding:20px; box-shadow:0 20px 50px rgba(0,0,0,0.5);
     }
     .header-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:6px; }
@@ -43,7 +40,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     @media (max-width:520px) { .grid-2 { grid-template-columns:1fr; } }
     .status-box {
       margin:12px 0; padding:10px 12px; border-radius:8px;
-      background:#101624; border:1px solid var(--border); font-size:0.82rem; line-height:1.5;
+      background:#101624; border:1px solid var(--border); font-size:0.81rem; line-height:1.48;
     }
     .status-line { display:flex; justify-content:space-between; gap:8px; }
     .ok { color:var(--ok); } .warn { color:var(--warn); } .err { color:var(--err); }
@@ -59,7 +56,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     .secondary-btn:hover { background:#31405e; }
     #desktop-hud {
       position:fixed; left:14px; right:14px; bottom:14px; display:none;
-      flex-direction:column; gap:8px; max-width:700px; margin:0 auto; z-index:12; pointer-events:none;
+      flex-direction:column; gap:8px; max-width:720px; margin:0 auto; z-index:12; pointer-events:none;
     }
     #desktop-hud.active { display:flex; }
     #desktop-log {
@@ -91,11 +88,11 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     <div class="card">
       <div class="header-row">
         <h1>VR Robot Teacher</h1>
-        <span class="badge">Eye Vision + BVH Physics + IK</span>
+        <span class="badge">Modular: Core + hand + ik + fbx</span>
       </div>
       <p class="subtitle">
-        Xbot sees via a live eye camera, matches your anatomical right/left sides, wraps fingers with BVH collision
-        (even taking objects straight from your hand), shakes/throws freely, and walks anywhere.
+        Modular architecture: <code>hand.txt</code> (BVH hand physics), <code>ik.txt</code> (full-body IK handles,
+        walking &amp; robot BVH grasping), and <code>fbx.txt</code> (GitHub <code>/assets/*.fbx</code> inspiration).
       </p>
       <div class="grid-2">
         <div class="field">
@@ -114,13 +111,13 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
         </div>
         <div class="field">
           <label for="gh-repo">GitHub Repo (owner/name)</label>
-          <input id="gh-repo" type="text" placeholder="username/vr-robot" />
+          <input id="gh-repo" type="text" placeholder="auto-detected on github.io" />
         </div>
       </div>
       <div class="field">
-        <label for="setup-text-msg">Optional Starter Prompt / Test</label>
+        <label for="setup-text-msg">Optional Starter Prompt</label>
         <div style="display:flex; gap:8px;">
-          <input id="setup-text-msg" type="text" placeholder="Pick up the rope and shake it, or take the ball from my hand!" />
+          <input id="setup-text-msg" type="text" placeholder="Pick up the green cube, show IK handles, or improvise a greeting!" />
           <button id="setup-send-btn" class="secondary-btn" style="flex:none; padding:9px 14px;">Connect &amp; Send</button>
         </div>
       </div>
@@ -128,20 +125,23 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
         <div class="status-line"><span>WebXR VR:</span><span id="status-xr" class="warn">Checking...</span></div>
         <div class="status-line"><span>External Xbot (Three.js CDN):</span><span id="status-robot" class="warn">Loading...</span></div>
         <div class="status-line"><span>Hand Physics (<code>./hand.txt</code>):</span><span id="status-handfile" class="warn">Loading...</span></div>
+        <div class="status-line"><span>IK &amp; Handles (<code>./ik.txt</code>):</span><span id="status-ikfile" class="warn">Loading...</span></div>
+        <div class="status-line"><span>FBX Inspiration (<code>./fbx.txt</code>):</span><span id="status-fbxfile" class="warn">Loading...</span></div>
         <div class="status-line"><span>Memory &amp; Skills:</span><span id="status-train" class="warn">Loading...</span></div>
-        <div class="status-line"><span>Gemini 4 Live (Audio + Vision):</span><span id="status-gemini" class="warn">Not connected</span></div>
+        <div class="status-line"><span>Gemini 4 Live (Voice + Eye):</span><span id="status-gemini" class="warn">Not connected</span></div>
         <div id="status-msg" style="margin-top:6px; color:var(--muted);"></div>
       </div>
       <div class="btn-row">
         <button id="enter-vr-btn" class="primary-btn" disabled>Enter VR (Hands Only)</button>
         <button id="desktop-btn" class="secondary-btn">Desktop 3D + Voice</button>
       </div>
-      <div class="security-note">Credentials stay in <code>localStorage</code> on this device only — never hardcoded.</div>
+      <div class="security-note">Credentials stay in <code>localStorage</code> only — never hardcoded.</div>
     </div>
   </div>
 
   <!-- Desktop Controls -->
   <div id="top-bar-desktop">
+    <button id="desk-ik-btn" class="secondary-btn">IK Handles: OFF</button>
     <button id="desk-mic-btn" class="secondary-btn">Mic: ON</button>
     <button id="desk-save-btn" class="secondary-btn">Save Now</button>
     <button id="exit-desktop-btn" class="secondary-btn">Setup</button>
@@ -149,7 +149,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
   <div id="desktop-hud">
     <div id="desktop-log"></div>
     <div id="desktop-controls">
-      <input id="desk-text-input" type="text" placeholder="Ask Xbot what he sees, tell him to take an object from your hand, shake the rope..." />
+      <input id="desk-text-input" type="text" placeholder="Say 'pick up ball_red', 'show IK handles', 'walk over here', or teach a rule..." />
       <button id="desk-send-btn" class="primary-btn">Send</button>
     </div>
   </div>
@@ -157,11 +157,12 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
   <script type="module">
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 
     /* =========================================================================
-       2. CONFIG & LOCALSTORAGE
+       2. CONFIG, AUTO-REPO DETECTION & LOCALSTORAGE
        ========================================================================= */
     const STORAGE_KEY = 'vr_robot_teacher_config_v1';
     const LOCAL_TRAIN_KEY = 'vr_robot_teacher_train_backup_v1';
@@ -177,26 +178,38 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     const statusXrEl = document.getElementById('status-xr');
     const statusRobotEl = document.getElementById('status-robot');
     const statusHandFileEl = document.getElementById('status-handfile');
+    const statusIkFileEl = document.getElementById('status-ikfile');
+    const statusFbxFileEl = document.getElementById('status-fbxfile');
     const statusTrainEl = document.getElementById('status-train');
     const statusGeminiEl = document.getElementById('status-gemini');
     const statusMsgEl = document.getElementById('status-msg');
     const desktopLogEl = document.getElementById('desktop-log');
+
+    function detectGitHubRepoSlug() {
+      if (location.hostname.endsWith('.github.io')) {
+        const owner = location.hostname.split('.')[0];
+        const seg = location.pathname.split('/').filter(Boolean)[0];
+        if (owner && seg) return `${owner}/${seg}`;
+      }
+      return '';
+    }
 
     function getConfig() {
       return {
         geminiKey: inputs.geminiKey.value.trim(),
         geminiModel: inputs.geminiModel.value.trim() || 'gemini-4-live',
         ghToken: inputs.ghToken.value.trim(),
-        ghRepo: inputs.ghRepo.value.trim()
+        ghRepo: inputs.ghRepo.value.trim() || detectGitHubRepoSlug()
       };
     }
+
     function loadConfig() {
       try {
         const cfg = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
         if (cfg.geminiKey) inputs.geminiKey.value = cfg.geminiKey;
         if (cfg.geminiModel) inputs.geminiModel.value = cfg.geminiModel;
         if (cfg.ghToken) inputs.ghToken.value = cfg.ghToken;
-        if (cfg.ghRepo) inputs.ghRepo.value = cfg.ghRepo;
+        inputs.ghRepo.value = cfg.ghRepo || detectGitHubRepoSlug();
       } catch (_) {}
     }
     function saveConfig() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(getConfig())); } catch (_) {} }
@@ -213,37 +226,12 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     }
 
     /* =========================================================================
-       3. PRE-ALLOCATED SCRATCH OBJECTS (72 FPS ZERO ALLOCATION)
+       3. RENDERER, SCENE, CAMERA & ROBOT EYE CAMERA
        ========================================================================= */
     const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
-    const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
-    const _e1 = new THREE.Euler(), _m1 = new THREE.Matrix4();
+    const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m1 = new THREE.Matrix4();
     const _up = new THREE.Vector3(0, 1, 0), _scaleOne = new THREE.Vector3(1, 1, 1), _segScale = new THREE.Vector3(1, 1, 1);
 
-    const _aimLF = new THREE.Vector3(), _aimLR = new THREE.Vector3(), _aimLU = new THREE.Vector3();
-    const _aimWF = new THREE.Vector3(), _aimWR = new THREE.Vector3(), _aimWU = new THREE.Vector3();
-    const _aimML = new THREE.Matrix4(), _aimMW = new THREE.Matrix4(), _aimQ = new THREE.Quaternion(), _aimInvP = new THREE.Quaternion();
-
-    const _ikS = new THREE.Vector3(), _ikE = new THREE.Vector3(), _ikW = new THREE.Vector3();
-    const _ikDir = new THREE.Vector3(), _ikOrtho = new THREE.Vector3(), _ikTargetE = new THREE.Vector3();
-    const _ikCurDir = new THREE.Vector3(), _ikDesDir = new THREE.Vector3(), _ikPole = new THREE.Vector3();
-    const _ikQ1 = new THREE.Quaternion(), _ikInvParentQ = new THREE.Quaternion(), _ikWorldQ = new THREE.Quaternion();
-
-    const _hWrist = new THREE.Vector3(), _hIdxM = new THREE.Vector3(), _hPkyM = new THREE.Vector3(), _hMidM = new THREE.Vector3();
-    const _hFwd = new THREE.Vector3(), _hPalm = new THREE.Vector3();
-    const _hTmp1 = new THREE.Vector3(), _hTmp2 = new THREE.Vector3(), _hTmp3 = new THREE.Vector3();
-    const _hLTarget = new THREE.Vector3(), _hRTarget = new THREE.Vector3();
-    const _hLFwd = new THREE.Vector3(), _hLPalm = new THREE.Vector3(), _hRFwd = new THREE.Vector3(), _hRPalm = new THREE.Vector3();
-    const _handRay = new THREE.Ray();
-
-    const _bodyFwd = new THREE.Vector3(), _bodyRight = new THREE.Vector3();
-    const _tgtArmL = new THREE.Vector3(), _tgtArmR = new THREE.Vector3();
-    const _tgtFootL = new THREE.Vector3(), _tgtFootR = new THREE.Vector3(), _tmpWorld = new THREE.Vector3();
-    const _robHit = { point: new THREE.Vector3(), normal: new THREE.Vector3(), pen: 0 };
-
-    /* =========================================================================
-       4. RENDERER, SCENE, CAMERA & ROBOT EYE CAMERA
-       ========================================================================= */
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -276,41 +264,18 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     dirLight.shadow.bias = -0.0005;
     scene.add(dirLight);
 
-    // Virtual Robot Eye Camera (256x192 JPEG streamed to Gemini 4 Live every 2s)
     const EYE_W = 256, EYE_H = 192;
     const eyeCamera = new THREE.PerspectiveCamera(68, EYE_W / EYE_H, 0.08, 16);
     const eyeTarget = new THREE.WebGLRenderTarget(EYE_W, EYE_H, { depthBuffer: true });
     const eyePixels = new Uint8Array(EYE_W * EYE_H * 4);
-    const eyeCanvas = document.createElement('canvas');
-    eyeCanvas.width = EYE_W; eyeCanvas.height = EYE_H;
-    const eyeCtx = eyeCanvas.getContext('2d');
-    const eyeImgData = eyeCtx.createImageData(EYE_W, EYE_H);
+    const eyeCanvas = document.createElement('canvas'); eyeCanvas.width = EYE_W; eyeCanvas.height = EYE_H;
+    const eyeCtx = eyeCanvas.getContext('2d'), eyeImgData = eyeCtx.createImageData(EYE_W, EYE_H);
 
     const gltfLoader = new GLTFLoader();
-
-    const APP = (window.APP = {
-      THREE, scene, camera, gltfLoader,
-      headPos: new THREE.Vector3(0, 1.55, 0),
-      headFwd: new THREE.Vector3(0, 0, -1),
-      hands: {
-        left:  { active: false, isHand: true, xrHand: null, pinching: false },
-        right: { active: false, isHand: true, xrHand: null, pinching: false }
-      },
-      entities: [],
-      frameHooks: new Set(),
-      onUpdate(fn) { APP.frameHooks.add(fn); return () => APP.frameHooks.delete(fn); },
-      handPhysicsActive: false,
-      ui: { toast(msg) { appendLog('System', msg); drawSubtitleBanner(msg, 'Hand Physics', '#38bdf8'); } },
-      disposeObject3D(obj) {
-        obj.traverse((c) => {
-          if (c.geometry) c.geometry.dispose?.();
-          if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => m.dispose?.());
-        });
-      }
-    });
+    const fbxLoader = new FBXLoader();
 
     /* =========================================================================
-       5. ROOM ENVIRONMENT & LOW TABLE
+       4. ROOM, TABLE, RIGID OBJECTS & VERLET ROPE
        ========================================================================= */
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(9, 48),
@@ -337,323 +302,15 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     [[-0.48, -0.21], [0.48, -0.21], [-0.48, 0.21], [0.48, 0.21]].forEach(([ox, oz]) => {
       const leg = new THREE.Mesh(legGeo, legMat);
       leg.position.set(ox, TABLE.bottomY * 0.5, oz);
-      leg.castShadow = true; leg.receiveShadow = true;
-      tableGroup.add(leg);
+      leg.castShadow = true; leg.receiveShadow = true; tableGroup.add(leg);
     });
     scene.add(tableGroup);
 
-    APP.entities.push({
+    const entities = [{
       id: 'table', category: 'furniture', group: tableGroup, grabbable: false, meta: { isStatic: true },
       isHeld: false, heldBy: null, physics: { enabled: false, gravity: false, vel: new THREE.Vector3(), angVel: new THREE.Vector3(), mass: 100 }
-    });
+    }];
 
-    /* =========================================================================
-       6. SUBTITLE BANNER
-       ========================================================================= */
-    const subCanvas = document.createElement('canvas'); subCanvas.width = 1024; subCanvas.height = 256;
-    const subCtx = subCanvas.getContext('2d');
-    const subTex = new THREE.CanvasTexture(subCanvas); subTex.colorSpace = THREE.SRGBColorSpace;
-    const subMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.45, 0.36),
-      new THREE.MeshBasicMaterial({ map: subTex, transparent: true, opacity: 0.95 })
-    );
-    subMesh.position.set(0, 2.15, -1.5);
-    scene.add(subMesh);
-
-    function drawSubtitleBanner(text, header = 'Xbot (Gemini 4 Live)', accent = '#38bdf8') {
-      const ctx = subCtx, W = 1024, H = 256;
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
-      ctx.beginPath(); ctx.roundRect(10, 10, W - 20, H - 20, 24); ctx.fill();
-      ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.stroke();
-      ctx.fillStyle = accent; ctx.font = '700 24px system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(header, W / 2, 48);
-      ctx.fillStyle = '#f1f5f9'; ctx.font = '500 32px system-ui, sans-serif';
-      const words = (text || '...').split(/\s+/), lines = []; let cur = '';
-      for (let i = 0; i < words.length; i++) {
-        const test = cur ? cur + ' ' + words[i] : words[i];
-        if (ctx.measureText(test).width > W - 80) { lines.push(cur); cur = words[i]; } else cur = test;
-      }
-      if (cur) lines.push(cur);
-      const visible = lines.slice(-3), startY = 104 + (3 - visible.length) * 20;
-      for (let i = 0; i < visible.length; i++) ctx.fillText(visible[i], W / 2, startY + i * 44, W - 64);
-      subTex.needsUpdate = true;
-    }
-    drawSubtitleBanner('Loading Xbot Vision & Physics Rig...', 'Xbot');
-
-    /* =========================================================================
-       7. FULL-BODY XBOT RIG + BVH FINGER WRAPPING + WALKING GAIT
-       ========================================================================= */
-    const FINGER_NAMES = ['thumb', 'index', 'middle', 'ring', 'pinky'];
-    const FINGER_SHAPES = {
-      relaxed: [0.25, 0.30, 0.35, 0.40, 0.45],
-      open:    [0.04, 0.04, 0.04, 0.04, 0.04],
-      fist:    [1.15, 1.35, 1.35, 1.35, 1.35],
-      point:   [0.95, 0.03, 1.28, 1.32, 1.32],
-      pinch:   [0.85, 0.85, 0.25, 0.30, 0.35],
-      peace:   [1.05, 0.04, 0.04, 1.30, 1.30]
-    };
-
-    const robot = {
-      root: new THREE.Group(), ready: false, bones: {}, boneCal: {},
-      hipsRestWorldY: 0.94, ankleRestY: 0.08,
-      lengths: { lUpper: 0.28, lFore: 0.25, rUpper: 0.28, rFore: 0.25, lThigh: 0.42, lShin: 0.42, rThigh: 0.42, rShin: 0.42 },
-      fingerBones: { left: {}, right: {} },
-
-      worldPos: new THREE.Vector3(0, 0, -1.5),
-      bodyYaw: 0,
-      walkTarget: { active: false, x: 0, z: -1.5, faceYaw: 0, onArrive: null },
-
-      feet: {
-        left:  { cur: new THREE.Vector3(0.11, 0.08, -1.5), start: new THREE.Vector3(0.11, 0.08, -1.5), target: new THREE.Vector3(0.11, 0.08, -1.5), stepping: false, t: 0, pitch: 0, toe: 0 },
-        right: { cur: new THREE.Vector3(-0.11, 0.08, -1.5), start: new THREE.Vector3(-0.11, 0.08, -1.5), target: new THREE.Vector3(-0.11, 0.08, -1.5), stepping: false, t: 0, pitch: 0, toe: 0 },
-        lastMoved: 'right'
-      },
-
-      lookTargetName: 'teacher',
-      lookTargetPos: new THREE.Vector3(0, 1.55, 0),
-      curYaw: 0, curPitch: 0, curRoll: 0,
-      isSpeaking: false, audioLevel: 0,
-
-      mode: 'idle',
-      imitateClipName: '', imitateStartMs: 0, imitateFrames: [], lastSampleMs: 0, imitateTouchedObj: null,
-      clipName: '', clipData: null, clipTime: 0, clipSpeed: 1, clipAmp: 1, clipOffsets: {},
-
-      improvKeyframes: [], improvIdx: 0, improvElapsed: 0, improvLoop: false, improvHold: false, improvHoldingFinal: false, improvPrev: null,
-
-      physAction: 'none', physPhase: 'approach', physTimer: 0, physSide: 'left',
-      physTargetObj: null, physRopeIdx: -1, physDestPos: new THREE.Vector3(), physSpeed: 4.5, physShakeLoops: 0,
-
-      heldObj: null, heldRopeIdx: -1, heldSide: 'left',
-      heldRelPos: new THREE.Vector3(0, 0.02, 0.05),
-      heldRelQuat: new THREE.Quaternion(),
-      heldFittedCurls: [1.05, 1.15, 1.15, 1.15, 1.15],
-      heldHistory: [],
-
-      reflexTimer: 0, reflexDirX: 0,
-      curHipCrouch: 0, curHipLateral: 0, curHipFore: 0,
-      curTorsoLean: new THREE.Vector3(),
-      curLArmLocal: new THREE.Vector3(0.24, 0.94, 0.12),
-      curRArmLocal: new THREE.Vector3(-0.24, 0.94, 0.12),
-      curLFwdLocal: new THREE.Vector3(0, -0.85, 0.52).normalize(), curLPalmLocal: new THREE.Vector3(-0.85, 0, 0.52).normalize(),
-      curRFwdLocal: new THREE.Vector3(0, -0.85, 0.52).normalize(), curRPalmLocal: new THREE.Vector3(0.85, 0, 0.52).normalize(),
-      curLCurls: [0.25, 0.3, 0.35, 0.4, 0.45], curRCurls: [0.25, 0.3, 0.35, 0.4, 0.45]
-    };
-    scene.add(robot.root);
-
-    function canonicalBoneKey(name) { return name.toLowerCase().replace(/^mixamorig[:_]?/, '').replace(/[^a-z0-9]/g, ''); }
-
-    function aimBoneWorld(bone, localDir, localUp, targetDirW, targetUpW) {
-      if (!bone || !bone.parent || !localDir || !localUp) return;
-      _aimLF.copy(localDir).normalize();
-      _aimLR.crossVectors(localUp, _aimLF); if (_aimLR.lengthSq() < 1e-6) _aimLR.set(1, 0, 0); _aimLR.normalize();
-      _aimLU.crossVectors(_aimLF, _aimLR).normalize();
-
-      _aimWF.copy(targetDirW).normalize();
-      _aimWR.crossVectors(targetUpW, _aimWF);
-      if (_aimWR.lengthSq() < 1e-6) { _v4.set(0, Math.abs(_aimWF.y) < 0.9 ? 1 : 0, Math.abs(_aimWF.y) < 0.9 ? 0 : 1); _aimWR.crossVectors(_v4, _aimWF); }
-      _aimWR.normalize(); _aimWU.crossVectors(_aimWF, _aimWR).normalize();
-
-      _aimMW.makeBasis(_aimWR, _aimWU, _aimWF);
-      _aimML.makeBasis(_aimLR, _aimLU, _aimLF).transpose();
-      _aimMW.multiply(_aimML);
-      _aimQ.setFromRotationMatrix(_aimMW);
-
-      bone.parent.updateMatrixWorld(true);
-      bone.parent.getWorldQuaternion(_aimInvP).invert();
-      bone.quaternion.copy(_aimInvP).multiply(_aimQ);
-      bone.updateMatrixWorld(true);
-    }
-
-    function calibrateBoneAim(bone, dirW, upW) {
-      if (!bone) return;
-      bone.updateMatrixWorld(true);
-      bone.getWorldQuaternion(_q1).invert();
-      const d = dirW.clone().normalize().applyQuaternion(_q1).normalize();
-      const u = upW.clone().addScaledVector(dirW, -upW.dot(dirW));
-      if (u.lengthSq() < 1e-5) u.set(0, 0, 1);
-      u.normalize().applyQuaternion(_q1).normalize();
-      robot.boneCal[canonicalBoneKey(bone.name)] = { dirLocal: d, upLocal: u };
-    }
-
-    function calibrateXbotRig(model) {
-      model.updateMatrixWorld(true);
-      const b = robot.bones;
-      const wp = (bone, out) => { if (bone) bone.getWorldPosition(out); return out; };
-      const dist = (bA, bB) => { if (!bA || !bB) return 0.26; bA.getWorldPosition(_v1); bB.getWorldPosition(_v2); return Math.max(0.05, _v1.distanceTo(_v2)); };
-
-      robot.lengths.lUpper = dist(b.leftarm, b.leftforearm); robot.lengths.lFore = dist(b.leftforearm, b.lefthand);
-      robot.lengths.rUpper = dist(b.rightarm, b.rightforearm); robot.lengths.rFore = dist(b.rightforearm, b.righthand);
-      robot.lengths.lThigh = dist(b.leftupleg, b.leftleg); robot.lengths.lShin = dist(b.leftleg, b.leftfoot);
-      robot.lengths.rThigh = dist(b.rightupleg, b.rightleg); robot.lengths.rShin = dist(b.rightleg, b.rightfoot);
-
-      if (b.hips) { b.hips.getWorldPosition(_v1); robot.hipsRestWorldY = _v1.y; }
-      if (b.leftfoot) { b.leftfoot.getWorldPosition(_v1); robot.ankleRestY = _v1.y; robot.feet.left.cur.set(_v1.x, robot.ankleRestY, robot.worldPos.z); robot.feet.left.start.copy(robot.feet.left.cur); robot.feet.left.target.copy(robot.feet.left.cur); }
-      if (b.rightfoot) { b.rightfoot.getWorldPosition(_v1); robot.feet.right.cur.set(_v1.x, robot.ankleRestY, robot.worldPos.z); robot.feet.right.start.copy(robot.feet.right.cur); robot.feet.right.target.copy(robot.feet.right.cur); }
-
-      const fwdZ = new THREE.Vector3(0, 0, 1), upY = new THREE.Vector3(0, 1, 0);
-      const dirBetween = (a, c, fallback) => (a && c ? wp(c, new THREE.Vector3()).sub(wp(a, new THREE.Vector3())).normalize() : fallback.clone());
-      if (b.hips) calibrateBoneAim(b.hips, upY, fwdZ);
-      if (b.spine) calibrateBoneAim(b.spine, dirBetween(b.spine, b.spine1, upY), fwdZ);
-      if (b.spine1) calibrateBoneAim(b.spine1, dirBetween(b.spine1, b.spine2, upY), fwdZ);
-      if (b.spine2) calibrateBoneAim(b.spine2, dirBetween(b.spine2, b.neck, upY), fwdZ);
-      if (b.neck) calibrateBoneAim(b.neck, dirBetween(b.neck, b.head, upY), fwdZ);
-      if (b.head) calibrateBoneAim(b.head, upY, fwdZ);
-      if (b.leftshoulder) calibrateBoneAim(b.leftshoulder, dirBetween(b.leftshoulder, b.leftarm, new THREE.Vector3(1, 0, 0)), upY);
-      if (b.rightshoulder) calibrateBoneAim(b.rightshoulder, dirBetween(b.rightshoulder, b.rightarm, new THREE.Vector3(-1, 0, 0)), upY);
-      if (b.leftfoot) calibrateBoneAim(b.leftfoot, dirBetween(b.leftfoot, b.lefttoebase, fwdZ), upY);
-      if (b.rightfoot) calibrateBoneAim(b.rightfoot, dirBetween(b.rightfoot, b.righttoebase, fwdZ), upY);
-      if (b.lefttoebase) calibrateBoneAim(b.lefttoebase, fwdZ, upY);
-      if (b.righttoebase) calibrateBoneAim(b.righttoebase, fwdZ, upY);
-
-      ['left', 'right'].forEach((side) => {
-        const handBone = b[`${side}hand`], idx1 = b[`${side}handindex1`], mid1 = b[`${side}handmiddle1`], pky1 = b[`${side}handpinky1`];
-        let dorsalWorld = new THREE.Vector3(0, 1, 0);
-        if (handBone && idx1 && mid1 && pky1) {
-          handBone.getWorldPosition(_v1); mid1.getWorldPosition(_v2); idx1.getWorldPosition(_v3); pky1.getWorldPosition(_v4);
-          const fwd = _v2.clone().sub(_v1).normalize(), across = _v4.clone().sub(_v3).normalize();
-          dorsalWorld.crossVectors(fwd, across).normalize();
-          if (dorsalWorld.y < 0) dorsalWorld.negate();
-          calibrateBoneAim(handBone, fwd, dorsalWorld);
-        }
-        const palmInward = dorsalWorld.clone().negate();
-        robot.fingerBones[side] = {};
-        FINGER_NAMES.forEach((fName) => {
-          const list = [];
-          for (let j = 1; j <= 3; j++) {
-            const fBone = b[`${side}hand${fName}${j}`]; if (!fBone) continue;
-            const childBone = b[`${side}hand${fName}${j + 1}`] || fBone.children[0]; if (!childBone) continue;
-            fBone.getWorldPosition(_v1); childBone.getWorldPosition(_v2);
-            const boneDir = _v2.clone().sub(_v1).normalize();
-            let curlAxisWorld = new THREE.Vector3().crossVectors(boneDir, palmInward);
-            if (fName === 'thumb') curlAxisWorld.addScaledVector(palmInward, 0.35);
-            if (curlAxisWorld.lengthSq() < 1e-5) curlAxisWorld.set(0, 0, 1);
-            curlAxisWorld.normalize();
-            fBone.getWorldQuaternion(_q1);
-            const localAxis = curlAxisWorld.clone().applyQuaternion(_q1.clone().invert()).normalize();
-            const origQ = fBone.quaternion.clone();
-            _q2.setFromAxisAngle(localAxis, 0.4); fBone.quaternion.copy(origQ).multiply(_q2); fBone.updateMatrixWorld(true);
-            fBone.getWorldPosition(_v1); childBone.getWorldPosition(_v2);
-            const sign = _v2.sub(_v1).normalize().dot(palmInward) >= 0 ? 1 : -1;
-            fBone.quaternion.copy(origQ); fBone.updateMatrixWorld(true);
-            list.push({ bone: fBone, child: childBone, restQuat: origQ, curlAxis: localAxis, curlSign: sign });
-          }
-          robot.fingerBones[side][fName] = list;
-        });
-      });
-      robot.ready = true;
-    }
-
-    gltfLoader.load(
-      XBOT_URL,
-      (gltf) => {
-        const model = gltf.scene; robot.root.add(model);
-        const reg = (bone) => {
-          const key = canonicalBoneKey(bone.name);
-          if (!robot.bones[key]) { bone.userData.restQuat = bone.quaternion.clone(); robot.bones[key] = bone; }
-        };
-        model.traverse((n) => {
-          if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; n.frustumCulled = false; }
-          if (n.isBone || n.type === 'Bone') reg(n);
-          if (n.isSkinnedMesh && n.skeleton) n.skeleton.bones.forEach(reg);
-        });
-        calibrateXbotRig(model);
-        statusRobotEl.textContent = `Xbot Ready (${Object.keys(robot.bones).length} bones)`;
-        statusRobotEl.className = 'ok';
-        drawSubtitleBanner('Eye Vision + BVH Grasping + Full-Body Ready!', 'Xbot Ready');
-      },
-      undefined,
-      (err) => { statusRobotEl.textContent = 'Failed to load Xbot'; statusRobotEl.className = 'err'; statusMsgEl.textContent = err.message; }
-    );
-
-    function solveTwoBoneIK(rootBone, midBone, endBone, targetWorldPos, poleWorldDir, l1, l2) {
-      if (!rootBone || !midBone || !endBone) return;
-      rootBone.quaternion.copy(rootBone.userData.restQuat); midBone.quaternion.copy(midBone.userData.restQuat);
-      rootBone.parent.updateMatrixWorld(true);
-      rootBone.getWorldPosition(_ikS); midBone.getWorldPosition(_ikE); endBone.getWorldPosition(_ikW);
-      _ikDir.subVectors(targetWorldPos, _ikS);
-      let dist = _ikDir.length();
-      dist = Math.max(Math.abs(l1 - l2) + 0.012, Math.min(l1 + l2 - 0.004, dist));
-      if (dist < 1e-5) return;
-      _ikDir.normalize();
-      _ikOrtho.copy(poleWorldDir).addScaledVector(_ikDir, -poleWorldDir.dot(_ikDir));
-      if (_ikOrtho.lengthSq() < 1e-5) _ikOrtho.set(0, 1, 0).addScaledVector(_ikDir, -_ikDir.y);
-      _ikOrtho.normalize();
-      const cosA = THREE.MathUtils.clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-      _ikTargetE.copy(_ikS).addScaledVector(_ikDir, l1 * cosA).addScaledVector(_ikOrtho, l1 * sinA);
-
-      _ikCurDir.subVectors(_ikE, _ikS).normalize(); _ikDesDir.subVectors(_ikTargetE, _ikS).normalize();
-      _ikQ1.setFromUnitVectors(_ikCurDir, _ikDesDir);
-      rootBone.parent.getWorldQuaternion(_ikInvParentQ).invert();
-      rootBone.getWorldQuaternion(_ikWorldQ).premultiply(_ikQ1);
-      rootBone.quaternion.copy(_ikInvParentQ).multiply(_ikWorldQ);
-      rootBone.updateMatrixWorld(true);
-
-      midBone.getWorldPosition(_ikE); endBone.getWorldPosition(_ikW);
-      _ikCurDir.subVectors(_ikW, _ikE).normalize(); _ikDesDir.subVectors(targetWorldPos, _ikE).normalize();
-      if (_ikDesDir.lengthSq() < 1e-5) return;
-      _ikQ1.setFromUnitVectors(_ikCurDir, _ikDesDir);
-      midBone.parent.getWorldQuaternion(_ikInvParentQ).invert();
-      midBone.getWorldQuaternion(_ikWorldQ).premultiply(_ikQ1);
-      midBone.quaternion.copy(_ikInvParentQ).multiply(_ikWorldQ);
-      midBone.updateMatrixWorld(true);
-    }
-
-    function applyFingerCurls(side, curls) {
-      const fMap = robot.fingerBones[side];
-      for (let f = 0; f < FINGER_NAMES.length; f++) {
-        const list = fMap[FINGER_NAMES[f]]; if (!list) continue;
-        const c = curls[f];
-        for (let j = 0; j < list.length; j++) {
-          const item = list[j], weight = j === 0 ? 0.8 : j === 1 ? 1.05 : 0.75;
-          _ikQ1.setFromAxisAngle(item.curlAxis, c * weight * item.curlSign);
-          item.bone.quaternion.copy(item.restQuat).multiply(_ikQ1);
-        }
-      }
-    }
-
-    function fitRobotFingersToBVH(side, targetEnt) {
-      const out = [1.05, 1.15, 1.15, 1.15, 1.15];
-      if (!APP.bvh || !targetEnt) return out;
-      const fMap = robot.fingerBones[side];
-      for (let f = 0; f < FINGER_NAMES.length; f++) {
-        const list = fMap[FINGER_NAMES[f]]; if (!list || !list.length) continue;
-        let stopCurl = 1.25;
-        for (let c = 0.15; c <= 1.35; c += 0.15) {
-          let hit = false;
-          for (let j = 0; j < list.length; j++) {
-            const item = list[j], weight = j === 0 ? 0.8 : j === 1 ? 1.05 : 0.75;
-            _ikQ1.setFromAxisAngle(item.curlAxis, c * weight * item.curlSign);
-            item.bone.quaternion.copy(item.restQuat).multiply(_ikQ1);
-          }
-          list[0].bone.parent.updateMatrixWorld(true);
-          for (let j = 0; j < list.length; j++) {
-            list[j].child.getWorldPosition(_v1);
-            if (APP.bvh.testMeshContactFast(_v1, 0.011, targetEnt, _robHit, true)) { hit = true; break; }
-          }
-          if (hit) { stopCurl = Math.max(0.25, c); break; }
-        }
-        out[f] = stopCurl;
-      }
-      return out;
-    }
-
-    function robotLocalToWorld(lx, ly, lz, outVec) {
-      const s = Math.sin(robot.bodyYaw), c = Math.cos(robot.bodyYaw);
-      return outVec.set(robot.worldPos.x + lx * c + lz * s, ly, robot.worldPos.z - lx * s + lz * c);
-    }
-    function robotDirToWorld(lx, ly, lz, outVec) {
-      const s = Math.sin(robot.bodyYaw), c = Math.cos(robot.bodyYaw);
-      return outVec.set(lx * c + lz * s, ly, -lx * s + lz * c).normalize();
-    }
-    function worldToRobotLocal(wx, wy, wz, outVec) {
-      const dx = wx - robot.worldPos.x, dz = wz - robot.worldPos.z, s = Math.sin(robot.bodyYaw), c = Math.cos(robot.bodyYaw);
-      return outVec.set(dx * c - dz * s, wy, dx * s + dz * c);
-    }
-
-    /* =========================================================================
-       8. GRABBABLE RIGID OBJECTS & VERLET ROPE
-       ========================================================================= */
     const rigidObjects = [];
     const BALL_RADIUS = 0.045, CUBE_SIZE = 0.08, CUBE_HALF = 0.04;
     const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 20, 16);
@@ -680,7 +337,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
         grabbable: true, meta: { isStatic: false }, isHeld: false, heldBy: null, grabbedByHand: false,
         physics: { enabled: true, gravity: true, vel: new THREE.Vector3(), angVel: new THREE.Vector3(), mass: def.mass }
       };
-      rigidObjects.push(ent); APP.entities.push(ent);
+      rigidObjects.push(ent); entities.push(ent);
     });
 
     function getSupportHalfHeight(obj) {
@@ -735,13 +392,8 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
           }
         } else { vel.x *= 0.997; vel.z *= 0.997; }
 
-        const dRobX = pos.x - robot.worldPos.x, dRobZ = pos.z - robot.worldPos.z;
-        if (!grounded && vel.lengthSq() > 1.5 && Math.hypot(dRobX, dRobZ) < 0.85 &&
-            pos.y > 0.75 && pos.y < 1.95 && nowMs - lastReflexEventMs > 3000 && robot.mode !== 'imitate') {
-          lastReflexEventMs = nowMs;
-          robot.mode = 'reflex_dodge'; robot.reflexTimer = 0.75; robot.reflexDirX = dRobX >= 0 ? -1 : 1;
-          robot.lookTargetName = obj.id;
-          notifyWorldEvent(`Teacher threw ${obj.id} fast toward you and you dodged!`);
+        if (APP.ik?.onObjectFlying && !grounded && vel.lengthSq() > 1.5 && nowMs - lastReflexEventMs > 3000) {
+          if (APP.ik.onObjectFlying(obj)) lastReflexEventMs = nowMs;
         }
       }
 
@@ -752,18 +404,13 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
           _v1.subVectors(b.mesh.position, a.mesh.position);
           const distSq = _v1.lengthSq(), minDist = a.radius + b.radius;
           if (distSq < minDist * minDist && distSq > 1e-8) {
-            const dist = Math.sqrt(distSq), overlap = minDist - dist;
-            _v1.divideScalar(dist);
+            const dist = Math.sqrt(distSq), overlap = minDist - dist; _v1.divideScalar(dist);
             if (!a.isHeld && !b.isHeld) { a.mesh.position.addScaledVector(_v1, -overlap * 0.5); b.mesh.position.addScaledVector(_v1, overlap * 0.5); }
             else if (a.isHeld) b.mesh.position.addScaledVector(_v1, overlap);
             else a.mesh.position.addScaledVector(_v1, -overlap);
             _v2.subVectors(b.physics.vel, a.physics.vel);
             const relVel = _v2.dot(_v1);
-            if (relVel < 0) {
-              const jImp = -0.6 * relVel;
-              if (!a.isHeld) a.physics.vel.addScaledVector(_v1, -jImp);
-              if (!b.isHeld) b.physics.vel.addScaledVector(_v1, jImp);
-            }
+            if (relVel < 0) { const jImp = -0.6 * relVel; if (!a.isHeld) a.physics.vel.addScaledVector(_v1, -jImp); if (!b.isHeld) b.physics.vel.addScaledVector(_v1, jImp); }
           }
         }
       }
@@ -777,8 +424,6 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
       const p = new THREE.Vector3(-0.32 + t * 0.60, TABLE.topY + ROPE_RADIUS, -0.49 + Math.sin(t * Math.PI * 2) * 0.045);
       ropePos.push(p); ropePrev.push(p.clone());
     }
-    APP.rope = { pos: ropePos, prev: ropePrev, pinnedBy: ropePinnedBy, radius: ROPE_RADIUS };
-
     const ropeMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.7 });
     const ropeNodeMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(ROPE_RADIUS, 10, 8), ropeMat, ROPE_NODES);
     const ropeSegMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(ROPE_RADIUS * 0.9, ROPE_RADIUS * 0.9, 1, 10, 1), ropeMat, ROPE_SEGS);
@@ -797,8 +442,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
         }
         for (let iter = 0; iter < 8; iter++) {
           for (let i = 0; i < ROPE_SEGS; i++) {
-            const pA = ropePos[i], pB = ropePos[i + 1];
-            const pinA = ropePinnedBy[i] !== null, pinB = ropePinnedBy[i + 1] !== null;
+            const pA = ropePos[i], pB = ropePos[i + 1], pinA = ropePinnedBy[i] !== null, pinB = ropePinnedBy[i + 1] !== null;
             if (pinA && pinB) continue;
             _v1.subVectors(pB, pA); const dist = _v1.length(); if (dist < 1e-6) continue;
             const diff = (dist - ROPE_SEG_LEN) / dist;
@@ -809,31 +453,22 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
             if (ropePinnedBy[i]) continue;
             const p = ropePos[i], prev = ropePrev[i]; let touch = false;
             if (p.y < r) { p.y = r; touch = true; }
-            if (p.x > TABLE.minX - r && p.x < TABLE.maxX + r && p.z > TABLE.minZ - r && p.z < TABLE.maxZ + r &&
-                p.y > TABLE.bottomY - r && p.y < TABLE.topY + r) {
-              const dTop = (TABLE.topY + r) - p.y, dBot = p.y - (TABLE.bottomY - r);
-              const dL = p.x - (TABLE.minX - r), dR = (TABLE.maxX + r) - p.x;
-              const dB = p.z - (TABLE.minZ - r), dF = (TABLE.maxZ + r) - p.z;
+            if (p.x > TABLE.minX - r && p.x < TABLE.maxX + r && p.z > TABLE.minZ - r && p.z < TABLE.maxZ + r && p.y > TABLE.bottomY - r && p.y < TABLE.topY + r) {
+              const dTop = (TABLE.topY + r) - p.y, dBot = p.y - (TABLE.bottomY - r), dL = p.x - (TABLE.minX - r), dR = (TABLE.maxX + r) - p.x, dB = p.z - (TABLE.minZ - r), dF = (TABLE.maxZ + r) - p.z;
               const m = Math.min(dTop, dBot, dL, dR, dB, dF);
-              if (m === dTop) { p.y = TABLE.topY + r; touch = true; }
-              else if (m === dBot) p.y = TABLE.bottomY - r;
-              else if (m === dL) p.x = TABLE.minX - r;
-              else if (m === dR) p.x = TABLE.maxX + r;
-              else if (m === dB) p.z = TABLE.minZ - r;
-              else p.z = TABLE.maxZ + r;
+              if (m === dTop) { p.y = TABLE.topY + r; touch = true; } else if (m === dBot) p.y = TABLE.bottomY - r;
+              else if (m === dL) p.x = TABLE.minX - r; else if (m === dR) p.x = TABLE.maxX + r; else if (m === dB) p.z = TABLE.minZ - r; else p.z = TABLE.maxZ + r;
             }
             if (touch) { p.x += (prev.x - p.x) * 0.35; p.z += (prev.z - p.z) * 0.35; }
           }
         }
       }
     }
-
     function updateRopeVisuals() {
       for (let i = 0; i < ROPE_NODES; i++) { _m1.compose(ropePos[i], _q1.identity(), _scaleOne); ropeNodeMesh.setMatrixAt(i, _m1); }
       ropeNodeMesh.instanceMatrix.needsUpdate = true;
       for (let i = 0; i < ROPE_SEGS; i++) {
-        _v1.addVectors(ropePos[i], ropePos[i + 1]).multiplyScalar(0.5);
-        _v2.subVectors(ropePos[i + 1], ropePos[i]);
+        _v1.addVectors(ropePos[i], ropePos[i + 1]).multiplyScalar(0.5); _v2.subVectors(ropePos[i + 1], ropePos[i]);
         const len = Math.max(_v2.length(), 1e-5); _v2.divideScalar(len);
         _q1.setFromUnitVectors(_up, _v2); _segScale.set(1, len, 1); _m1.compose(_v1, _q1, _segScale);
         ropeSegMesh.setMatrixAt(i, _m1);
@@ -843,20 +478,34 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     updateRopeVisuals();
 
     /* =========================================================================
-       9. REPO STORAGE (train.txt & clips.json) & EXTERNAL hand.txt LOADER
+       5. SUBTITLE BANNER
+       ========================================================================= */
+    const subCanvas = document.createElement('canvas'); subCanvas.width = 1024; subCanvas.height = 256;
+    const subCtx = subCanvas.getContext('2d'), subTex = new THREE.CanvasTexture(subCanvas); subTex.colorSpace = THREE.SRGBColorSpace;
+    const subMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.36), new THREE.MeshBasicMaterial({ map: subTex, transparent: true, opacity: 0.95 }));
+    subMesh.position.set(0, 2.15, -1.5); scene.add(subMesh);
+
+    function drawSubtitleBanner(text, header = 'Xbot (Gemini 4 Live)', accent = '#38bdf8') {
+      const ctx = subCtx, W = 1024, H = 256; ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)'; ctx.beginPath(); ctx.roundRect(10, 10, W - 20, H - 20, 24); ctx.fill();
+      ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = accent; ctx.font = '700 24px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(header, W / 2, 48);
+      ctx.fillStyle = '#f1f5f9'; ctx.font = '500 32px system-ui, sans-serif';
+      const words = (text || '...').split(/\s+/), lines = []; let cur = '';
+      for (let i = 0; i < words.length; i++) { const t = cur ? cur + ' ' + words[i] : words[i]; if (ctx.measureText(t).width > W - 80) { lines.push(cur); cur = words[i]; } else cur = t; }
+      if (cur) lines.push(cur);
+      const vis = lines.slice(-3), sy = 104 + (3 - vis.length) * 20;
+      for (let i = 0; i < vis.length; i++) ctx.fillText(vis[i], W / 2, sy + i * 44, W - 64);
+      subTex.needsUpdate = true;
+    }
+    drawSubtitleBanner('Loading modular Xbot, hand.txt, ik.txt & fbx.txt...', 'Xbot');
+
+    /* =========================================================================
+       6. REPO STORAGE (train.txt & clips.json)
        ========================================================================= */
     const repoState = { trainText: '', trainSha: null, lastLesson: '', clips: {}, clipsSha: null };
-
-    function utf8ToBase64(str) {
-      const bytes = new TextEncoder().encode(str); let bin = '';
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      return btoa(bin);
-    }
-    function base64ToUtf8(b64) {
-      const bin = atob(b64.replace(/\s+/g, '')), bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return new TextDecoder().decode(bytes);
-    }
+    function utf8ToBase64(str) { const b = new TextEncoder().encode(str); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+    function base64ToUtf8(b64) { const bin = atob(b64.replace(/\s+/g, '')), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return new TextDecoder().decode(b); }
 
     async function fetchRepoFile(path) {
       const { ghToken, ghRepo } = getConfig();
@@ -877,11 +526,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
       if (!ghToken || !ghRepo || !ghRepo.includes('/')) return { ok: true, remote: false };
       const url = `https://api.github.com/repos/${ghRepo}/contents/${path}`;
       const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${ghToken}`, 'Content-Type': 'application/json' };
-      const putOnce = async () => {
-        const body = { message: commitMessage, content: utf8ToBase64(contentText) };
-        if (repoState[shaKey]) body.sha = repoState[shaKey];
-        return fetch(url, { method: 'PUT', headers, body: JSON.stringify(body) });
-      };
+      const putOnce = async () => { const body = { message: commitMessage, content: utf8ToBase64(contentText) }; if (repoState[shaKey]) body.sha = repoState[shaKey]; return fetch(url, { method: 'PUT', headers, body: JSON.stringify(body) }); };
       try {
         if (!repoState[shaKey]) { const g = await fetch(url, { headers }); if (g.ok) repoState[shaKey] = (await g.json()).sha; }
         let res = await putOnce();
@@ -895,7 +540,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     async function loadRepoFiles() {
       const tFile = await fetchRepoFile('train.txt');
       if (tFile) { repoState.trainText = tFile.text; repoState.trainSha = tFile.sha; localStorage.setItem(LOCAL_TRAIN_KEY, tFile.text); }
-      else repoState.trainText = localStorage.getItem(LOCAL_TRAIN_KEY) || '2026-12-07 | init | Understand physics, walk naturally, and interact realistically.';
+      else repoState.trainText = localStorage.getItem(LOCAL_TRAIN_KEY) || '2026-12-07 | init | Understand physics, use IK & FBX inspiration, and never clip objects.';
       const cFile = await fetchRepoFile('clips.json');
       let loadedClips = {};
       if (cFile) { try { loadedClips = JSON.parse(cFile.text); repoState.clipsSha = cFile.sha; } catch (_) {} }
@@ -905,9 +550,50 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
       statusTrainEl.className = 'ok';
     }
 
-    async function loadExternalHandTxt() {
+    async function appendLesson(lessonText, context = 'voice_lesson') {
+      const dateStr = new Date().toISOString().slice(0, 10), clean = String(lessonText || '').replace(/\r?\n/g, ' ').trim();
+      if (!clean) return { ok: false };
+      const line = `${dateStr} | ${context} | ${clean}`;
+      repoState.trainText = repoState.trainText.trimEnd() ? `${repoState.trainText.trimEnd()}\n${line}\n` : `${line}\n`;
+      repoState.lastLesson = clean; localStorage.setItem(LOCAL_TRAIN_KEY, repoState.trainText);
+      appendLog('System', `Saved lesson: "${clean}"`); drawSubtitleBanner(`Lesson saved: "${clean}"`, 'train.txt updated', '#34d399');
+      return commitRepoFile('train.txt', repoState.trainText, 'trainSha', `Add lesson (${dateStr})`);
+    }
+
+    async function saveClipsToRepo(clipName) {
+      const jsonStr = JSON.stringify(repoState.clips, null, 2); localStorage.setItem(LOCAL_CLIPS_KEY, jsonStr);
+      return commitRepoFile('clips.json', jsonStr, 'clipsSha', `Save learned skill ${clipName}`);
+    }
+
+    /* =========================================================================
+       7. SHARED APP BRIDGE & DYNAMIC MODULE LOADER (hand.txt, ik.txt, fbx.txt)
+       ========================================================================= */
+    const APP = (window.APP = {
+      THREE, scene, camera, renderer, gltfLoader, FBXLoader, fbxLoader,
+      TABLE, entities, rigidObjects, subMesh,
+      rope: { pos: ropePos, prev: ropePrev, pinnedBy: ropePinnedBy, radius: ROPE_RADIUS, nodes: ROPE_NODES },
+      headPos: new THREE.Vector3(0, 1.55, 0),
+      headFwd: new THREE.Vector3(0, 0, -1),
+      hands: {
+        left:  { active: false, isHand: true, xrHand: null, pinching: false, pinchPos: new THREE.Vector3() },
+        right: { active: false, isHand: true, xrHand: null, pinching: false, pinchPos: new THREE.Vector3() }
+      },
+      robotModel: null,
+      frameHooks: new Set(),
+      onUpdate(fn) { APP.frameHooks.add(fn); return () => APP.frameHooks.delete(fn); },
+      handPhysicsActive: false,
+      repoState,
+      getConfig, appendLog, drawSubtitleBanner, appendLesson, saveClipsToRepo,
+      notifyWorldEvent, buildWorldPerceptionSnapshot,
+      ui: { toast(msg) { appendLog('System', msg); drawSubtitleBanner(msg, 'Notice', '#38bdf8'); } },
+      disposeObject3D(obj) {
+        obj.traverse((c) => { if (c.geometry) c.geometry.dispose?.(); if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => m.dispose?.()); });
+      }
+    });
+
+    async function loadExternalScript(path, statusEl, label) {
       try {
-        const res = await fetch('./hand.txt', { cache: 'no-store' });
+        const res = await fetch(`./${path}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         let code = await res.text();
         code = code.replace(/^\s*#.*$/gm, '').replace(/^\s*@(?:ability|autorun|pin|desc|match|code|end)\b.*$/gm, '');
@@ -918,40 +604,34 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
           s.onerror = (e) => { URL.revokeObjectURL(blobUrl); reject(e); };
           document.head.appendChild(s);
         });
-        statusHandFileEl.textContent = 'Loaded ./hand.txt (BVH Physics Active)';
-        statusHandFileEl.className = 'ok';
+        statusEl.textContent = `Loaded ./${path}`; statusEl.className = 'ok';
       } catch (err) {
-        statusHandFileEl.textContent = 'Waiting for ./hand.txt (fallback pinch)';
-        statusHandFileEl.className = 'warn';
+        statusEl.textContent = `Missing ./${path}`; statusEl.className = 'warn';
+        console.warn(`[${label}] ./${path} not loaded:`, err.message);
       }
     }
 
-    async function appendLesson(lessonText, context = 'voice_lesson') {
-      const dateStr = new Date().toISOString().slice(0, 10), clean = String(lessonText || '').replace(/\r?\n/g, ' ').trim();
-      if (!clean) return { ok: false };
-      const line = `${dateStr} | ${context} | ${clean}`;
-      repoState.trainText = repoState.trainText.trimEnd() ? `${repoState.trainText.trimEnd()}\n${line}\n` : `${line}\n`;
-      repoState.lastLesson = clean;
-      localStorage.setItem(LOCAL_TRAIN_KEY, repoState.trainText);
-      appendLog('System', `Saved lesson: "${clean}"`);
-      drawSubtitleBanner(`Lesson saved: "${clean}"`, 'train.txt updated', '#34d399');
-      return commitRepoFile('train.txt', repoState.trainText, 'trainSha', `Add lesson (${dateStr})`);
-    }
-
-    async function saveClipsToRepo(clipName) {
-      const jsonStr = JSON.stringify(repoState.clips, null, 2);
-      localStorage.setItem(LOCAL_CLIPS_KEY, jsonStr);
-      return commitRepoFile('clips.json', jsonStr, 'clipsSha', `Save learned skill ${clipName}`);
-    }
+    gltfLoader.load(
+      XBOT_URL,
+      (gltf) => {
+        APP.robotModel = gltf.scene;
+        scene.add(APP.robotModel);
+        if (APP.ik?.initRobot) APP.ik.initRobot(APP.robotModel);
+        statusRobotEl.textContent = 'Xbot Loaded (CDN)'; statusRobotEl.className = 'ok';
+      },
+      undefined,
+      (err) => { statusRobotEl.textContent = 'Failed to load Xbot'; statusRobotEl.className = 'err'; statusMsgEl.textContent = err.message; }
+    );
 
     loadRepoFiles();
-    loadExternalHandTxt();
+    loadExternalScript('hand.txt', statusHandFileEl, 'Hand Physics');
+    loadExternalScript('ik.txt', statusIkFileEl, 'IK Engine');
+    loadExternalScript('fbx.txt', statusFbxFileEl, 'FBX Inspiration');
 
     /* =========================================================================
-       10. PURE WEBXR HAND TRACKING + ANATOMICAL POSE EXTRACTION + PROACTIVE EVENTS
+       8. PURE WEBXR HAND TRACKING + WRIST PANEL + KEYBOARD + PERCEPTION
        ========================================================================= */
     const handModelFactory = new XRHandModelFactory();
-
     const handStates = [0, 1].map((index) => {
       const hand = renderer.xr.getHand(index);
       hand.add(handModelFactory.createHandModel(hand, 'mesh'));
@@ -962,12 +642,11 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
       cursor.visible = false; cursor.renderOrder = 10; scene.add(cursor);
 
       const state = {
-        index, hand, cursor, cursorMat,
-        handedness: index === 0 ? 'left' : 'right',
+        index, hand, cursor, cursorMat, handedness: index === 0 ? 'left' : 'right',
         isTracked: false, isPinching: false,
         activePinchPos: new THREE.Vector3(), prevPinchPos: new THREE.Vector3(), smoothVel: new THREE.Vector3(),
         grabbedObj: null, grabLocalOffset: new THREE.Vector3(), grabLocalQuat: new THREE.Quaternion(), grabRopeIdx: -1,
-        pointingAt: null, isWaving: false, handPoseLabel: 'relaxed'
+        ikHandle: null, pointingAt: null, isWaving: false, handPoseLabel: 'relaxed'
       };
       hand.addEventListener('connected', (e) => { if (e.data?.handedness) state.handedness = e.data.handedness; });
       hand.addEventListener('disconnected', () => {
@@ -976,28 +655,33 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
       });
       return state;
     });
+    APP.getHandStateBySide = (side) => handStates.find((h) => h.handedness === side) || null;
 
     const GRAB_RADIUS = 0.11, PINCH_START_DIST = 0.028, PINCH_END_DIST = 0.044;
-    function getHandStateBySide(side) { for (let i = 0; i < handStates.length; i++) if (handStates[i].handedness === side) return handStates[i]; return null; }
 
     function tryFallbackGrab(hs, pos, handQuat) {
+      // 1. Priority: grab an IK Handle if IK handles are visible & nearby!
+      if (APP.ik?.tryGrabHandle) {
+        const handle = APP.ik.tryGrabHandle(pos, handQuat, hs.handedness);
+        if (handle) { hs.ikHandle = handle; return; }
+      }
+      // 2. Rope node pinch (always active even with hand.txt)
       let bestDist = GRAB_RADIUS, bestObj = null, bestRopeIdx = -1;
-      if (!APP.handPhysicsActive) {
+      for (let i = 0; i < ROPE_NODES; i++) {
+        if (ropePinnedBy[i]) continue;
+        const d = pos.distanceTo(ropePos[i]);
+        if (d < bestDist) { bestDist = d; bestRopeIdx = i; }
+      }
+      if (!APP.handPhysicsActive && bestRopeIdx === -1) {
         for (let i = 0; i < rigidObjects.length; i++) {
           const obj = rigidObjects[i]; if (obj.isHeld) continue;
           const d = pos.distanceTo(obj.mesh.position);
           if (d < bestDist) { bestDist = d; bestObj = obj; }
         }
       }
-      for (let i = 0; i < ROPE_NODES; i++) {
-        if (ropePinnedBy[i]) continue;
-        const d = pos.distanceTo(ropePos[i]);
-        if (d < bestDist) { bestDist = d; bestObj = null; bestRopeIdx = i; }
-      }
       if (bestObj) {
         bestObj.isHeld = true; bestObj.heldBy = hs; bestObj.physics.enabled = false; bestObj.physics.vel.set(0, 0, 0);
-        hs.grabbedObj = bestObj;
-        _q1.copy(handQuat).invert();
+        hs.grabbedObj = bestObj; _q1.copy(handQuat).invert();
         hs.grabLocalOffset.subVectors(bestObj.mesh.position, pos).applyQuaternion(_q1);
         hs.grabLocalQuat.copy(_q1).multiply(bestObj.mesh.quaternion);
       } else if (bestRopeIdx !== -1) {
@@ -1006,6 +690,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     }
 
     function releaseFallbackGrab(hs) {
+      if (hs.ikHandle) { APP.ik?.releaseHandle?.(hs.ikHandle); hs.ikHandle = null; }
       if (hs.grabbedObj) {
         const obj = hs.grabbedObj; obj.isHeld = false; obj.heldBy = null; obj.physics.enabled = true;
         const spd = hs.smoothVel.length(); if (spd > 5.5) hs.smoothVel.multiplyScalar(5.5 / spd);
@@ -1014,13 +699,14 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
       if (hs.grabRopeIdx !== -1) { ropePinnedBy[hs.grabRopeIdx] = null; hs.grabRopeIdx = -1; }
     }
 
-    const FINGER_JOINT_CHAINS = [
+    const FINGER_CHAINS = [
       ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'],
       ['index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-phalanx-distal'],
       ['middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal'],
       ['ring-finger-metacarpal', 'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal'],
       ['pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal']
     ];
+    const _handRay = new THREE.Ray(), _tempCurls = [0, 0, 0, 0, 0];
 
     function classifyFingerShape(curls) {
       if (curls[1] < 0.35 && curls[2] > 0.7 && curls[3] > 0.7) return 'pointing';
@@ -1029,54 +715,27 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
       if (curls[0] < 0.45 && curls[1] < 0.35 && curls[2] < 0.35 && curls[3] < 0.35) return 'open_palm';
       return 'relaxed';
     }
+    APP.classifyFingerShape = classifyFingerShape;
 
-    // Anatomical 180-degree rotation (NOT mirrored!): User Right -> Robot Right, User Left -> Robot Left
-    function extractAnatomicalHandPose(hand, side, outPos, outFwd, outPalm, outCurls, toRobotLocal = true) {
-      const joints = hand.joints;
-      const w = joints['wrist'], idxM = joints['index-finger-metacarpal'], midM = joints['middle-finger-metacarpal'], pkyM = joints['pinky-finger-metacarpal'];
-      if (!w || !w.visible || !idxM || !midM || !pkyM) return false;
-
-      _hWrist.copy(w.position); _hIdxM.copy(idxM.position); _hMidM.copy(midM.position); _hPkyM.copy(pkyM.position);
-      if (toRobotLocal) {
-        const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
-        cam.getWorldPosition(_hTmp1);
-        // True anatomical 180° Y rotation around user torso: (dx, y, dz) -> (-dx, y, -dz)
-        outPos.set(-(_hWrist.x - _hTmp1.x), _hWrist.y, Math.max(-0.25, _hTmp1.z - _hWrist.z));
-        _hFwd.subVectors(_hMidM, _hWrist).normalize();
-        _hTmp2.subVectors(_hPkyM, _hIdxM).normalize();
-        if (side === 'right') _hPalm.crossVectors(_hFwd, _hTmp2).normalize();
-        else _hPalm.crossVectors(_hTmp2, _hFwd).normalize();
-        outFwd.set(-_hFwd.x, _hFwd.y, -_hFwd.z).normalize();
-        outPalm.set(-_hPalm.x, _hPalm.y, -_hPalm.z).normalize();
-      } else {
-        outPos.copy(_hWrist);
-      }
-
+    function measureFingerCurls(hand, outCurls) {
+      const j = hand.joints;
       for (let f = 0; f < 5; f++) {
-        const ch = FINGER_JOINT_CHAINS[f];
-        const j0 = joints[ch[0]], j1 = joints[ch[1]], j2 = joints[ch[2]], j3 = joints[ch[3]];
+        const ch = FINGER_CHAINS[f], j0 = j[ch[0]], j1 = j[ch[1]], j2 = j[ch[2]], j3 = j[ch[3]];
         if (j0 && j1 && j2 && j3 && j1.visible && j2.visible && j3.visible) {
-          _hTmp1.subVectors(j1.position, j0.position).normalize();
-          _hTmp2.subVectors(j2.position, j1.position).normalize();
-          _hTmp3.subVectors(j3.position, j2.position).normalize();
-          const a1 = Math.acos(THREE.MathUtils.clamp(_hTmp1.dot(_hTmp2), -1, 1));
-          const a2 = Math.acos(THREE.MathUtils.clamp(_hTmp2.dot(_hTmp3), -1, 1));
+          _v1.subVectors(j1.position, j0.position).normalize(); _v2.subVectors(j2.position, j1.position).normalize(); _v3.subVectors(j3.position, j2.position).normalize();
+          const a1 = Math.acos(THREE.MathUtils.clamp(_v1.dot(_v2), -1, 1)), a2 = Math.acos(THREE.MathUtils.clamp(_v2.dot(_v3), -1, 1));
           outCurls[f] = THREE.MathUtils.clamp((a1 + a2) * 0.72, 0.02, 1.45);
         }
       }
-      return true;
     }
 
     let vrNoHandTimer = 0, lastOfferAlertMs = 0, lastPointAlertMs = 0, lastPointTarget = null;
-    const _tempCurls = [0, 0, 0, 0, 0];
-
     function updateVRHands(dt, nowMs) {
       let leftWristPlaced = false, anyHandVisible = false;
       APP.hands.left.active = false; APP.hands.right.active = false;
 
       for (let h = 0; h < handStates.length; h++) {
-        const hs = handStates[h];
-        const thumbTip = hs.hand.joints['thumb-tip'], indexTip = hs.hand.joints['index-finger-tip'];
+        const hs = handStates[h], thumbTip = hs.hand.joints['thumb-tip'], indexTip = hs.hand.joints['index-finger-tip'];
         const indexProx = hs.hand.joints['index-finger-phalanx-proximal'], wrist = hs.hand.joints['wrist'];
         if (wrist && wrist.visible) anyHandVisible = true;
         hs.isTracked = !!(thumbTip && indexTip && thumbTip.visible && indexTip.visible);
@@ -1088,8 +747,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
           wristGroup.visible = true;
           _v1.set(0, 0.08, -0.04).applyQuaternion(wrist.quaternion);
           wristGroup.position.copy(wrist.position).add(_v1);
-          renderer.xr.getCamera().getWorldPosition(_v2);
-          wristGroup.lookAt(_v2);
+          renderer.xr.getCamera().getWorldPosition(_v2); wristGroup.lookAt(_v2);
           leftWristPlaced = true;
         }
         if (indexTip && indexTip.visible) checkVRPanelTouches(indexTip.position, nowMs);
@@ -1105,80 +763,71 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
         hs.activePinchPos.addVectors(thumbTip.position, indexTip.position).multiplyScalar(0.5);
         _q2.copy(wrist ? wrist.quaternion : indexTip.quaternion);
         const pinchedNow = hs.isPinching ? pinchDist < PINCH_END_DIST : pinchDist < PINCH_START_DIST;
-        if (appSlot) appSlot.pinching = pinchedNow;
+        if (appSlot) { appSlot.pinching = pinchedNow; appSlot.pinchPos.copy(hs.activePinchPos); }
 
         if (dt > 1e-4) { _v3.subVectors(hs.activePinchPos, hs.prevPinchPos).divideScalar(dt); hs.smoothVel.lerp(_v3, 0.45); }
         hs.prevPinchPos.copy(hs.activePinchPos);
 
-        if (extractAnatomicalHandPose(hs.hand, hs.handedness, _v4, _hFwd, _hPalm, _tempCurls, false)) {
-          hs.handPoseLabel = classifyFingerShape(_tempCurls);
-        }
+        measureFingerCurls(hs.hand, _tempCurls);
+        hs.handPoseLabel = classifyFingerShape(_tempCurls);
         hs.isWaving = (hs.handPoseLabel === 'open_palm' && hs.activePinchPos.y > 1.2 && hs.smoothVel.length() > 0.45);
         hs.pointingAt = null;
         if (hs.handPoseLabel === 'pointing' && indexProx && indexProx.visible) {
-          _handRay.origin.copy(indexTip.position);
-          _handRay.direction.subVectors(indexTip.position, indexProx.position).normalize();
+          _handRay.origin.copy(indexTip.position); _handRay.direction.subVectors(indexTip.position, indexProx.position).normalize();
           let bestRayDist = 0.22;
           for (let i = 0; i < rigidObjects.length; i++) {
             const d = _handRay.distanceToPoint(rigidObjects[i].mesh.position);
             if (d < bestRayDist) { bestRayDist = d; hs.pointingAt = rigidObjects[i].id; }
           }
-          if (!hs.pointingAt && _handRay.distanceToPoint(robot.worldPos) < 0.50) hs.pointingAt = 'robot';
+          if (APP.ik && !hs.pointingAt && _handRay.distanceToPoint(APP.ik.getRobotPos()) < 0.50) hs.pointingAt = 'robot';
         }
         if (hs.pointingAt && hs.pointingAt !== lastPointTarget && nowMs - lastPointAlertMs > 4000) {
           lastPointTarget = hs.pointingAt; lastPointAlertMs = nowMs;
-          if (robot.mode === 'idle') robot.lookTargetName = hs.pointingAt;
+          APP.ik?.setLookTarget?.(hs.pointingAt);
         }
 
         if (pinchedNow && !hs.isPinching) { hs.isPinching = true; tryFallbackGrab(hs, hs.activePinchPos, _q2); }
         else if (!pinchedNow && hs.isPinching) { hs.isPinching = false; releaseFallbackGrab(hs); }
 
-        if (hs.grabbedObj) {
+        if (hs.ikHandle) {
+          APP.ik?.moveHandle?.(hs.ikHandle, hs.activePinchPos, _q2);
+        } else if (hs.grabbedObj) {
           _v4.copy(hs.grabLocalOffset).applyQuaternion(_q2).add(hs.activePinchPos);
-          hs.grabbedObj.mesh.position.copy(_v4);
-          hs.grabbedObj.mesh.quaternion.copy(_q2).multiply(hs.grabLocalQuat);
+          hs.grabbedObj.mesh.position.copy(_v4); hs.grabbedObj.mesh.quaternion.copy(_q2).multiply(hs.grabLocalQuat);
         } else if (hs.grabRopeIdx !== -1) {
           ropePos[hs.grabRopeIdx].copy(hs.activePinchPos); ropePrev[hs.grabRopeIdx].copy(hs.activePinchPos);
         }
 
-        hs.cursor.visible = !APP.handPhysicsActive || hs.grabRopeIdx !== -1;
+        hs.cursor.visible = !APP.handPhysicsActive || hs.grabRopeIdx !== -1 || !!hs.ikHandle;
         hs.cursor.position.copy(hs.activePinchPos);
-        hs.cursorMat.color.setHex((hs.grabbedObj || hs.grabRopeIdx !== -1) ? 0x34d399 : 0x38bdf8);
+        hs.cursorMat.color.setHex((hs.ikHandle || hs.grabbedObj || hs.grabRopeIdx !== -1) ? 0x34d399 : 0x38bdf8);
       }
 
-      // Proactive offer awareness: if teacher holds an object close to Xbot, Xbot glances at it
-      if (nowMs - lastOfferAlertMs > 5000 && robot.mode === 'idle') {
+      if (nowMs - lastOfferAlertMs > 5000 && APP.ik?.getRobotPos) {
+        const rPos = APP.ik.getRobotPos();
         for (let i = 0; i < rigidObjects.length; i++) {
           const o = rigidObjects[i];
-          if (o.isHeld && o.heldBy !== 'robot' && Math.hypot(o.mesh.position.x - robot.worldPos.x, o.mesh.position.z - robot.worldPos.z) < 0.85) {
-            lastOfferAlertMs = nowMs;
-            robot.lookTargetName = o.id;
-            notifyWorldEvent(`Teacher is holding ${o.id} close in front of you.`);
-            break;
+          if (o.isHeld && o.heldBy !== 'robot' && Math.hypot(o.mesh.position.x - rPos.x, o.mesh.position.z - rPos.z) < 0.85) {
+            lastOfferAlertMs = nowMs; APP.ik.setLookTarget?.(o.id);
+            notifyWorldEvent(`Teacher is holding ${o.id} close in front of you.`); break;
           }
         }
       }
 
       if (!leftWristPlaced) wristGroup.visible = false;
-      if (!anyHandVisible) {
-        vrNoHandTimer += dt;
-        if (vrNoHandTimer > 3.5) drawSubtitleBanner('Hold bare hands in front of Quest cameras for Hand Tracking', 'Waiting for Hands', '#fbbf24');
-      } else vrNoHandTimer = 0;
+      if (!anyHandVisible) { vrNoHandTimer += dt; if (vrNoHandTimer > 3.5) drawSubtitleBanner('Hold bare hands in front of Quest cameras', 'Waiting for Hands', '#fbbf24'); }
+      else vrNoHandTimer = 0;
     }
 
     function getTeacherHeldItem() {
-      for (let i = 0; i < rigidObjects.length; i++) {
-        if (rigidObjects[i].isHeld && rigidObjects[i].heldBy !== 'robot') return rigidObjects[i].id;
-      }
-      for (let i = 0; i < ROPE_NODES; i++) {
-        if (ropePinnedBy[i] && ropePinnedBy[i] !== 'robot') return 'rope';
-      }
+      for (let i = 0; i < rigidObjects.length; i++) if (rigidObjects[i].isHeld && rigidObjects[i].heldBy !== 'robot') return rigidObjects[i].id;
+      for (let i = 0; i < ROPE_NODES; i++) if (ropePinnedBy[i] && ropePinnedBy[i] !== 'robot') return 'rope';
       return null;
     }
+    APP.getTeacherHeldItem = getTeacherHeldItem;
 
     function buildWorldPerceptionSnapshot() {
-      const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
-      cam.getWorldPosition(_v1);
+      const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; cam.getWorldPosition(_v1);
       const r3 = (v) => [Number(v.x.toFixed(2)), Number(v.y.toFixed(2)), Number(v.z.toFixed(2))];
       const objects = rigidObjects.map((o) => {
         const p = o.mesh.position; let state = 'air';
@@ -1186,1103 +835,57 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
         else if (o.isHeld) state = 'held_by_teacher';
         else if (p.y <= 0.08) state = 'on_floor';
         else if (p.y >= TABLE.topY && p.y <= TABLE.topY + 0.14 && p.x >= TABLE.minX && p.x <= TABLE.maxX && p.z >= TABLE.minZ && p.z <= TABLE.maxZ) state = 'on_table';
-        worldToRobotLocal(p.x, p.y, p.z, _v2);
-        return { id: o.id, world_pos: r3(p), robot_local_pos: r3(_v2), speed: Number(o.physics.vel.length().toFixed(2)), state };
+        return { id: o.id, world_pos: r3(p), speed: Number(o.physics.vel.length().toFixed(2)), state };
       });
-      const hLeft = getHandStateBySide('left'), hRight = getHandStateBySide('right');
+      const hLeft = APP.getHandStateBySide('left'), hRight = APP.getHandStateBySide('right');
       return {
         teacher: {
-          head_pos: r3(_v1), posture: _v1.y < 1.25 ? 'crouching' : 'standing',
-          holding_any: getTeacherHeldItem(),
+          head_pos: r3(_v1), posture: _v1.y < 1.25 ? 'crouching' : 'standing', holding_any: getTeacherHeldItem(),
           left_hand: hLeft?.isTracked ? { pos: r3(hLeft.activePinchPos), pose: hLeft.handPoseLabel, pointing_at: hLeft.pointingAt, waving: hLeft.isWaving } : 'not_visible',
           right_hand: hRight?.isTracked ? { pos: r3(hRight.activePinchPos), pose: hRight.handPoseLabel, pointing_at: hRight.pointingAt, waving: hRight.isWaving } : 'not_visible'
         },
-        robot: {
-          world_pos: [Number(robot.worldPos.x.toFixed(2)), 0, Number(robot.worldPos.z.toFixed(2))],
-          body_yaw_deg: Math.round(THREE.MathUtils.radToDeg(robot.bodyYaw)),
-          walking: robot.walkTarget.active, mode: robot.mode,
-          holding_object: robot.heldObj?.id || (robot.heldRopeIdx !== -1 ? 'rope' : null)
-        },
+        robot: APP.ik?.getStatus ? APP.ik.getStatus() : { status: 'ik_not_loaded' },
+        fbx_assets_available: APP.fbx?.listAnimations ? APP.fbx.listAnimations() : [],
         objects, rope_mid_world: r3(ropePos[7])
       };
     }
 
     /* =========================================================================
-       11. WALKING, FREE-MOTION HOLDING, BVH GRAB & GOAL-ORIENTED IMITATION
-       ========================================================================= */
-    function parseFingerShape(val, outArr) {
-      if (Array.isArray(val) && val.length >= 5) { for (let i = 0; i < 5; i++) outArr[i] = THREE.MathUtils.clamp(Number(val[i]) || 0, 0, 1.45); return; }
-      const preset = FINGER_SHAPES[String(val || 'relaxed').toLowerCase()] || FINGER_SHAPES.relaxed;
-      for (let i = 0; i < 5; i++) outArr[i] = preset[i];
-    }
-
-    function applyPalmPresetLocal(palmName, side, outFwdLocal, outPalmLocal) {
-      const p = String(palmName || 'inward').toLowerCase(), s = side === 'left' ? 1 : -1;
-      if (p === 'up') { outFwdLocal.set(0, 0.1, 0.99).normalize(); outPalmLocal.set(0, 1, 0); }
-      else if (p === 'down') { outFwdLocal.set(0, -0.25, 0.96).normalize(); outPalmLocal.set(0, -1, 0); }
-      else if (p === 'forward') { outFwdLocal.set(0, 0.95, 0.3).normalize(); outPalmLocal.set(0, -0.2, 0.98).normalize(); }
-      else if (p === 'outward') { outFwdLocal.set(s * 0.3, 0.85, 0.4).normalize(); outPalmLocal.set(s, 0, 0.2).normalize(); }
-      else { outFwdLocal.set(0, -0.5, 0.86).normalize(); outPalmLocal.set(-s, 0, 0.2).normalize(); }
-    }
-
-    function resolveArmTargetLocal(targetSpec, defaultSide, outVec) {
-      if (Array.isArray(targetSpec) && targetSpec.length >= 3) {
-        return outVec.set(
-          THREE.MathUtils.clamp(Number(targetSpec[0]) || 0, -0.65, 0.65),
-          THREE.MathUtils.clamp(Number(targetSpec[1]) || 1.0, 0.15, 2.15),
-          THREE.MathUtils.clamp(Number(targetSpec[2]) || 0.2, -0.45, 0.72)
-        );
-      }
-      const key = String(targetSpec || 'rest').toLowerCase(), s = defaultSide === 'left' ? 1 : -1;
-      if (key === 'wave_high') return outVec.set(s * 0.34, 1.66, 0.24);
-      if (key === 'wave_mid')  return outVec.set(s * 0.36, 1.38, 0.28);
-      if (key === 'chest')     return outVec.set(s * 0.12, 1.25, 0.24);
-      if (key === 'head')      return outVec.set(s * 0.22, 1.68, 0.14);
-      if (key === 'out_side')  return outVec.set(s * 0.56, 1.32, 0.08);
-      if (key === 'reach_forward') return outVec.set(s * 0.18, 1.18, 0.52);
-      if (key === 'sky')       return outVec.set(s * 0.28, 1.92, 0.14);
-      if (key === 'teacher_hand') {
-        const hR = getHandStateBySide('right'), hL = getHandStateBySide('left'), h = hR?.isTracked ? hR : hL?.isTracked ? hL : null;
-        if (h) return worldToRobotLocal(h.activePinchPos.x, h.activePinchPos.y, h.activePinchPos.z, outVec);
-        return outVec.set(s * 0.15, 1.15, 0.52);
-      }
-      if (key === 'rope') return worldToRobotLocal(ropePos[7].x, ropePos[7].y, ropePos[7].z, outVec);
-      const obj = rigidObjects.find((o) => o.id === key || o.id.includes(key));
-      if (obj) return worldToRobotLocal(obj.mesh.position.x, obj.mesh.position.y, obj.mesh.position.z, outVec);
-      return outVec.set(s * 0.24, 0.94, 0.12);
-    }
-
-    function snapshotCurrentImprovPose() {
-      return {
-        crouch: robot.curHipCrouch, hipShift: [robot.curHipLateral, robot.curHipFore],
-        leanF: robot.curTorsoLean.x, twist: robot.curTorsoLean.y, leanS: robot.curTorsoLean.z,
-        yaw: robot.curYaw, pitch: robot.curPitch, roll: robot.curRoll,
-        lPos: robot.curLArmLocal.clone(), rPos: robot.curRArmLocal.clone(),
-        lFwd: robot.curLFwdLocal.clone(), lPalm: robot.curLPalmLocal.clone(),
-        rFwd: robot.curRFwdLocal.clone(), rPalm: robot.curRPalmLocal.clone(),
-        lCurls: robot.curLCurls.slice(), rCurls: robot.curRCurls.slice()
-      };
-    }
-
-    function startImproviseMotion(keyframes, loop = false, hold = false) {
-      let arr = keyframes;
-      if (typeof arr === 'string') { try { arr = JSON.parse(arr); } catch { return false; } }
-      if (!Array.isArray(arr) || arr.length === 0) return false;
-      robot.improvKeyframes = arr; robot.improvIdx = 0; robot.improvElapsed = 0;
-      robot.improvLoop = !!loop; robot.improvHold = !!hold; robot.improvHoldingFinal = false;
-      robot.improvPrev = snapshotCurrentImprovPose(); robot.mode = 'improvise';
-      return true;
-    }
-
-    function walkToTarget(targetOrX, optZ = null, onArrive = null) {
-      let tx = 0, tz = -1.5, faceAfter = null;
-      if (typeof targetOrX === 'number' && optZ !== null) {
-        tx = THREE.MathUtils.clamp(targetOrX, -2.8, 2.8); tz = THREE.MathUtils.clamp(optZ, -3.0, 1.5);
-      } else {
-        const key = String(targetOrX || 'teacher').toLowerCase();
-        if (key === 'teacher' || key === 'user') {
-          const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; cam.getWorldPosition(_v1);
-          tx = THREE.MathUtils.clamp(_v1.x + (_v1.x >= 0 ? -0.55 : 0.55), -2.4, 2.4);
-          tz = THREE.MathUtils.clamp(_v1.z - 0.85, -2.5, 0.8);
-        } else if (key === 'home' || key === 'start') { tx = 0; tz = -1.5; faceAfter = 0; }
-        else if (key === 'table_left') { tx = 0.88; tz = -0.65; }
-        else if (key === 'table_right') { tx = -0.88; tz = -0.65; }
-        else {
-          const obj = rigidObjects.find((o) => o.id === key || o.id.includes(key));
-          const p = obj ? obj.mesh.position : (key.includes('rope') ? ropePos[7] : null);
-          if (p) {
-            const dx = p.x - TABLE.x, dz = p.z - TABLE.z, len = Math.max(0.1, Math.hypot(dx, dz));
-            tx = p.x + (dx / len) * 0.48; tz = p.z + (dz / len) * 0.48;
-            if (tx > TABLE.minX - 0.18 && tx < TABLE.maxX + 0.18 && tz > TABLE.minZ - 0.18 && tz < TABLE.maxZ + 0.18) {
-              tz = p.z <= TABLE.z ? TABLE.minZ - 0.42 : TABLE.maxZ + 0.42; tx = p.x;
-            }
-            faceAfter = Math.atan2(p.x - tx, p.z - tz);
-          }
-        }
-      }
-      if (faceAfter === null) {
-        const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; cam.getWorldPosition(_v1);
-        faceAfter = Math.atan2(_v1.x - tx, _v1.z - tz);
-      }
-      robot.walkTarget.active = true; robot.walkTarget.x = tx; robot.walkTarget.z = tz;
-      robot.walkTarget.faceYaw = faceAfter; robot.walkTarget.onArrive = onArrive;
-      robot.improvHoldingFinal = false;
-      return { x: Number(tx.toFixed(2)), z: Number(tz.toFixed(2)) };
-    }
-
-    function releaseRobotHeldItem(applyMomentum = true) {
-      if (robot.heldObj) {
-        const obj = robot.heldObj;
-        obj.isHeld = false; obj.heldBy = null; obj.physics.enabled = true; obj.physics.gravity = true;
-        if (applyMomentum && robot.heldHistory.length >= 2) {
-          const first = robot.heldHistory[0], last = robot.heldHistory[robot.heldHistory.length - 1];
-          const dtSpan = Math.max(0.02, (last.t - first.t) * 0.001);
-          obj.physics.vel.copy(last.p).sub(first.p).divideScalar(dtSpan);
-          if (obj.physics.vel.length() > 9.0) obj.physics.vel.setLength(9.0);
-        } else {
-          obj.physics.vel.set(0, -0.05, 0);
-        }
-        robot.heldObj = null;
-      }
-      if (robot.heldRopeIdx !== -1) {
-        ropePinnedBy[robot.heldRopeIdx] = null;
-        robot.heldRopeIdx = -1;
-      }
-      robot.heldHistory.length = 0;
-    }
-
-    function startPhysicsInteraction(action, objectId, target, speed = 4.5) {
-      const act = String(action || 'pick_up').toLowerCase();
-      if (act === 'release') { releaseRobotHeldItem(true); robot.mode = 'idle'; return { ok: true, status: 'released' }; }
-
-      if (act === 'pick_up' || act === 'push') {
-        const id = String(objectId || '').toLowerCase();
-        let targetPos = null;
-        if (id.includes('rope')) { robot.physRopeIdx = 7; robot.physTargetObj = null; targetPos = ropePos[7]; }
-        else {
-          const obj = rigidObjects.find((o) => o.id === id || o.id.includes(id)) || rigidObjects[0];
-          if (!obj) return { ok: false, error: 'Object not found' };
-          robot.physTargetObj = obj; robot.physRopeIdx = -1; targetPos = obj.mesh.position;
-        }
-        const dist = Math.hypot(targetPos.x - robot.worldPos.x, targetPos.z - robot.worldPos.z);
-        const beginReach = () => {
-          const p = robot.physTargetObj ? robot.physTargetObj.mesh.position : ropePos[robot.physRopeIdx];
-          worldToRobotLocal(p.x, p.y, p.z, _v1);
-          robot.physSide = _v1.x >= 0 ? 'left' : 'right';
-          robot.physAction = act; robot.physPhase = 'approach'; robot.physTimer = 0;
-          robot.mode = 'physics_action'; robot.lookTargetName = id || 'table';
-        };
-        if (dist > 0.72) { walkToTarget(id || 'table', null, beginReach); return { ok: true, status: 'walking_to_object', target: id }; }
-        beginReach();
-        return { ok: true, status: act, target: id };
-      }
-
-      if (act === 'shake') {
-        if (!robot.heldObj && robot.heldRopeIdx === -1 && objectId) {
-          // Auto pick up first then shake!
-          startPhysicsInteraction('pick_up', objectId);
-          const checkLoop = setInterval(() => {
-            if (robot.heldObj || robot.heldRopeIdx !== -1) {
-              clearInterval(checkLoop);
-              robot.physAction = 'shake'; robot.physPhase = 'shake'; robot.physTimer = 0;
-              robot.physSide = robot.heldSide; robot.mode = 'physics_action';
-            } else if (robot.mode === 'idle' && !robot.walkTarget.active) clearInterval(checkLoop);
-          }, 120);
-          return { ok: true, status: 'picking_up_then_shaking', object_id: objectId };
-        }
-        if (!robot.heldObj && robot.heldRopeIdx === -1) return { ok: false, error: 'Not holding anything to shake.' };
-        robot.physAction = 'shake'; robot.physPhase = 'shake'; robot.physTimer = 0;
-        robot.physSide = robot.heldSide; robot.mode = 'physics_action';
-        return { ok: true, status: 'shaking' };
-      }
-
-      if (!robot.heldObj && robot.heldRopeIdx === -1) return { ok: false, error: 'Not holding any object. Call pick_up first.' };
-
-      robot.physAction = act; robot.physPhase = 'windup'; robot.physTimer = 0;
-      robot.physSide = robot.heldSide; robot.physSpeed = THREE.MathUtils.clamp(Number(speed) || 4.5, 2.0, 7.5);
-      robot.mode = 'physics_action';
-
-      if (act === 'place_on_object' && target) {
-        const dstObj = rigidObjects.find((o) => o.id === target || o.id.includes(target));
-        if (dstObj) robot.physDestPos.copy(dstObj.mesh.position).add(_v1.set(0, dstObj.halfExtent * 2 + 0.01, 0));
-        else robot.physDestPos.set(0, TABLE.topY + 0.05, TABLE.z);
-      } else if (act === 'place_on_table') {
-        robot.physDestPos.set(robot.physSide === 'left' ? 0.18 : -0.18, TABLE.topY + 0.05, -0.72);
-      } else if (act === 'toss_to_teacher' || act === 'hand_to_teacher') {
-        const hR = getHandStateBySide('right'), hL = getHandStateBySide('left'), h = hR?.isTracked ? hR : hL?.isTracked ? hL : null;
-        if (h) robot.physDestPos.copy(h.activePinchPos);
-        else { const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; cam.getWorldPosition(robot.physDestPos); robot.physDestPos.y -= 0.35; }
-        robot.lookTargetName = 'teacher';
-      }
-      return { ok: true, status: act };
-    }
-
-    function resolveLookTarget() {
-      const t = robot.lookTargetName;
-      if (t === 'table') robot.lookTargetPos.set(TABLE.x, TABLE.topY + 0.05, TABLE.z);
-      else if (t === 'sky') robot.lookTargetPos.set(robot.worldPos.x, 3.5, robot.worldPos.z + 1.0);
-      else if (t === 'floor') robot.lookTargetPos.set(robot.worldPos.x, 0.0, robot.worldPos.z + 0.7);
-      else if (t === 'rope') robot.lookTargetPos.copy(ropePos[7]);
-      else if (t === 'teacher_hand') {
-        const h = getHandStateBySide('right')?.isTracked ? getHandStateBySide('right') : getHandStateBySide('left');
-        if (h && h.isTracked) robot.lookTargetPos.copy(h.activePinchPos); else robot.lookTargetPos.set(0, 1.2, -0.3);
-      } else {
-        const obj = rigidObjects.find((o) => o.id === t || o.id.includes(t));
-        if (obj) robot.lookTargetPos.copy(obj.mesh.position);
-        else if (renderer.xr.isPresenting) renderer.xr.getCamera().getWorldPosition(robot.lookTargetPos);
-        else robot.lookTargetPos.copy(camera.position);
-      }
-    }
-
-    function startImitation(clipName) {
-      robot.mode = 'imitate'; robot.improvHoldingFinal = false;
-      robot.imitateClipName = (clipName || `skill_${Date.now()}`).trim().replace(/\s+/g, '_');
-      robot.imitateFrames = []; robot.imitateStartMs = performance.now(); robot.lastSampleMs = 0;
-      robot.imitateTouchedObj = getTeacherHeldItem();
-      drawSubtitleBanner(`Watching you anatomically ("${robot.imitateClipName}")... Say "stop"!`, 'Learning Skill', '#34d399');
-    }
-
-    async function stopImitation() {
-      if (robot.mode !== 'imitate') return null;
-      const name = robot.imitateClipName, frames = robot.imitateFrames, usedObj = robot.imitateTouchedObj;
-      robot.mode = 'idle';
-      if (frames.length < 2) return { name, duration: 0, analysis: 'Too few frames recorded.' };
-      const duration = frames[frames.length - 1].t;
-
-      let maxLY = 0, maxRY = 0, maxCrouch = 0, lOscY = 0, rOscY = 0, prevLDy = 0, prevRDy = 0;
-      const lShapes = new Set(), rShapes = new Set();
-      for (let i = 1; i < frames.length; i++) {
-        const f = frames[i], p = frames[i - 1];
-        if (f.crouch > maxCrouch) maxCrouch = f.crouch;
-        if (f.l && p.l) {
-          if (f.l.p[1] > maxLY) maxLY = f.l.p[1];
-          const dy = f.l.p[1] - p.l.p[1];
-          if (Math.abs(dy) > 0.012 && prevLDy !== 0 && Math.sign(dy) !== Math.sign(prevLDy)) lOscY++;
-          if (Math.abs(dy) > 0.012) prevLDy = dy;
-          lShapes.add(classifyFingerShape(f.l.c));
-        }
-        if (f.r && p.r) {
-          if (f.r.p[1] > maxRY) maxRY = f.r.p[1];
-          const dy = f.r.p[1] - p.r.p[1];
-          if (Math.abs(dy) > 0.012 && prevRDy !== 0 && Math.sign(dy) !== Math.sign(prevRDy)) rOscY++;
-          if (Math.abs(dy) > 0.012) prevRDy = dy;
-          rShapes.add(classifyFingerShape(f.r.c));
-        }
-      }
-
-      const interaction = usedObj ? { objectId: usedObj, oscillatory: (lOscY + rOscY) >= 3 } : null;
-      repoState.clips[name] = { duration, interaction, frames };
-      await saveClipsToRepo(name);
-
-      const analysis = {
-        duration_sec: Number(duration.toFixed(2)), squatted: maxCrouch > 0.12,
-        object_used_by_teacher: usedObj || 'none',
-        vertical_oscillations: { left: lOscY, right: rOscY },
-        hand_shapes: { left: Array.from(lShapes), right: Array.from(rShapes) }
-      };
-      drawSubtitleBanner(`Learned "${name}"${usedObj ? ` (with ${usedObj})` : ''}!`, 'Skill Understood', '#34d399');
-      return { name, analysis };
-    }
-
-    function playClip(name, speed = 1, amplitude = 1, jointOffsets = null) {
-      const clip = repoState.clips[name];
-      if (!clip || !clip.frames || clip.frames.length === 0) return false;
-      const runNow = () => {
-        robot.mode = 'play_clip'; robot.improvHoldingFinal = false;
-        robot.clipName = name; robot.clipData = clip; robot.clipTime = 0;
-        robot.clipSpeed = Number(speed) || 1; robot.clipAmp = Number(amplitude) || 1;
-        let parsed = {};
-        if (typeof jointOffsets === 'string') { try { parsed = JSON.parse(jointOffsets); } catch (_) {} }
-        else if (jointOffsets && typeof jointOffsets === 'object') parsed = jointOffsets;
-        robot.clipOffsets = parsed;
-      };
-
-      // Goal-oriented execution: if skill requires an object (e.g. rope), grab the REAL object first!
-      const reqObj = clip.interaction?.objectId;
-      const currentlyHolding = robot.heldObj?.id || (robot.heldRopeIdx !== -1 ? 'rope' : null);
-      if (reqObj && currentlyHolding !== reqObj) {
-        startPhysicsInteraction('pick_up', reqObj);
-        const waitHold = setInterval(() => {
-          const nowHolding = robot.heldObj?.id || (robot.heldRopeIdx !== -1 ? 'rope' : null);
-          if (nowHolding === reqObj) { clearInterval(waitHold); runNow(); }
-          else if (robot.mode === 'idle' && !robot.walkTarget.active) { clearInterval(waitHold); runNow(); }
-        }, 120);
-        return true;
-      }
-      runNow();
-      return true;
-    }
-
-    function updateWalkingAndFeet(dt, tgtMoveSpeed, moveDirX, moveDirZ, customLFootLocal, customRFootLocal) {
-      const fL = robot.feet.left, fR = robot.feet.right, strideLead = THREE.MathUtils.clamp(tgtMoveSpeed * 0.24, 0, 0.22);
-      if (customLFootLocal) robotLocalToWorld(customLFootLocal[0], robot.ankleRestY + (customLFootLocal[1] || 0), customLFootLocal[2], _tgtFootL);
-      else { robotLocalToWorld(0.11, robot.ankleRestY, 0, _tgtFootL); _tgtFootL.x += moveDirX * strideLead; _tgtFootL.z += moveDirZ * strideLead; }
-      if (customRFootLocal) robotLocalToWorld(customRFootLocal[0], robot.ankleRestY + (customRFootLocal[1] || 0), customRFootLocal[2], _tgtFootR);
-      else { robotLocalToWorld(-0.11, robot.ankleRestY, 0, _tgtFootR); _tgtFootR.x += moveDirX * strideLead; _tgtFootR.z += moveDirZ * strideLead; }
-
-      if (customLFootLocal || customRFootLocal) {
-        if (customLFootLocal) { fL.cur.lerp(_tgtFootL, 1 - Math.exp(-10 * dt)); fL.stepping = false; fL.pitch = 0; fL.toe = 0; }
-        if (customRFootLocal) { fR.cur.lerp(_tgtFootR, 1 - Math.exp(-10 * dt)); fR.stepping = false; fR.pitch = 0; fR.toe = 0; }
-        return;
-      }
-      const dL = Math.hypot(_tgtFootL.x - fL.cur.x, _tgtFootL.z - fL.cur.z), dR = Math.hypot(_tgtFootR.x - fR.cur.x, _tgtFootR.z - fR.cur.z);
-      const stepTrigger = tgtMoveSpeed > 0.05 ? 0.14 : 0.18;
-      if (!fL.stepping && !fR.stepping) {
-        if (dL > stepTrigger && (robot.feet.lastMoved === 'right' || dL >= dR)) { fL.stepping = true; fL.t = 0; fL.start.copy(fL.cur); fL.target.copy(_tgtFootL); robot.feet.lastMoved = 'left'; }
-        else if (dR > stepTrigger) { fR.stepping = true; fR.t = 0; fR.start.copy(fR.cur); fR.target.copy(_tgtFootR); robot.feet.lastMoved = 'right'; }
-      }
-      const stepDur = tgtMoveSpeed > 0.2 ? 0.30 : 0.34;
-      [fL, fR].forEach((f) => {
-        if (f.stepping) {
-          f.t += dt / stepDur;
-          if (f.t >= 1) { f.cur.copy(f.target); f.stepping = false; f.t = 0; f.pitch = 0; f.toe = 0; }
-          else {
-            const p = f.t * f.t * (3 - 2 * f.t);
-            f.cur.x = THREE.MathUtils.lerp(f.start.x, f.target.x, p); f.cur.z = THREE.MathUtils.lerp(f.start.z, f.target.z, p);
-            f.cur.y = robot.ankleRestY + Math.sin(f.t * Math.PI) * 0.11;
-            f.pitch = Math.sin(f.t * Math.PI * 2) * 0.26; f.toe = f.t < 0.35 ? 0.35 * (1 - f.t / 0.35) : 0;
-          }
-        } else { f.cur.y = robot.ankleRestY; f.pitch = 0; f.toe = 0; }
-      });
-    }
-
-    function updateFullBodyRobot(dt, elapsedSec, nowMs) {
-      if (!robot.ready) return;
-      const b = robot.bones;
-      subMesh.position.set(robot.worldPos.x, 2.15 - robot.curHipCrouch, robot.worldPos.z);
-
-      let moveSpeed = 0, moveDirX = 0, moveDirZ = 0;
-      if (robot.walkTarget.active) {
-        const dx = robot.walkTarget.x - robot.worldPos.x, dz = robot.walkTarget.z - robot.worldPos.z, dist = Math.hypot(dx, dz);
-        if (dist > 0.06) {
-          moveDirX = dx / dist; moveDirZ = dz / dist;
-          const desiredYaw = Math.atan2(moveDirX, moveDirZ);
-          let dYaw = desiredYaw - robot.bodyYaw; while (dYaw > Math.PI) dYaw -= Math.PI * 2; while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-          robot.bodyYaw += dYaw * Math.min(1, dt * 6.0);
-          moveSpeed = Math.min(0.95, dist * 2.2);
-          const nextX = robot.worldPos.x + moveDirX * moveSpeed * dt, nextZ = robot.worldPos.z + moveDirZ * moveSpeed * dt;
-          if (nextX > TABLE.minX - 0.22 && nextX < TABLE.maxX + 0.22 && nextZ > TABLE.minZ - 0.22 && nextZ < TABLE.maxZ + 0.22) {
-            robot.worldPos.x += (nextX >= 0 ? 1 : -1) * 0.8 * dt;
-          } else { robot.worldPos.x = nextX; robot.worldPos.z = nextZ; }
-        } else {
-          let dYaw = robot.walkTarget.faceYaw - robot.bodyYaw; while (dYaw > Math.PI) dYaw -= Math.PI * 2; while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-          robot.bodyYaw += dYaw * Math.min(1, dt * 6.0);
-          if (Math.abs(dYaw) < 0.08 && !robot.feet.left.stepping && !robot.feet.right.stepping) {
-            robot.walkTarget.active = false;
-            const cb = robot.walkTarget.onArrive; robot.walkTarget.onArrive = null; if (cb) cb();
-          }
-        }
-      }
-
-      _bodyFwd.set(Math.sin(robot.bodyYaw), 0, Math.cos(robot.bodyYaw));
-      _bodyRight.set(Math.cos(robot.bodyYaw), 0, -Math.sin(robot.bodyYaw));
-
-      let tgtCrouch = moveSpeed > 0.05 ? 0.03 + Math.abs(Math.sin(elapsedSec * 7.5)) * 0.025 : 0.015;
-      let tgtHipLat = robot.feet.left.stepping ? -0.035 : robot.feet.right.stepping ? 0.035 : Math.sin(elapsedSec * 0.6) * 0.015;
-      let tgtHipFore = moveSpeed * 0.04;
-      let tgtLeanX = moveSpeed * 0.10 + Math.sin(elapsedSec * 1.4) * 0.015;
-      let tgtLeanYaw = robot.feet.left.stepping ? -0.06 : robot.feet.right.stepping ? 0.06 : 0;
-      let tgtLeanZ = 0;
-
-      const talkAmt = robot.isSpeaking ? (0.04 + robot.audioLevel * 0.12) : 0;
-      const walkSwing = moveSpeed * 0.16 * (robot.feet.left.stepping ? 1 : robot.feet.right.stepping ? -1 : 0);
-      _tgtArmL.set(0.24, 0.94 + Math.sin(elapsedSec * 2.6) * talkAmt * 0.5, 0.12 - walkSwing + talkAmt * 0.3);
-      _tgtArmR.set(-0.24, 0.94 + Math.cos(elapsedSec * 2.3) * talkAmt * 0.5, 0.12 + walkSwing + talkAmt * 0.3);
-      applyPalmPresetLocal('inward', 'left', _hLFwd, _hLPalm);
-      applyPalmPresetLocal('inward', 'right', _hRFwd, _hRPalm);
-
-      for (let f = 0; f < 5; f++) {
-        const w = Math.sin(elapsedSec * (robot.isSpeaking ? 3.0 : 1.2) + f * 0.4);
-        robot.curLCurls[f] = THREE.MathUtils.lerp(robot.curLCurls[f], 0.30 + w * (robot.isSpeaking ? 0.12 : 0.04), 0.12);
-        robot.curRCurls[f] = THREE.MathUtils.lerp(robot.curRCurls[f], 0.30 - w * (robot.isSpeaking ? 0.12 : 0.04), 0.12);
-      }
-
-      // If holding an object in idle, rest that arm comfortably at chest height (NOT overriding improvise or physics_action!)
-      if ((robot.heldObj || robot.heldRopeIdx !== -1) && robot.mode === 'idle') {
-        const isL = robot.heldSide === 'left';
-        (isL ? _tgtArmL : _tgtArmR).set(isL ? 0.20 : -0.20, 1.12, 0.34);
-        applyPalmPresetLocal('inward', robot.heldSide, isL ? _hLFwd : _hRFwd, isL ? _hLPalm : _hRPalm);
-      }
-
-      resolveLookTarget();
-      const ldx = robot.lookTargetPos.x - robot.worldPos.x, ldy = robot.lookTargetPos.y - (1.62 - robot.curHipCrouch), ldz = robot.lookTargetPos.z - robot.worldPos.z;
-      let relYaw = Math.atan2(ldx, ldz) - robot.bodyYaw; while (relYaw > Math.PI) relYaw -= Math.PI * 2; while (relYaw < -Math.PI) relYaw += Math.PI * 2;
-      let tgtYaw = THREE.MathUtils.clamp(relYaw, -0.85, 0.85);
-      let tgtPitch = THREE.MathUtils.clamp(-Math.atan2(ldy, Math.max(0.25, Math.hypot(ldx, ldz))), -0.55, 0.6);
-      let tgtRoll = 0, customLFoot = null, customRFoot = null;
-
-      if (robot.mode === 'reflex_dodge') {
-        robot.reflexTimer -= dt;
-        tgtHipLat = robot.reflexDirX * 0.18; tgtCrouch = 0.20; tgtHipFore = -0.10; tgtLeanX = -0.20; tgtLeanZ = -robot.reflexDirX * 0.20;
-        _tgtArmL.set(0.22, 1.38, 0.34); _tgtArmR.set(-0.22, 1.38, 0.34);
-        applyPalmPresetLocal('forward', 'left', _hLFwd, _hLPalm); applyPalmPresetLocal('forward', 'right', _hRFwd, _hRPalm);
-        parseFingerShape('open', robot.curLCurls); parseFingerShape('open', robot.curRCurls);
-        if (robot.reflexTimer <= 0) robot.mode = 'idle';
-      } else if (robot.mode === 'improvise' && robot.improvKeyframes.length > 0) {
-        const idx = Math.min(robot.improvIdx, robot.improvKeyframes.length - 1), kf = robot.improvKeyframes[idx], prev = robot.improvPrev;
-        if (robot.improvHoldingFinal) {
-          tgtCrouch = THREE.MathUtils.clamp(Number(kf.crouch) || 0, 0, 0.44);
-          tgtHipLat = THREE.MathUtils.clamp(Number(kf.hip_shift?.[0]) || 0, -0.22, 0.22);
-          tgtHipFore = THREE.MathUtils.clamp(Number(kf.hip_shift?.[1]) || 0, -0.20, 0.25);
-          tgtLeanX = THREE.MathUtils.clamp(Number(kf.lean_forward) || 0, -0.35, 0.55);
-          tgtLeanYaw = THREE.MathUtils.clamp(Number(kf.twist) || 0, -0.6, 0.6);
-          tgtLeanZ = THREE.MathUtils.clamp(Number(kf.lean_side) || 0, -0.35, 0.35);
-          if (kf.head) {
-            if (kf.head.look_at) robot.lookTargetName = String(kf.head.look_at).toLowerCase();
-            else { if (kf.head.yaw !== undefined) tgtYaw = THREE.MathUtils.clamp(Number(kf.head.yaw), -0.85, 0.85); if (kf.head.pitch !== undefined) tgtPitch = THREE.MathUtils.clamp(Number(kf.head.pitch), -0.55, 0.6); if (kf.head.roll !== undefined) tgtRoll = THREE.MathUtils.clamp(Number(kf.head.roll), -0.45, 0.45); }
-          }
-          if (kf.left_arm) { resolveArmTargetLocal(kf.left_arm.target, 'left', _tgtArmL); applyPalmPresetLocal(kf.left_arm.palm, 'left', _hLFwd, _hLPalm); if (!(robot.heldObj && robot.heldSide === 'left')) parseFingerShape(kf.left_arm.fingers, robot.curLCurls); }
-          if (kf.right_arm) { resolveArmTargetLocal(kf.right_arm.target, 'right', _tgtArmR); applyPalmPresetLocal(kf.right_arm.palm, 'right', _hRFwd, _hRPalm); if (!(robot.heldObj && robot.heldSide === 'right')) parseFingerShape(kf.right_arm.fingers, robot.curRCurls); }
-          if (kf.left_foot) customLFoot = kf.left_foot;
-          if (kf.right_foot) customRFoot = kf.right_foot;
-        } else {
-          const dur = Math.max(0.25, Number(kf.duration) || 0.70);
-          robot.improvElapsed += dt;
-          const rawT = Math.min(1, robot.improvElapsed / dur), ease = rawT * rawT * (3 - 2 * rawT);
-          tgtCrouch = THREE.MathUtils.lerp(prev.crouch, THREE.MathUtils.clamp(Number(kf.crouch) || 0, 0, 0.44), ease);
-          tgtHipLat = THREE.MathUtils.lerp(prev.hipShift[0], THREE.MathUtils.clamp(Number(kf.hip_shift?.[0]) || 0, -0.22, 0.22), ease);
-          tgtHipFore = THREE.MathUtils.lerp(prev.hipShift[1], THREE.MathUtils.clamp(Number(kf.hip_shift?.[1]) || 0, -0.20, 0.25), ease);
-          tgtLeanX = THREE.MathUtils.lerp(prev.leanF, THREE.MathUtils.clamp(Number(kf.lean_forward) || 0, -0.35, 0.55), ease);
-          tgtLeanYaw = THREE.MathUtils.lerp(prev.twist, THREE.MathUtils.clamp(Number(kf.twist) || 0, -0.6, 0.6), ease);
-          tgtLeanZ = THREE.MathUtils.lerp(prev.leanS, THREE.MathUtils.clamp(Number(kf.lean_side) || 0, -0.35, 0.35), ease);
-          if (kf.head) {
-            if (kf.head.look_at) robot.lookTargetName = String(kf.head.look_at).toLowerCase();
-            else { if (kf.head.yaw !== undefined) tgtYaw = THREE.MathUtils.lerp(prev.yaw, THREE.MathUtils.clamp(Number(kf.head.yaw), -0.85, 0.85), ease); if (kf.head.pitch !== undefined) tgtPitch = THREE.MathUtils.lerp(prev.pitch, THREE.MathUtils.clamp(Number(kf.head.pitch), -0.55, 0.6), ease); if (kf.head.roll !== undefined) tgtRoll = THREE.MathUtils.lerp(prev.roll, THREE.MathUtils.clamp(Number(kf.head.roll), -0.45, 0.45), ease); }
-          }
-          if (kf.left_arm) {
-            resolveArmTargetLocal(kf.left_arm.target, 'left', _v4); _tgtArmL.lerpVectors(prev.lPos, _v4, ease);
-            applyPalmPresetLocal(kf.left_arm.palm, 'left', _hTmp1, _hTmp2);
-            _hLFwd.lerpVectors(prev.lFwd, _hTmp1, ease).normalize(); _hLPalm.lerpVectors(prev.lPalm, _hTmp2, ease).normalize();
-            if (!(robot.heldObj && robot.heldSide === 'left')) { parseFingerShape(kf.left_arm.fingers, _tempCurls); for (let f = 0; f < 5; f++) robot.curLCurls[f] = THREE.MathUtils.lerp(prev.lCurls[f], _tempCurls[f], ease); }
-          }
-          if (kf.right_arm) {
-            resolveArmTargetLocal(kf.right_arm.target, 'right', _v4); _tgtArmR.lerpVectors(prev.rPos, _v4, ease);
-            applyPalmPresetLocal(kf.right_arm.palm, 'right', _hTmp1, _hTmp2);
-            _hRFwd.lerpVectors(prev.rFwd, _hTmp1, ease).normalize(); _hRPalm.lerpVectors(prev.rPalm, _hTmp2, ease).normalize();
-            if (!(robot.heldObj && robot.heldSide === 'right')) { parseFingerShape(kf.right_arm.fingers, _tempCurls); for (let f = 0; f < 5; f++) robot.curRCurls[f] = THREE.MathUtils.lerp(prev.rCurls[f], _tempCurls[f], ease); }
-          }
-          if (kf.left_foot) customLFoot = kf.left_foot;
-          if (kf.right_foot) customRFoot = kf.right_foot;
-
-          if (rawT >= 1) {
-            if (robot.improvIdx < robot.improvKeyframes.length - 1) { robot.improvPrev = snapshotCurrentImprovPose(); robot.improvIdx++; robot.improvElapsed = 0; }
-            else if (robot.improvLoop) { robot.improvPrev = snapshotCurrentImprovPose(); robot.improvIdx = 0; robot.improvElapsed = 0; }
-            else if (robot.improvHold) robot.improvHoldingFinal = true;
-            else robot.mode = 'idle';
-          }
-        }
-      } else if (robot.mode === 'physics_action') {
-        robot.physTimer += dt;
-        const isLeft = robot.physSide === 'left', act = robot.physAction;
-        if (act === 'pick_up' || act === 'push') {
-          const objWorld = robot.physTargetObj ? robot.physTargetObj.mesh.position : ropePos[robot.physRopeIdx];
-          worldToRobotLocal(objWorld.x, objWorld.y, objWorld.z, _v4);
-          const isFloorObj = objWorld.y < 0.25;
-          if (robot.physPhase === 'approach') {
-            tgtHipLat = THREE.MathUtils.clamp(_v4.x * 0.35, -0.18, 0.18);
-            tgtHipFore = THREE.MathUtils.clamp(_v4.z - 0.44, 0, 0.24);
-            tgtCrouch = isFloorObj ? 0.42 : 0.14; tgtLeanX = isFloorObj ? 0.50 : 0.32;
-            (isLeft ? _tgtArmL : _tgtArmR).copy(_v4).add(_v3.set(act === 'push' ? (isLeft ? 0.12 : -0.12) : 0, 0.04, -0.02));
-            applyPalmPresetLocal('down', robot.physSide, isLeft ? _hLFwd : _hRFwd, isLeft ? _hLPalm : _hRPalm);
-            parseFingerShape('open', isLeft ? robot.curLCurls : robot.curRCurls);
-
-            if (robot.physTimer > 0.62) {
-              robot.physPhase = 'execute'; robot.physTimer = 0;
-              if (act === 'pick_up') {
-                if (robot.physTargetObj) {
-                  // Take directly from teacher's hand if held!
-                  if (robot.physTargetObj.isHeld && robot.physTargetObj.heldBy !== 'robot') {
-                    if (typeof APP.forceReleaseEntity === 'function') APP.forceReleaseEntity(robot.physTargetObj);
-                    handStates.forEach((hs) => { if (hs.grabbedObj === robot.physTargetObj) { hs.grabbedObj = null; hs.isPinching = false; } });
-                  }
-                  robot.physTargetObj.isHeld = true; robot.physTargetObj.heldBy = 'robot';
-                  robot.physTargetObj.physics.enabled = false; robot.physTargetObj.physics.vel.set(0, 0, 0);
-                  robot.heldObj = robot.physTargetObj;
-                  robot.heldFittedCurls = fitRobotFingersToBVH(robot.physSide, robot.physTargetObj);
-                  const handBone = isLeft ? b.lefthand : b.righthand;
-                  if (handBone) {
-                    handBone.getWorldQuaternion(_q1).invert(); handBone.getWorldPosition(_v1);
-                    robot.heldRelPos.copy(robot.heldObj.mesh.position).sub(_v1).applyQuaternion(_q1);
-                    if (robot.heldRelPos.length() > 0.09) robot.heldRelPos.set(0, 0.02, 0.05);
-                    robot.heldRelQuat.copy(_q1).multiply(robot.heldObj.mesh.quaternion);
-                  }
-                }
-                if (robot.physRopeIdx !== -1) {
-                  // Take rope directly from teacher's hand if held!
-                  for (let ri = 0; ri < ROPE_NODES; ri++) { if (ropePinnedBy[ri] && ropePinnedBy[ri] !== 'robot') ropePinnedBy[ri] = null; }
-                  ropePinnedBy[robot.physRopeIdx] = 'robot'; robot.heldRopeIdx = robot.physRopeIdx;
-                  robot.heldFittedCurls = [1.15, 1.25, 1.25, 1.25, 1.25];
-                }
-                robot.heldSide = robot.physSide;
-                robot.heldHistory = [];
-              } else if (act === 'push' && robot.physTargetObj) {
-                robot.physTargetObj.physics.vel.set(_bodyFwd.x * 1.8, 0.2, _bodyFwd.z * 1.8);
-              }
-            }
-          } else {
-            tgtCrouch = 0.02; tgtLeanX = 0.04; tgtHipFore = 0.04;
-            if (act === 'pick_up') {
-              (isLeft ? _tgtArmL : _tgtArmR).set(isLeft ? 0.20 : -0.20, 1.12, 0.34);
-              applyPalmPresetLocal('inward', robot.physSide, isLeft ? _hLFwd : _hRFwd, isLeft ? _hLPalm : _hRPalm);
-            }
-            if (robot.physTimer > 0.45) robot.mode = 'idle';
-          }
-        } else if (act === 'shake') {
-          const armT = isLeft ? _tgtArmL : _tgtArmR;
-          const waveY = Math.sin(robot.physTimer * 13.0) * 0.16;
-          const waveX = Math.cos(robot.physTimer * 6.5) * 0.08;
-          armT.set((isLeft ? 0.24 : -0.24) + waveX, 1.18 + waveY, 0.42);
-          applyPalmPresetLocal(waveY > 0 ? 'up' : 'down', robot.physSide, isLeft ? _hLFwd : _hRFwd, isLeft ? _hLPalm : _hRPalm);
-          tgtLeanZ = waveX * 0.4; tgtCrouch = 0.04 + Math.abs(waveY) * 0.15;
-          if (robot.physTimer > 2.2) robot.mode = 'idle';
-        } else if (act === 'place_on_table' || act === 'place_on_object') {
-          tgtHipFore = 0.14; tgtCrouch = 0.12; tgtLeanX = 0.28;
-          worldToRobotLocal(robot.physDestPos.x, robot.physDestPos.y, robot.physDestPos.z, _v4);
-          (isLeft ? _tgtArmL : _tgtArmR).copy(_v4).add(_v3.set(0, 0.05, 0));
-          applyPalmPresetLocal('down', robot.physSide, isLeft ? _hLFwd : _hRFwd, isLeft ? _hLPalm : _hRPalm);
-          if (robot.physTimer >= 0.65) {
-            parseFingerShape('open', isLeft ? robot.curLCurls : robot.curRCurls);
-            if (robot.heldObj) { robot.heldObj.mesh.position.copy(robot.physDestPos); releaseRobotHeldItem(false); }
-            if (robot.heldRopeIdx !== -1) releaseRobotHeldItem(false);
-            if (robot.physTimer > 1.0) robot.mode = 'idle';
-          }
-        } else if (act === 'hand_to_teacher') {
-          tgtHipFore = 0.14; tgtCrouch = 0.04; tgtLeanX = 0.14;
-          const hR = getHandStateBySide('right'), hL = getHandStateBySide('left'), teacherH = hR?.isTracked ? hR : hL?.isTracked ? hL : null;
-          const armT = isLeft ? _tgtArmL : _tgtArmR;
-          if (teacherH) { worldToRobotLocal(teacherH.activePinchPos.x, teacherH.activePinchPos.y, teacherH.activePinchPos.z, armT); armT.z = THREE.MathUtils.clamp(armT.z, 0.2, 0.65); }
-          else armT.set(isLeft ? 0.14 : -0.14, 1.15, 0.56);
-          applyPalmPresetLocal('up', robot.physSide, isLeft ? _hLFwd : _hRFwd, isLeft ? _hLPalm : _hRPalm);
-          if (teacherH && teacherH.isPinching && robot.heldObj && teacherH.activePinchPos.distanceTo(robot.heldObj.mesh.position) < 0.18) {
-            releaseRobotHeldItem(false); robot.mode = 'idle'; drawSubtitleBanner('Here you go!', 'Handed Over', '#34d399');
-          } else if (robot.physTimer > 6.0) robot.mode = 'idle';
-        } else if (act === 'toss_to_teacher') {
-          const armT = isLeft ? _tgtArmL : _tgtArmR, oppT = isLeft ? _tgtArmR : _tgtArmL;
-          if (robot.physPhase === 'windup') {
-            tgtCrouch = 0.14; tgtHipFore = -0.08; tgtLeanYaw = isLeft ? 0.45 : -0.45; tgtLeanX = -0.15;
-            armT.set(isLeft ? 0.36 : -0.36, 1.38, -0.26); oppT.set(isLeft ? -0.26 : 0.26, 1.15, 0.34);
-            if (robot.physTimer > 0.38) { robot.physPhase = 'throw'; robot.physTimer = 0; }
-          } else if (robot.physPhase === 'throw') {
-            tgtCrouch = 0.04; tgtHipFore = 0.14; tgtLeanYaw = isLeft ? -0.25 : 0.25; tgtLeanX = 0.22;
-            armT.set(isLeft ? 0.14 : -0.14, 1.48, 0.52);
-            applyPalmPresetLocal('forward', robot.physSide, isLeft ? _hLFwd : _hRFwd, isLeft ? _hLPalm : _hRPalm);
-            if (robot.physTimer > 0.16 && (robot.heldObj || robot.heldRopeIdx !== -1)) {
-              if (robot.heldObj) {
-                const obj = robot.heldObj, p0 = obj.mesh.position, pt = robot.physDestPos;
-                const flightT = THREE.MathUtils.clamp(p0.distanceTo(pt) / robot.physSpeed, 0.42, 0.90);
-                obj.physics.enabled = true; obj.physics.gravity = true;
-                obj.physics.vel.set((pt.x - p0.x) / flightT, (pt.y - p0.y + 0.5 * 9.81 * flightT * flightT) / flightT, (pt.z - p0.z) / flightT);
-                obj.isHeld = false; obj.heldBy = null; robot.heldObj = null;
-              }
-              if (robot.heldRopeIdx !== -1) {
-                const idx = robot.heldRopeIdx; ropePinnedBy[idx] = null;
-                ropePrev[idx].copy(ropePos[idx]).sub(_bodyFwd.clone().multiplyScalar(0.05));
-                robot.heldRopeIdx = -1;
-              }
-              robot.physPhase = 'follow'; robot.physTimer = 0;
-            }
-          } else {
-            tgtLeanX = 0.18; tgtLeanYaw = isLeft ? -0.35 : 0.35; armT.set(isLeft ? -0.10 : 0.10, 1.15, 0.50);
-            if (robot.physTimer > 0.42) robot.mode = 'idle';
-          }
-        }
-      } else if (robot.mode === 'imitate') {
-        // ANATOMICAL MATCHING (NOT MIRROR!): User Right -> Robot Right, User Left -> Robot Left
-        const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
-        cam.getWorldPosition(_hTmp1); cam.getWorldQuaternion(_q1);
-        _hTmp2.set(0, 0, -1).applyQuaternion(_q1);
-        // Rotate 180 deg around Y into robot-local frame: (-x, y, -z)
-        tgtYaw = THREE.MathUtils.clamp(Math.atan2(-_hTmp2.x, -_hTmp2.z), -0.85, 0.85);
-        tgtPitch = THREE.MathUtils.clamp(-Math.asin(THREE.MathUtils.clamp(_hTmp2.y, -0.9, 0.9)), -0.55, 0.55);
-
-        tgtCrouch = THREE.MathUtils.clamp(1.62 - _hTmp1.y, 0, 0.42);
-        tgtHipLat = THREE.MathUtils.clamp(-_hTmp1.x, -0.25, 0.25);
-        tgtLeanX = tgtCrouch * 0.45;
-        tgtLeanZ = THREE.MathUtils.clamp(_hTmp1.x * 0.25, -0.2, 0.2);
-
-        const hRight = getHandStateBySide('right'), hLeft = getHandStateBySide('left');
-        let lTracked = false, rTracked = false;
-        if (hLeft?.isTracked) {
-          lTracked = extractAnatomicalHandPose(hLeft.hand, 'left', _hLTarget, _hLFwd, _hLPalm, robot.curLCurls, true);
-          if (lTracked) _tgtArmL.copy(_hLTarget);
-        }
-        if (hRight?.isTracked) {
-          rTracked = extractAnatomicalHandPose(hRight.hand, 'right', _hRTarget, _hRFwd, _hRPalm, robot.curRCurls, true);
-          if (rTracked) _tgtArmR.copy(_hRTarget);
-        }
-
-        if (nowMs - robot.lastSampleMs >= 50) {
-          robot.lastSampleMs = nowMs;
-          const tSec = Number(((nowMs - robot.imitateStartMs) * 0.001).toFixed(3));
-          const r3 = (x, y, z) => [Number(x.toFixed(3)), Number(y.toFixed(3)), Number(z.toFixed(3))];
-          const frame = { t: tSec, crouch: Number(tgtCrouch.toFixed(3)), lean: [Number(tgtLeanX.toFixed(3)), Number(tgtLeanZ.toFixed(3))], yaw: Number(tgtYaw.toFixed(3)), pitch: Number(tgtPitch.toFixed(3)) };
-          if (lTracked) frame.l = { p: r3(_tgtArmL.x, _tgtArmL.y, _tgtArmL.z), f: r3(_hLFwd.x, _hLFwd.y, _hLFwd.z), n: r3(_hLPalm.x, _hLPalm.y, _hLPalm.z), c: robot.curLCurls.map((v) => Number(v.toFixed(2))) };
-          if (rTracked) frame.r = { p: r3(_tgtArmR.x, _tgtArmR.y, _tgtArmR.z), f: r3(_hRFwd.x, _hRFwd.y, _hRFwd.z), n: r3(_hRPalm.x, _hRPalm.y, _hRPalm.z), c: robot.curRCurls.map((v) => Number(v.toFixed(2))) };
-          robot.imitateFrames.push(frame);
-        }
-      } else if (robot.mode === 'play_clip' && robot.clipData) {
-        robot.clipTime += dt * robot.clipSpeed;
-        const frames = robot.clipData.frames, dur = robot.clipData.duration || frames[frames.length - 1].t || 1;
-        if (robot.clipTime >= dur) robot.mode = 'idle';
-        else {
-          let idx = 0; while (idx < frames.length - 2 && frames[idx + 1].t < robot.clipTime) idx++;
-          const fA = frames[idx], fB = frames[Math.min(idx + 1, frames.length - 1)];
-          const alpha = THREE.MathUtils.clamp((robot.clipTime - fA.t) / Math.max(1e-4, fB.t - fA.t), 0, 1);
-          const amp = robot.clipAmp, off = robot.clipOffsets || {};
-          tgtCrouch = THREE.MathUtils.lerp(fA.crouch || 0, fB.crouch || 0, alpha) * amp;
-          tgtLeanX = THREE.MathUtils.lerp(fA.lean?.[0] || 0, fB.lean?.[0] || 0, alpha) * amp;
-          tgtLeanZ = THREE.MathUtils.lerp(fA.lean?.[1] || 0, fB.lean?.[1] || 0, alpha) * amp;
-          tgtYaw = THREE.MathUtils.lerp(fA.yaw || 0, fB.yaw || 0, alpha) * amp + (off.headYaw || 0);
-          tgtPitch = THREE.MathUtils.lerp(fA.pitch || 0, fB.pitch || 0, alpha) * amp + (off.headPitch || 0);
-          if (fA.l && fB.l) {
-            _tgtArmL.set(THREE.MathUtils.lerp(fA.l.p[0], fB.l.p[0], alpha), THREE.MathUtils.lerp(fA.l.p[1], fB.l.p[1], alpha) + (off.leftArmY || 0), THREE.MathUtils.lerp(fA.l.p[2], fB.l.p[2], alpha));
-            _hLFwd.set(THREE.MathUtils.lerp(fA.l.f[0], fB.l.f[0], alpha), THREE.MathUtils.lerp(fA.l.f[1], fB.l.f[1], alpha), THREE.MathUtils.lerp(fA.l.f[2], fB.l.f[2], alpha)).normalize();
-            _hLPalm.set(THREE.MathUtils.lerp(fA.l.n[0], fB.l.n[0], alpha), THREE.MathUtils.lerp(fA.l.n[1], fB.l.n[1], alpha), THREE.MathUtils.lerp(fA.l.n[2], fB.l.n[2], alpha)).normalize();
-            if (!(robot.heldObj && robot.heldSide === 'left')) for (let f = 0; f < 5; f++) robot.curLCurls[f] = THREE.MathUtils.lerp(fA.l.c[f], fB.l.c[f], alpha);
-          }
-          if (fA.r && fB.r) {
-            _tgtArmR.set(THREE.MathUtils.lerp(fA.r.p[0], fB.r.p[0], alpha), THREE.MathUtils.lerp(fA.r.p[1], fB.r.p[1], alpha) + (off.rightArmY || 0), THREE.MathUtils.lerp(fA.r.p[2], fB.r.p[2], alpha));
-            _hRFwd.set(THREE.MathUtils.lerp(fA.r.f[0], fB.r.f[0], alpha), THREE.MathUtils.lerp(fA.r.f[1], fB.r.f[1], alpha), THREE.MathUtils.lerp(fA.r.f[2], fB.r.f[2], alpha)).normalize();
-            _hRPalm.set(THREE.MathUtils.lerp(fA.r.n[0], fB.r.n[0], alpha), THREE.MathUtils.lerp(fA.r.n[1], fB.r.n[1], alpha), THREE.MathUtils.lerp(fA.r.n[2], fB.r.n[2], alpha)).normalize();
-            if (!(robot.heldObj && robot.heldSide === 'right')) for (let f = 0; f < 5; f++) robot.curRCurls[f] = THREE.MathUtils.lerp(fA.r.c[f], fB.r.c[f], alpha);
-          }
-        }
-      }
-
-      // Preserve BVH-fitted grasp curls on the holding hand regardless of mode!
-      if ((robot.heldObj || robot.heldRopeIdx !== -1) && !(robot.mode === 'physics_action' && (robot.physAction === 'place_on_table' || robot.physAction === 'place_on_object') && robot.physTimer >= 0.65)) {
-        const targetCurls = robot.heldSide === 'left' ? robot.curLCurls : robot.curRCurls;
-        for (let f = 0; f < 5; f++) targetCurls[f] = robot.heldFittedCurls[f];
-      }
-
-      const smoothRate = (robot.mode === 'reflex_dodge' || (robot.mode === 'physics_action' && (robot.physPhase === 'throw' || robot.physAction === 'shake'))) ? 24 : 10;
-      const smooth = 1 - Math.exp(-smoothRate * dt);
-
-      robot.curHipCrouch = THREE.MathUtils.lerp(robot.curHipCrouch, tgtCrouch, smooth);
-      robot.curHipLateral = THREE.MathUtils.lerp(robot.curHipLateral, tgtHipLat, smooth);
-      robot.curHipFore = THREE.MathUtils.lerp(robot.curHipFore, tgtHipFore, smooth);
-      robot.curTorsoLean.x = THREE.MathUtils.lerp(robot.curTorsoLean.x, tgtLeanX, smooth);
-      robot.curTorsoLean.y = THREE.MathUtils.lerp(robot.curTorsoLean.y, tgtLeanYaw, smooth);
-      robot.curTorsoLean.z = THREE.MathUtils.lerp(robot.curTorsoLean.z, tgtLeanZ, smooth);
-
-      robot.curLArmLocal.lerp(_tgtArmL, smooth); robot.curRArmLocal.lerp(_tgtArmR, smooth);
-      robot.curLFwdLocal.lerp(_hLFwd, smooth).normalize(); robot.curLPalmLocal.lerp(_hLPalm, smooth).normalize();
-      robot.curRFwdLocal.lerp(_hRFwd, smooth).normalize(); robot.curRPalmLocal.lerp(_hRPalm, smooth).normalize();
-      robot.curYaw = THREE.MathUtils.lerp(robot.curYaw, tgtYaw, smooth);
-      robot.curPitch = THREE.MathUtils.lerp(robot.curPitch, tgtPitch, smooth);
-      robot.curRoll = THREE.MathUtils.lerp(robot.curRoll, tgtRoll, smooth);
-
-      updateWalkingAndFeet(dt, moveSpeed, moveDirX, moveDirZ, customLFoot, customRFoot);
-
-      if (b.hips && b.hips.parent) {
-        b.hips.parent.updateMatrixWorld(true);
-        robotLocalToWorld(robot.curHipLateral, robot.hipsRestWorldY - robot.curHipCrouch, robot.curHipFore, _tmpWorld);
-        b.hips.parent.worldToLocal(_tmpWorld);
-        b.hips.position.copy(_tmpWorld);
-        _e1.set(0, robot.bodyYaw + robot.curTorsoLean.y * 0.25, 0); _q1.setFromEuler(_e1);
-        _v1.set(0, 1, 0).applyQuaternion(_q1); _v2.set(0, 0, 1).applyQuaternion(_q1);
-        if (robot.boneCal.hips) aimBoneWorld(b.hips, robot.boneCal.hips.dirLocal, robot.boneCal.hips.upLocal, _v1, _v2);
-      }
-
-      const breath = Math.sin(elapsedSec * 1.5) * 0.015;
-      const aimChainBone = (boneKey, pitch, yaw, roll) => {
-        const bone = b[boneKey], cal = robot.boneCal[boneKey]; if (!bone || !cal) return;
-        _e1.set(pitch, robot.bodyYaw + yaw, roll, 'YXZ'); _q1.setFromEuler(_e1);
-        _v1.set(0, 1, 0).applyQuaternion(_q1); _v2.set(0, 0, 1).applyQuaternion(_q1);
-        aimBoneWorld(bone, cal.dirLocal, cal.upLocal, _v1, _v2);
-      };
-      aimChainBone('spine',  robot.curTorsoLean.x * 0.35, robot.curTorsoLean.y * 0.30, robot.curTorsoLean.z * 0.35);
-      aimChainBone('spine1', robot.curTorsoLean.x * 0.70 + breath, robot.curTorsoLean.y * 0.65, robot.curTorsoLean.z * 0.70);
-      aimChainBone('spine2', robot.curTorsoLean.x + breath, robot.curTorsoLean.y + robot.curYaw * 0.12, robot.curTorsoLean.z);
-      const speakNod = robot.isSpeaking ? Math.sin(elapsedSec * 11) * (0.02 + robot.audioLevel * 0.06) : 0;
-      aimChainBone('neck', robot.curTorsoLean.x * 0.4 + robot.curPitch * 0.35 + speakNod * 0.3, robot.curTorsoLean.y * 0.4 + robot.curYaw * 0.35, robot.curRoll * 0.35);
-      aimChainBone('head', robot.curPitch + speakNod, robot.curYaw, robot.curRoll);
-
-      _ikPole.copy(_bodyFwd).multiplyScalar(1.0).addScaledVector(_bodyRight, 0.08).setY(0.2).normalize();
-      solveTwoBoneIK(b.leftupleg, b.leftleg, b.leftfoot, robot.feet.left.cur, _ikPole, robot.lengths.lThigh, robot.lengths.lShin);
-      _ikPole.copy(_bodyFwd).multiplyScalar(1.0).addScaledVector(_bodyRight, -0.08).setY(0.2).normalize();
-      solveTwoBoneIK(b.rightupleg, b.rightleg, b.rightfoot, robot.feet.right.cur, _ikPole, robot.lengths.rThigh, robot.lengths.rShin);
-
-      const orientFoot = (footBone, toeBone, fKey, tKey, fs) => {
-        const fc = robot.boneCal[fKey], tc = robot.boneCal[tKey];
-        if (footBone && fc) { _e1.set(fs.pitch, robot.bodyYaw, 0, 'YXZ'); _q1.setFromEuler(_e1); _v1.set(0, -0.2, 0.98).applyQuaternion(_q1).normalize(); _v2.set(0, 1, 0).applyQuaternion(_q1); aimBoneWorld(footBone, fc.dirLocal, fc.upLocal, _v1, _v2); }
-        if (toeBone && tc) { _e1.set(fs.toe, robot.bodyYaw, 0, 'YXZ'); _q1.setFromEuler(_e1); _v1.set(0, 0, 1).applyQuaternion(_q1); _v2.set(0, 1, 0).applyQuaternion(_q1); aimBoneWorld(toeBone, tc.dirLocal, tc.upLocal, _v1, _v2); }
-      };
-      orientFoot(b.leftfoot, b.lefttoebase, 'leftfoot', 'lefttoebase', robot.feet.left);
-      orientFoot(b.rightfoot, b.righttoebase, 'rightfoot', 'righttoebase', robot.feet.right);
-
-      const aimClavicle = (side, armLocal) => {
-        const bone = b[`${side}shoulder`], cal = robot.boneCal[`${side}shoulder`]; if (!bone || !cal) return;
-        const s = side === 'left' ? 1 : -1;
-        robotDirToWorld(s * 0.95, THREE.MathUtils.clamp((armLocal.y - 1.25) * 0.45, -0.08, 0.35), THREE.MathUtils.clamp((armLocal.z - 0.15) * 0.35, -0.1, 0.28), _v1);
-        aimBoneWorld(bone, cal.dirLocal, cal.upLocal, _v1, _up);
-      };
-      aimClavicle('left', robot.curLArmLocal); aimClavicle('right', robot.curRArmLocal);
-
-      // Left & Right Arms + Table BVH wrist collision guard
-      const solveRobotArmWithTableBVH = (side, armLocal, fwdLocal, palmLocal, armKey, foreKey, handKey, poleX) => {
-        robotLocalToWorld(armLocal.x, armLocal.y, armLocal.z, _v1);
-        const tableEnt = APP.entities[0];
-        if (APP.bvh && tableEnt && robot.mode !== 'physics_action') {
-          if (APP.bvh.testMeshContactFast(_v1, 0.032, tableEnt, _robHit, true)) _v1.addScaledVector(_robHit.normal, _robHit.pen + 0.004);
-        }
-        robotDirToWorld(poleX, -0.55, -0.74, _ikPole);
-        solveTwoBoneIK(b[armKey], b[foreKey], b[handKey], _v1, _ikPole, side === 'left' ? robot.lengths.lUpper : robot.lengths.rUpper, side === 'left' ? robot.lengths.lFore : robot.lengths.rFore);
-        if (b[handKey] && robot.boneCal[handKey]) {
-          robotDirToWorld(fwdLocal.x, fwdLocal.y, fwdLocal.z, _v2);
-          robotDirToWorld(-palmLocal.x, -palmLocal.y, -palmLocal.z, _v3);
-          aimBoneWorld(b[handKey], robot.boneCal[handKey].dirLocal, robot.boneCal[handKey].upLocal, _v2, _v3);
-        }
-      };
-      solveRobotArmWithTableBVH('left',  robot.curLArmLocal, robot.curLFwdLocal, robot.curLPalmLocal, 'leftarm',  'leftforearm',  'lefthand',  0.38);
-      solveRobotArmWithTableBVH('right', robot.curRArmLocal, robot.curRFwdLocal, robot.curRPalmLocal, 'rightarm', 'rightforearm', 'righthand', -0.38);
-
-      applyFingerCurls('left', robot.curLCurls);
-      applyFingerCurls('right', robot.curRCurls);
-
-      // Update held object smoothly with wrist + table BVH collision + momentum history
-      if (robot.heldObj) {
-        const handBone = robot.heldSide === 'left' ? b.lefthand : b.righthand;
-        if (handBone) {
-          handBone.getWorldPosition(_v1); handBone.getWorldQuaternion(_q1);
-          robot.heldObj.mesh.position.copy(robot.heldRelPos).applyQuaternion(_q1).add(_v1);
-          robot.heldObj.mesh.quaternion.copy(_q1).multiply(robot.heldRelQuat);
-          if (APP.bvh) APP.bvh.resolveEntityWorldCollisions(robot.heldObj, APP.bvh.getInteractiveEntities(), 0);
-          robot.heldHistory.push({ p: robot.heldObj.mesh.position.clone(), t: nowMs });
-          if (robot.heldHistory.length > 6) robot.heldHistory.shift();
-        }
-      }
-      if (robot.heldRopeIdx !== -1) {
-        const handBone = robot.heldSide === 'left' ? b.lefthand : b.righthand;
-        if (handBone) {
-          handBone.getWorldPosition(_v1);
-          ropePos[robot.heldRopeIdx].copy(_v1).addScaledVector(_bodyFwd, 0.04);
-          ropePrev[robot.heldRopeIdx].copy(ropePos[robot.heldRopeIdx]);
-        }
-      }
-    }
-
-    /* =========================================================================
-       12. ROBOT EYE CAMERA + GEMINI 4 LIVE WEBSOCKET + VOICE I/O
-       ========================================================================= */
-    const geminiState = {
-      ws: null, connected: false, setupDone: false, micEnabled: true,
-      micStream: null, micCtx: null, micNode: null, playCtx: null,
-      nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false, lastEyeSentMs: 0
-    };
-
-    function streamRobotEyeFrame(nowMs) {
-      if (!robot.ready || !geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) return;
-      if (nowMs - geminiState.lastEyeSentMs < 2000) return;
-      geminiState.lastEyeSentMs = nowMs;
-
-      const headBone = robot.bones.head;
-      if (!headBone) return;
-      headBone.getWorldPosition(_v1);
-      eyeCamera.position.set(_v1.x + _bodyFwd.x * 0.08, _v1.y + 0.04, _v1.z + _bodyFwd.z * 0.08);
-      eyeCamera.lookAt(robot.lookTargetPos);
-
-      const prevXR = renderer.xr.enabled;
-      const prevSubVis = subMesh.visible;
-      try {
-        subMesh.visible = false;
-        renderer.xr.enabled = false;
-        renderer.setRenderTarget(eyeTarget);
-        renderer.render(scene, eyeCamera);
-        renderer.readRenderTargetPixels(eyeTarget, 0, 0, EYE_W, EYE_H, eyePixels);
-      } catch (_) {
-        return;
-      } finally {
-        renderer.setRenderTarget(null);
-        renderer.xr.enabled = prevXR;
-        subMesh.visible = prevSubVis;
-      }
-
-      // Flip Y from WebGL bottom-up into Canvas ImageData
-      const dst = eyeImgData.data;
-      for (let y = 0; y < EYE_H; y++) {
-        const srcRow = (EYE_H - 1 - y) * EYE_W * 4;
-        const dstRow = y * EYE_W * 4;
-        for (let x = 0; x < EYE_W * 4; x++) dst[dstRow + x] = eyePixels[srcRow + x];
-      }
-      eyeCtx.putImageData(eyeImgData, 0, 0);
-      const b64 = eyeCanvas.toDataURL('image/jpeg', 0.6).split(',')[1];
-      geminiState.ws.send(JSON.stringify({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } }));
-    }
-
-    function notifyWorldEvent(eventText) {
-      appendLog('System', eventText);
-      if (geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN) {
-        geminiState.ws.send(JSON.stringify({ realtimeInput: { text: `[WORLD_EVENT] ${eventText}` } }));
-      }
-    }
-
-    const GEMINI_TOOLS = [{
-      functionDeclarations: [
-        { name: 'perceive_world', description: 'Get exact 3D coordinates and states of all objects, teacher posture/hands, and robot.', parameters: { type: 'OBJECT', properties: {} } },
-        { name: 'walk_to', description: 'Walk Xbot smoothly to target (teacher, home, table_left, table_right, ball_red, etc.) or (x, z).', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' } } } },
-        {
-          name: 'improvise_motion',
-          description: 'Improvise whole-body gestures/poses freely (works even while holding an object!). Default hold=false so you do not freeze unless hold=true is requested.',
-          parameters: {
-            type: 'OBJECT',
-            properties: {
-              intent: { type: 'STRING' }, hold: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' },
-              keyframes: {
-                type: 'ARRAY',
-                items: {
-                  type: 'OBJECT',
-                  properties: {
-                    duration: { type: 'NUMBER' }, crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' },
-                    hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } },
-                    head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } },
-                    left_arm: { type: 'OBJECT', properties: { target: { type: 'STRING' }, palm: { type: 'STRING' }, fingers: { type: 'STRING' } } },
-                    right_arm: { type: 'OBJECT', properties: { target: { type: 'STRING' }, palm: { type: 'STRING' }, fingers: { type: 'STRING' } } },
-                    left_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }, right_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }
-                  }
-                }
-              }
-            },
-            required: ['intent', 'keyframes']
-          }
-        },
-        { name: 'relax_pose', description: 'Return to relaxed standing pose.', parameters: { type: 'OBJECT', properties: {} } },
-        {
-          name: 'interact_physics',
-          description: 'Physics interaction: pick_up (even straight from teacher hand!), shake (balls/cubes/rope), place_on_table, place_on_object, hand_to_teacher, toss_to_teacher, push, release.',
-          parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, object_id: { type: 'STRING' }, target: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['action'] }
-        },
-        { name: 'look_at', description: 'Look at: teacher, teacher_hand, table, sky, floor, rope, or object id.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' } }, required: ['target'] } },
-        { name: 'start_imitation', description: 'Anatomically match (your right=teacher right, your left=teacher left) and analyze teacher movements/object use on request.', parameters: { type: 'OBJECT', properties: { clip_name: { type: 'STRING' } }, required: ['clip_name'] } },
-        { name: 'stop_imitation', description: 'Stop imitation, analyze intent/object used, and save skill.', parameters: { type: 'OBJECT', properties: {} } },
-        { name: 'play_clip', description: 'Execute a saved skill (automatically grabs required object first if skill uses one!).', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, joint_offsets: { type: 'STRING' } }, required: ['name'] } },
-        { name: 'save_lesson', description: 'Save a rule or correction taught by the teacher into train.txt.', parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } }
-      ]
-    }];
-
-    function buildSystemInstruction() {
-      const clipNames = Object.keys(repoState.clips).join(', ') || 'none';
-      return [
-        'You are Xbot, an intelligent, visually-aware humanoid robot in VR with a live first-person eye camera, full 52-joint IK, bipedal walking, and BVH physics.',
-        'CAPABILITIES:',
-        '- You SEE the VR room through your eye camera stream AND can inspect millimeter 3D telemetry via perceive_world().',
-        '- You can TAKE objects directly from the teacher hand using interact_physics("pick_up", object_id) — NEVER tell the teacher they have to put an object down first!',
-        '- While holding an object or the rope, you can shake it (interact_physics("shake")), improvise motions with that arm, move your wrist freely, or throw it (interact_physics("toss_to_teacher")).',
-        '- During imitation, your RIGHT arm matches the teacher RIGHT arm and your LEFT arm matches the teacher LEFT arm (anatomical, not mirror).',
-        '- Follow every lesson in train.txt below:',
-        '--- BEGIN train.txt ---',
-        repoState.trainText || '(empty)',
-        '--- END train.txt ---',
-        `Saved skills in clips.json: ${clipNames}`
-      ].join('\n');
-    }
-
-    function ensureAudioPlaybackCtx() {
-      if (!geminiState.playCtx) { const AudioCtx = window.AudioContext || window.webkitAudioContext; geminiState.playCtx = new AudioCtx({ sampleRate: 24000 }); }
-      if (geminiState.playCtx.state === 'suspended') geminiState.playCtx.resume();
-    }
-    function stopAllOutputAudio() {
-      for (let i = 0; i < geminiState.activeSources.length; i++) { try { geminiState.activeSources[i].stop(); } catch (_) {} }
-      geminiState.activeSources.length = 0;
-      if (geminiState.playCtx) geminiState.nextPlayTime = geminiState.playCtx.currentTime;
-      robot.isSpeaking = false; robot.audioLevel = 0;
-    }
-    function playPcm24kBase64(b64) {
-      ensureAudioPlaybackCtx();
-      const ctx = geminiState.playCtx, bin = atob(b64), len = bin.length, bytes = new Uint8Array(len);
-      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
-      const sampleCount = Math.floor(len / 2); if (sampleCount === 0) return;
-      const audioBuf = ctx.createBuffer(1, sampleCount, 24000), channel = audioBuf.getChannelData(0), view = new DataView(bytes.buffer);
-      let sumSq = 0;
-      for (let i = 0; i < sampleCount; i++) { const s = view.getInt16(i * 2, true) / 32768; channel[i] = s; sumSq += s * s; }
-      robot.audioLevel = Math.min(1, Math.sqrt(sumSq / sampleCount) * 4.5);
-      const src = ctx.createBufferSource(); src.buffer = audioBuf; src.connect(ctx.destination);
-      const now = ctx.currentTime; if (geminiState.nextPlayTime < now + 0.01) geminiState.nextPlayTime = now + 0.03;
-      src.start(geminiState.nextPlayTime); geminiState.nextPlayTime += audioBuf.duration; robot.isSpeaking = true;
-      geminiState.activeSources.push(src);
-      src.onended = () => { const idx = geminiState.activeSources.indexOf(src); if (idx !== -1) geminiState.activeSources.splice(idx, 1); if (geminiState.activeSources.length === 0) { robot.isSpeaking = false; robot.audioLevel = 0; } };
-    }
-
-    const WORKLET_CODE = `
-      class Pcm16Downsampler extends AudioWorkletProcessor {
-        constructor() { super(); this.phase = 0; this.chunk = new Int16Array(1600); this.offset = 0; }
-        process(inputs) {
-          const input = inputs[0]; if (!input || !input[0]) return true;
-          const samples = input[0], ratio = sampleRate / 16000;
-          while (this.phase < samples.length) {
-            const idx = Math.floor(this.phase), frac = this.phase - idx, s0 = samples[idx], s1 = idx + 1 < samples.length ? samples[idx + 1] : s0;
-            const val = Math.max(-1, Math.min(1, s0 + (s1 - s0) * frac));
-            this.chunk[this.offset++] = val < 0 ? val * 32768 : val * 32767;
-            if (this.offset >= this.chunk.length) { const out = this.chunk.buffer.slice(0); this.port.postMessage(out, [out]); this.offset = 0; }
-            this.phase += ratio;
-          }
-          this.phase -= samples.length; return true;
-        }
-      }
-      registerProcessor('pcm16-downsampler', Pcm16Downsampler);
-    `;
-
-    function sendAudioBufferToGemini(arrayBuffer) {
-      if (!geminiState.connected || !geminiState.setupDone || !geminiState.micEnabled || geminiState.ws?.readyState !== WebSocket.OPEN) return;
-      const bytes = new Uint8Array(arrayBuffer); let bin = '';
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      geminiState.ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } } }));
-    }
-
-    async function startMicrophone() {
-      if (geminiState.micStream) return true;
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-        geminiState.micStream = stream;
-        const AudioCtx = window.AudioContext || window.webkitAudioContext, micCtx = new AudioCtx(); geminiState.micCtx = micCtx;
-        if (micCtx.state === 'suspended') await micCtx.resume();
-        const source = micCtx.createMediaStreamSource(stream);
-        if (micCtx.audioWorklet) {
-          const url = URL.createObjectURL(new Blob([WORKLET_CODE], { type: 'application/javascript' }));
-          await micCtx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
-          const worklet = new AudioWorkletNode(micCtx, 'pcm16-downsampler');
-          worklet.port.onmessage = (ev) => sendAudioBufferToGemini(ev.data);
-          const silent = micCtx.createGain(); silent.gain.value = 0;
-          source.connect(worklet); worklet.connect(silent); silent.connect(micCtx.destination);
-          geminiState.micNode = worklet;
-        } else {
-          const proc = micCtx.createScriptProcessor(4096, 1, 1); let phase = 0;
-          proc.onaudioprocess = (e) => {
-            const inp = e.inputBuffer.getChannelData(0), ratio = micCtx.sampleRate / 16000, out = new Int16Array(Math.floor(inp.length / ratio) + 1);
-            let n = 0;
-            while (phase < inp.length && n < out.length) { const s = Math.max(-1, Math.min(1, inp[Math.floor(phase)])); out[n++] = s < 0 ? s * 32768 : s * 32767; phase += ratio; }
-            phase -= inp.length; sendAudioBufferToGemini(out.buffer.slice(0, n * 2));
-          };
-          const silent = micCtx.createGain(); silent.gain.value = 0;
-          source.connect(proc); proc.connect(silent); silent.connect(micCtx.destination);
-          geminiState.micNode = proc;
-        }
-        return true;
-      } catch (err) { appendLog('System', `Mic unavailable (${err.message}).`); return false; }
-    }
-
-    async function handleGeminiToolCall(toolCall) {
-      const calls = toolCall.functionCalls || [], functionResponses = [];
-      for (const call of calls) {
-        const args = call.args || {}; let resultObj = { status: 'ok' };
-        if (call.name === 'perceive_world') resultObj = buildWorldPerceptionSnapshot();
-        else if (call.name === 'walk_to') {
-          const dest = walkToTarget(args.x !== undefined ? args.x : args.target, args.z !== undefined ? args.z : null);
-          appendLog('System', `Walking to (${dest.x}, ${dest.z})`);
-          resultObj = { status: 'walking', destination: dest };
-        } else if (call.name === 'improvise_motion') {
-          const ok = startImproviseMotion(args.keyframes, args.loop, args.hold);
-          appendLog('System', `Improvising: ${args.intent || 'custom'}`);
-          resultObj = ok ? { status: 'performing', intent: args.intent } : { status: 'invalid_keyframes' };
-        } else if (call.name === 'relax_pose') { robot.improvHoldingFinal = false; robot.mode = 'idle'; resultObj = { status: 'relaxed' }; }
-        else if (call.name === 'interact_physics') {
-          const res = startPhysicsInteraction(args.action, args.object_id, args.target, args.speed);
-          appendLog('System', `Physics: ${args.action} (${args.object_id || ''})`);
-          resultObj = { ...res, world_state: buildWorldPerceptionSnapshot() };
-        } else if (call.name === 'look_at') {
-          robot.lookTargetName = (args.target || 'teacher').toLowerCase();
-          resultObj = { status: 'looking_at', target: robot.lookTargetName };
-        } else if (call.name === 'start_imitation') {
-          startImitation(args.clip_name);
-          resultObj = { status: 'imitating', clip_name: robot.imitateClipName };
-        } else if (call.name === 'stop_imitation') {
-          const info = await stopImitation();
-          resultObj = info ? { status: 'understood_and_saved', ...info } : { status: 'not_imitating' };
-        } else if (call.name === 'play_clip') {
-          const ok = playClip(args.name, args.speed, args.amplitude, args.joint_offsets);
-          resultObj = ok ? { status: 'playing', name: args.name } : { status: 'clip_not_found', available: Object.keys(repoState.clips) };
-        } else if (call.name === 'save_lesson') {
-          const res = await appendLesson(args.text, 'gemini_tool');
-          resultObj = res.ok ? { status: 'saved', remote: res.remote, lesson: args.text } : { status: 'saved_locally' };
-        }
-        functionResponses.push({ id: call.id, name: call.name, response: resultObj });
-      }
-      if (geminiState.ws?.readyState === WebSocket.OPEN) geminiState.ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
-    }
-
-    function sendTextToGemini(text) {
-      const clean = (text || '').trim(); if (!clean) return;
-      appendLog('You', clean);
-      if (!geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) { appendLog('System', 'Not connected to Gemini 4 Live.'); return; }
-      geminiState.ws.send(JSON.stringify({ realtimeInput: { text: clean } }));
-    }
-
-    async function connectGeminiLive(initialPrompt = '') {
-      saveConfig(); await loadRepoFiles(); ensureAudioPlaybackCtx();
-      const { geminiKey, geminiModel } = getConfig();
-      if (!geminiKey) { statusGeminiEl.textContent = 'Missing Gemini API Key'; statusGeminiEl.className = 'err'; return false; }
-      if (geminiState.ws && (geminiState.ws.readyState === WebSocket.OPEN || geminiState.ws.readyState === WebSocket.CONNECTING)) {
-        if (initialPrompt && geminiState.setupDone) sendTextToGemini(initialPrompt);
-        return true;
-      }
-      await startMicrophone();
-      statusGeminiEl.textContent = 'Connecting...'; statusGeminiEl.className = 'warn';
-      drawSubtitleBanner(`Connecting to ${geminiModel}...`, 'Connecting', '#fbbf24');
-
-      const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(geminiKey)}`;
-      return new Promise((resolve) => {
-        let settled = false;
-        const ws = new WebSocket(wsUrl); geminiState.ws = ws; geminiState.setupDone = false;
-        ws.onopen = () => {
-          geminiState.connected = true;
-          const modelId = geminiModel.startsWith('models/') ? geminiModel : `models/${geminiModel}`;
-          ws.send(JSON.stringify({
-            setup: {
-              model: modelId,
-              generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } } },
-              systemInstruction: { parts: [{ text: buildSystemInstruction() }] },
-              inputAudioTranscription: {}, outputAudioTranscription: {}, tools: GEMINI_TOOLS
-            }
-          }));
-        };
-        ws.onmessage = async (evt) => {
-          const rawText = evt.data instanceof Blob ? await evt.data.text() : evt.data;
-          let msg; try { msg = JSON.parse(rawText); } catch { return; }
-          if (msg.setupComplete !== undefined) {
-            geminiState.setupDone = true; statusGeminiEl.textContent = `Connected (${geminiModel} + Vision)`; statusGeminiEl.className = 'ok';
-            appendLog('System', `Connected to ${geminiModel} with live Robot Eye Vision.`);
-            drawSubtitleBanner("I can see & move! Talk or hand me an object!", 'Xbot (Live)', '#34d399');
-            if (initialPrompt) sendTextToGemini(initialPrompt);
-            if (!settled) { settled = true; resolve(true); }
-            return;
-          }
-          if (msg.toolCall) handleGeminiToolCall(msg.toolCall);
-          const sc = msg.serverContent;
-          if (sc) {
-            if (sc.interrupted) { stopAllOutputAudio(); geminiState.clearSubtitleOnNext = true; }
-            if (sc.inputTranscription?.text?.trim()) appendLog('You', sc.inputTranscription.text.trim());
-            if (sc.outputTranscription?.text) {
-              if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; }
-              geminiState.subtitleBuf += sc.outputTranscription.text;
-              drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini 4 Live)', '#38bdf8');
-            }
-            if (sc.modelTurn?.parts) {
-              for (const part of sc.modelTurn.parts) {
-                if (part.inlineData?.data && (!part.inlineData.mimeType || part.inlineData.mimeType.startsWith('audio/pcm'))) playPcm24kBase64(part.inlineData.data);
-                else if (part.text) {
-                  if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; }
-                  geminiState.subtitleBuf += part.text;
-                  drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini 4 Live)', '#38bdf8');
-                }
-              }
-            }
-            if (sc.turnComplete) { if (geminiState.subtitleBuf.trim()) appendLog('Xbot', geminiState.subtitleBuf.trim()); geminiState.clearSubtitleOnNext = true; }
-          }
-        };
-        ws.onerror = () => { statusGeminiEl.textContent = 'WebSocket error'; statusGeminiEl.className = 'err'; if (!settled) { settled = true; resolve(false); } };
-        ws.onclose = (ev) => { geminiState.connected = false; geminiState.setupDone = false; stopAllOutputAudio(); statusGeminiEl.textContent = `Closed [${ev.code}]`; statusGeminiEl.className = 'warn'; if (!settled) { settled = true; resolve(false); } };
-      });
-    }
-
-    function toggleMic() {
-      geminiState.micEnabled = !geminiState.micEnabled;
-      document.getElementById('desk-mic-btn').textContent = `Mic: ${geminiState.micEnabled ? 'ON' : 'OFF'}`;
-      redrawWristPanel();
-      appendLog('System', `Microphone ${geminiState.micEnabled ? 'unmuted' : 'muted'}.`);
-    }
-
-    /* =========================================================================
-       13. VR CONTROLS: LEFT-WRIST TOUCH PANEL & VIRTUAL KEYBOARD
+       9. WRIST PANEL (6 BUTTONS INCLUDING IK HANDLES) & VR VIRTUAL KEYBOARD
        ========================================================================= */
     const wristGroup = new THREE.Group(); wristGroup.visible = false; scene.add(wristGroup);
-    const wristCanvas = document.createElement('canvas'); wristCanvas.width = 512; wristCanvas.height = 192;
-    const wristCtx = wristCanvas.getContext('2d');
-    const wristTex = new THREE.CanvasTexture(wristCanvas); wristTex.colorSpace = THREE.SRGBColorSpace;
-    const WRIST_W = 0.24, WRIST_H = 0.09;
+    const wristCanvas = document.createElement('canvas'); wristCanvas.width = 512; wristCanvas.height = 256;
+    const wristCtx = wristCanvas.getContext('2d'), wristTex = new THREE.CanvasTexture(wristCanvas); wristTex.colorSpace = THREE.SRGBColorSpace;
+    const WRIST_W = 0.24, WRIST_H = 0.12;
     const wristMesh = new THREE.Mesh(new THREE.PlaneGeometry(WRIST_W, WRIST_H), new THREE.MeshBasicMaterial({ map: wristTex, transparent: true, side: THREE.DoubleSide }));
     wristGroup.add(wristMesh);
 
     function redrawWristPanel(highlightIdx = -1) {
-      const ctx = wristCtx; ctx.clearRect(0, 0, 512, 192);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)'; ctx.beginPath(); ctx.roundRect(4, 4, 504, 184, 20); ctx.fill();
+      const ctx = wristCtx; ctx.clearRect(0, 0, 512, 256);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)'; ctx.beginPath(); ctx.roundRect(4, 4, 504, 248, 20); ctx.fill();
       ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.stroke();
-      const labels = [geminiState.micEnabled ? 'Mic: ON' : 'Mic: OFF', vrKeyboardGroup.visible ? 'Hide Keys' : 'Keyboard', 'Save Now', 'Exit VR'];
-      const colors = [geminiState.micEnabled ? '#065f46' : '#7f1d1d', '#1e3a5f', '#1e3a5f', '#7f1d1d'];
-      for (let i = 0; i < 4; i++) {
-        const x = 18 + (i % 2) * 244, y = 18 + Math.floor(i / 2) * 82;
-        ctx.fillStyle = i === highlightIdx ? '#0ea5e9' : colors[i]; ctx.beginPath(); ctx.roundRect(x, y, 230, 68, 12); ctx.fill();
-        ctx.fillStyle = '#f8fafc'; ctx.font = '700 26px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(labels[i], x + 115, y + 34);
+      const ikOn = !!APP.ik?.areHandlesVisible?.();
+      const labels = [
+        geminiState.micEnabled ? 'Mic: ON' : 'Mic: OFF',
+        vrKeyboardGroup.visible ? 'Hide Keys' : 'Keyboard',
+        ikOn ? 'IK Handles: ON' : 'IK Handles',
+        'Save Now',
+        'Relax Pose',
+        'Exit VR'
+      ];
+      const colors = [
+        geminiState.micEnabled ? '#065f46' : '#7f1d1d',
+        '#1e3a5f',
+        ikOn ? '#047857' : '#1e3a5f',
+        '#1e3a5f',
+        '#334155',
+        '#7f1d1d'
+      ];
+      for (let i = 0; i < 6; i++) {
+        const x = 18 + (i % 2) * 244, y = 16 + Math.floor(i / 2) * 76;
+        ctx.fillStyle = i === highlightIdx ? '#0ea5e9' : colors[i]; ctx.beginPath(); ctx.roundRect(x, y, 230, 64, 12); ctx.fill();
+        ctx.fillStyle = '#f8fafc'; ctx.font = '700 24px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(labels[i], x + 115, y + 32);
       }
       wristTex.needsUpdate = true;
     }
@@ -2293,7 +896,6 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     const kbCtx = kbCanvas.getContext('2d'), kbTex = new THREE.CanvasTexture(kbCanvas); kbTex.colorSpace = THREE.SRGBColorSpace;
     const kbMesh = new THREE.Mesh(new THREE.PlaneGeometry(KB_W, KB_H), new THREE.MeshBasicMaterial({ map: kbTex, transparent: true, side: THREE.DoubleSide }));
     vrKeyboardGroup.add(kbMesh);
-
     const KB_ROWS = [['1','2','3','4','5','6','7','8','9','0'], ['Q','W','E','R','T','Y','U','I','O','P'], ['A','S','D','F','G','H','J','K','L'], ['Z','X','C','V','B','N','M','DEL'], ['CLR','SPACE','SEND']];
     let kbBuffer = '', kbFlashKey = '';
 
@@ -2325,12 +927,14 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
       if (wristGroup.visible) {
         _v1.copy(fingerWorldPos); wristMesh.worldToLocal(_v1);
         if (Math.abs(_v1.z) < 0.03 && Math.abs(_v1.x) <= WRIST_W * 0.5 && Math.abs(_v1.y) <= WRIST_H * 0.5) {
-          const col = ((_v1.x / WRIST_W) + 0.5) < 0.5 ? 0 : 1, row = (0.5 - (_v1.y / WRIST_H)) < 0.5 ? 0 : 1, btnIdx = row * 2 + col;
-          lastTouchTimeMs = nowMs;
+          const col = ((_v1.x / WRIST_W) + 0.5) < 0.5 ? 0 : 1, row = Math.min(2, Math.max(0, Math.floor((0.5 - (_v1.y / WRIST_H)) * 3)));
+          const btnIdx = row * 2 + col; lastTouchTimeMs = nowMs;
           if (btnIdx === 0) toggleMic();
           else if (btnIdx === 1) { vrKeyboardGroup.visible = !vrKeyboardGroup.visible; redrawWristPanel(1); }
-          else if (btnIdx === 2) { appendLesson(repoState.lastLesson || 'Teacher marked checkpoint', 'manual_save'); redrawWristPanel(2); }
-          else if (btnIdx === 3) { const s = renderer.xr.getSession(); if (s) s.end(); }
+          else if (btnIdx === 2) { APP.ik?.toggleHandles?.(); redrawWristPanel(2); }
+          else if (btnIdx === 3) { appendLesson(repoState.lastLesson || 'Teacher marked checkpoint', 'manual_save'); redrawWristPanel(3); }
+          else if (btnIdx === 4) { APP.ik?.relaxPose?.(); redrawWristPanel(4); }
+          else if (btnIdx === 5) { const s = renderer.xr.getSession(); if (s) s.end(); }
           setTimeout(() => redrawWristPanel(-1), 200); return true;
         }
       }
@@ -2359,17 +963,314 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
       }
       return false;
     }
+    APP.redrawWristPanel = redrawWristPanel;
 
     /* =========================================================================
-       14. DESKTOP MOUSE DRAG & SETUP HANDLERS
+       10. GEMINI 4 LIVE WEBSOCKET + EYE CAMERA + TOOL DISPATCHER
+       ========================================================================= */
+    const geminiState = {
+      ws: null, connected: false, setupDone: false, micEnabled: true,
+      micStream: null, micCtx: null, micNode: null, playCtx: null,
+      nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false, lastEyeSentMs: 0
+    };
+
+    function streamRobotEyeFrame(nowMs) {
+      if (!APP.ik?.getEyeTransform || !geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) return;
+      if (nowMs - geminiState.lastEyeSentMs < 2000) return;
+      geminiState.lastEyeSentMs = nowMs;
+      APP.ik.getEyeTransform(eyeCamera.position, _v1);
+      eyeCamera.lookAt(_v1);
+      const prevXR = renderer.xr.enabled, prevSubVis = subMesh.visible;
+      try {
+        subMesh.visible = false; renderer.xr.enabled = false;
+        renderer.setRenderTarget(eyeTarget); renderer.render(scene, eyeCamera);
+        renderer.readRenderTargetPixels(eyeTarget, 0, 0, EYE_W, EYE_H, eyePixels);
+      } catch (_) { return; }
+      finally { renderer.setRenderTarget(null); renderer.xr.enabled = prevXR; subMesh.visible = prevSubVis; }
+
+      const dst = eyeImgData.data;
+      for (let y = 0; y < EYE_H; y++) {
+        const s = (EYE_H - 1 - y) * EYE_W * 4, d = y * EYE_W * 4;
+        for (let x = 0; x < EYE_W * 4; x++) dst[d + x] = eyePixels[s + x];
+      }
+      eyeCtx.putImageData(eyeImgData, 0, 0);
+      const b64 = eyeCanvas.toDataURL('image/jpeg', 0.6).split(',')[1];
+      geminiState.ws.send(JSON.stringify({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } }));
+    }
+
+    function notifyWorldEvent(eventText) {
+      appendLog('System', eventText);
+      if (geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN) {
+        geminiState.ws.send(JSON.stringify({ realtimeInput: { text: `[WORLD_EVENT] ${eventText}` } }));
+      }
+    }
+
+    const GEMINI_TOOLS = [{
+      functionDeclarations: [
+        { name: 'perceive_world', description: 'Inspect 3D positions/states of objects, teacher hands/pointing, available /assets/*.fbx animations, and robot IK state.', parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'fbx_inspired_action', description: 'Search GitHub /assets/*.fbx for an animation matching intent (e.g. grab, pickup, wave, kick, dance) and use it as motion inspiration blended toward the real physical target object/location. If no FBX exists, returns found=false so you improvise via improvise_motion.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target_object: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['intent'] } },
+        { name: 'spawn_fbx', description: 'Spawn an .fbx file from /assets/ into the room if asked.', parameters: { type: 'OBJECT', properties: { filename: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['filename'] } },
+        { name: 'set_ik_handles', description: 'Show or hide the 3D interactive IK handles on Xbot so the teacher can grab and pose limbs/feet/knees/elbows/head directly.', parameters: { type: 'OBJECT', properties: { visible: { type: 'BOOLEAN' } }, required: ['visible'] } },
+        { name: 'walk_to', description: 'Walk Xbot smoothly with bipedal footsteps to target (teacher, home, table_left, table_right, ball_red, etc.) or (x, z).', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' } } } },
+        {
+          name: 'improvise_motion',
+          description: 'Improvise whole-body gestures/poses across hips, spine, knees, feet, shoulders, arms, wrists, and fingers (used when no FBX exists or to improvise freely!).',
+          parameters: {
+            type: 'OBJECT',
+            properties: {
+              intent: { type: 'STRING' }, hold: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' },
+              keyframes: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    duration: { type: 'NUMBER' }, crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' },
+                    hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } },
+                    head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } },
+                    left_arm: { type: 'OBJECT', properties: { target: { type: 'STRING' }, palm: { type: 'STRING' }, fingers: { type: 'STRING' } } },
+                    right_arm: { type: 'OBJECT', properties: { target: { type: 'STRING' }, palm: { type: 'STRING' }, fingers: { type: 'STRING' } } },
+                    left_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }, right_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }
+                  }
+                }
+              }
+            },
+            required: ['intent', 'keyframes']
+          }
+        },
+        { name: 'relax_pose', description: 'Return smoothly to relaxed standing pose.', parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'interact_physics', description: 'Physics actions with real BVH finger collision: pick_up (even straight from teacher hand!), shake, place_on_table, place_on_object, hand_to_teacher, toss_to_teacher, push, release.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, object_id: { type: 'STRING' }, target: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['action'] } },
+        { name: 'look_at', description: 'Turn head/neck toward: teacher, teacher_hand, table, sky, floor, rope, or object id.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' } }, required: ['target'] } },
+        { name: 'start_imitation', description: 'Anatomically mirror teacher movements (right=right, left=left) on request.', parameters: { type: 'OBJECT', properties: { clip_name: { type: 'STRING' } }, required: ['clip_name'] } },
+        { name: 'stop_imitation', description: 'Stop imitation, analyze intent/object, and save skill.', parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'play_clip', description: 'Execute a saved skill (grabs required object first if needed).', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, joint_offsets: { type: 'STRING' } }, required: ['name'] } },
+        { name: 'save_lesson', description: 'Save a rule or correction to train.txt.', parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } }
+      ]
+    }];
+
+    function buildSystemInstruction() {
+      const clipNames = Object.keys(repoState.clips).join(', ') || 'none';
+      const fbxNames = APP.fbx?.listAnimations ? APP.fbx.listAnimations().join(', ') : 'scanning...';
+      return [
+        'You are Xbot, an intelligent, visually-aware humanoid robot in VR with a live eye camera, BVH collision, interactive IK handles, and GitHub /assets/*.fbx motion inspiration.',
+        'HOW TO ACT INTELLIGENT:',
+        '1. When asked to perform physical tasks or expressive motions (grab, pickup, wave, kick, dance), check if an .fbx matches via fbx_inspired_action(intent, target_object) — it uses the FBX as human-like motion inspiration while steering your actual hand to the real target with BVH collision. If no FBX matches, IMPROVISE creatively with improvise_motion + interact_physics!',
+        '2. You can TAKE objects straight from the teacher hand (interact_physics("pick_up", object_id)) and can shake, move your wrist, or throw while holding.',
+        '3. If the teacher drags your IK handles (hands, elbows, knees, feet, head, hips) to teach/correct you, acknowledge the adjustment and save the principle with save_lesson.',
+        '4. Follow every lesson in train.txt below:',
+        '--- BEGIN train.txt ---', repoState.trainText || '(empty)', '--- END train.txt ---',
+        `Saved skills: ${clipNames} | Discovered /assets/*.fbx: ${fbxNames}`
+      ].join('\n');
+    }
+
+    function ensureAudioPlaybackCtx() {
+      if (!geminiState.playCtx) { const AC = window.AudioContext || window.webkitAudioContext; geminiState.playCtx = new AC({ sampleRate: 24000 }); }
+      if (geminiState.playCtx.state === 'suspended') geminiState.playCtx.resume();
+    }
+    function stopAllOutputAudio() {
+      for (let i = 0; i < geminiState.activeSources.length; i++) { try { geminiState.activeSources[i].stop(); } catch (_) {} }
+      geminiState.activeSources.length = 0;
+      if (geminiState.playCtx) geminiState.nextPlayTime = geminiState.playCtx.currentTime;
+      APP.ik?.setSpeaking?.(false, 0);
+    }
+    function playPcm24kBase64(b64) {
+      ensureAudioPlaybackCtx();
+      const ctx = geminiState.playCtx, bin = atob(b64), len = bin.length, bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      const sampleCount = Math.floor(len / 2); if (sampleCount === 0) return;
+      const audioBuf = ctx.createBuffer(1, sampleCount, 24000), ch = audioBuf.getChannelData(0), view = new DataView(bytes.buffer);
+      let sumSq = 0;
+      for (let i = 0; i < sampleCount; i++) { const s = view.getInt16(i * 2, true) / 32768; ch[i] = s; sumSq += s * s; }
+      const lvl = Math.min(1, Math.sqrt(sumSq / sampleCount) * 4.5);
+      const src = ctx.createBufferSource(); src.buffer = audioBuf; src.connect(ctx.destination);
+      const now = ctx.currentTime; if (geminiState.nextPlayTime < now + 0.01) geminiState.nextPlayTime = now + 0.03;
+      src.start(geminiState.nextPlayTime); geminiState.nextPlayTime += audioBuf.duration;
+      APP.ik?.setSpeaking?.(true, lvl);
+      geminiState.activeSources.push(src);
+      src.onended = () => { const idx = geminiState.activeSources.indexOf(src); if (idx !== -1) geminiState.activeSources.splice(idx, 1); if (geminiState.activeSources.length === 0) APP.ik?.setSpeaking?.(false, 0); };
+    }
+
+    const WORKLET_CODE = `
+      class Pcm16Downsampler extends AudioWorkletProcessor {
+        constructor() { super(); this.phase = 0; this.chunk = new Int16Array(1600); this.offset = 0; }
+        process(inputs) {
+          const input = inputs[0]; if (!input || !input[0]) return true;
+          const samples = input[0], ratio = sampleRate / 16000;
+          while (this.phase < samples.length) {
+            const idx = Math.floor(this.phase), frac = this.phase - idx, s0 = samples[idx], s1 = idx + 1 < samples.length ? samples[idx + 1] : s0;
+            const val = Math.max(-1, Math.min(1, s0 + (s1 - s0) * frac));
+            this.chunk[this.offset++] = val < 0 ? val * 32768 : val * 32767;
+            if (this.offset >= this.chunk.length) { const out = this.chunk.buffer.slice(0); this.port.postMessage(out, [out]); this.offset = 0; }
+            this.phase += ratio;
+          }
+          this.phase -= samples.length; return true;
+        }
+      }
+      registerProcessor('pcm16-downsampler', Pcm16Downsampler);
+    `;
+    function sendAudioBufferToGemini(arrayBuffer) {
+      if (!geminiState.connected || !geminiState.setupDone || !geminiState.micEnabled || geminiState.ws?.readyState !== WebSocket.OPEN) return;
+      const bytes = new Uint8Array(arrayBuffer); let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      geminiState.ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } } }));
+    }
+    async function startMicrophone() {
+      if (geminiState.micStream) return true;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        geminiState.micStream = stream;
+        const AC = window.AudioContext || window.webkitAudioContext, micCtx = new AC(); geminiState.micCtx = micCtx;
+        if (micCtx.state === 'suspended') await micCtx.resume();
+        const source = micCtx.createMediaStreamSource(stream);
+        if (micCtx.audioWorklet) {
+          const url = URL.createObjectURL(new Blob([WORKLET_CODE], { type: 'application/javascript' }));
+          await micCtx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+          const worklet = new AudioWorkletNode(micCtx, 'pcm16-downsampler');
+          worklet.port.onmessage = (ev) => sendAudioBufferToGemini(ev.data);
+          const silent = micCtx.createGain(); silent.gain.value = 0;
+          source.connect(worklet); worklet.connect(silent); silent.connect(micCtx.destination);
+          geminiState.micNode = worklet;
+        } else {
+          const proc = micCtx.createScriptProcessor(4096, 1, 1); let phase = 0;
+          proc.onaudioprocess = (e) => {
+            const inp = e.inputBuffer.getChannelData(0), ratio = micCtx.sampleRate / 16000, out = new Int16Array(Math.floor(inp.length / ratio) + 1); let n = 0;
+            while (phase < inp.length && n < out.length) { const s = Math.max(-1, Math.min(1, inp[Math.floor(phase)])); out[n++] = s < 0 ? s * 32768 : s * 32767; phase += ratio; }
+            phase -= inp.length; sendAudioBufferToGemini(out.buffer.slice(0, n * 2));
+          };
+          const silent = micCtx.createGain(); silent.gain.value = 0; source.connect(proc); proc.connect(silent); silent.connect(micCtx.destination);
+          geminiState.micNode = proc;
+        }
+        return true;
+      } catch (err) { appendLog('System', `Mic unavailable (${err.message}).`); return false; }
+    }
+
+    async function handleGeminiToolCall(toolCall) {
+      const calls = toolCall.functionCalls || [], functionResponses = [];
+      for (const call of calls) {
+        const args = call.args || {}; let resultObj = { status: 'ok' };
+        if (call.name === 'perceive_world') resultObj = buildWorldPerceptionSnapshot();
+        else if (call.name === 'fbx_inspired_action') {
+          resultObj = APP.fbx ? await APP.fbx.playAsInspiration(args.intent, { objectId: args.target_object, speed: args.speed }) : { found: false, reason: 'fbx.txt not loaded' };
+        } else if (call.name === 'spawn_fbx') {
+          resultObj = APP.fbx ? await APP.fbx.spawnFBX(args.filename, args.x, args.y, args.z) : { ok: false, error: 'fbx.txt not loaded' };
+        } else if (call.name === 'set_ik_handles') {
+          APP.ik?.setHandlesVisible?.(!!args.visible);
+          document.getElementById('desk-ik-btn').textContent = `IK Handles: ${args.visible ? 'ON' : 'OFF'}`;
+          redrawWristPanel(); resultObj = { status: 'ok', visible: !!args.visible };
+        } else if (call.name === 'walk_to') {
+          resultObj = APP.ik?.walkTo ? APP.ik.walkTo(args.x !== undefined ? args.x : args.target, args.z) : { error: 'ik.txt not loaded' };
+        } else if (call.name === 'improvise_motion') {
+          resultObj = APP.ik?.improviseMotion ? APP.ik.improviseMotion(args.intent, args.keyframes, args.loop, args.hold) : { error: 'ik.txt not loaded' };
+        } else if (call.name === 'relax_pose') {
+          APP.ik?.relaxPose?.(); resultObj = { status: 'relaxed' };
+        } else if (call.name === 'interact_physics') {
+          resultObj = APP.ik?.interactPhysics ? APP.ik.interactPhysics(args.action, args.object_id, args.target, args.speed) : { error: 'ik.txt not loaded' };
+        } else if (call.name === 'look_at') {
+          APP.ik?.setLookTarget?.(args.target); resultObj = { status: 'looking_at', target: args.target };
+        } else if (call.name === 'start_imitation') {
+          APP.ik?.startImitation?.(args.clip_name); resultObj = { status: 'imitating', clip_name: args.clip_name };
+        } else if (call.name === 'stop_imitation') {
+          resultObj = APP.ik?.stopImitation ? await APP.ik.stopImitation() : { error: 'ik.txt not loaded' };
+        } else if (call.name === 'play_clip') {
+          resultObj = APP.ik?.playClip ? APP.ik.playClip(args.name, args.speed, args.amplitude, args.joint_offsets) : { error: 'ik.txt not loaded' };
+        } else if (call.name === 'save_lesson') {
+          const res = await appendLesson(args.text, 'gemini_tool');
+          resultObj = res.ok ? { status: 'saved', remote: res.remote, lesson: args.text } : { status: 'saved_locally' };
+        }
+        functionResponses.push({ id: call.id, name: call.name, response: resultObj });
+      }
+      if (geminiState.ws?.readyState === WebSocket.OPEN) geminiState.ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+    }
+
+    function sendTextToGemini(text) {
+      const clean = (text || '').trim(); if (!clean) return; appendLog('You', clean);
+      if (!geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) { appendLog('System', 'Not connected to Gemini 4 Live.'); return; }
+      geminiState.ws.send(JSON.stringify({ realtimeInput: { text: clean } }));
+    }
+
+    async function connectGeminiLive(initialPrompt = '') {
+      saveConfig(); await loadRepoFiles(); ensureAudioPlaybackCtx();
+      const { geminiKey, geminiModel } = getConfig();
+      if (!geminiKey) { statusGeminiEl.textContent = 'Missing Gemini API Key'; statusGeminiEl.className = 'err'; return false; }
+      if (geminiState.ws && (geminiState.ws.readyState === WebSocket.OPEN || geminiState.ws.readyState === WebSocket.CONNECTING)) {
+        if (initialPrompt && geminiState.setupDone) sendTextToGemini(initialPrompt);
+        return true;
+      }
+      await startMicrophone();
+      statusGeminiEl.textContent = 'Connecting...'; statusGeminiEl.className = 'warn';
+      const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(geminiKey)}`;
+      return new Promise((resolve) => {
+        let settled = false; const ws = new WebSocket(wsUrl); geminiState.ws = ws; geminiState.setupDone = false;
+        ws.onopen = () => {
+          geminiState.connected = true;
+          const modelId = geminiModel.startsWith('models/') ? geminiModel : `models/${geminiModel}`;
+          ws.send(JSON.stringify({
+            setup: {
+              model: modelId,
+              generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } } },
+              systemInstruction: { parts: [{ text: buildSystemInstruction() }] },
+              inputAudioTranscription: {}, outputAudioTranscription: {}, tools: GEMINI_TOOLS
+            }
+          }));
+        };
+        ws.onmessage = async (evt) => {
+          const rawText = evt.data instanceof Blob ? await evt.data.text() : evt.data;
+          let msg; try { msg = JSON.parse(rawText); } catch { return; }
+          if (msg.setupComplete !== undefined) {
+            geminiState.setupDone = true; statusGeminiEl.textContent = `Connected (${geminiModel} + Vision)`; statusGeminiEl.className = 'ok';
+            appendLog('System', `Connected to ${geminiModel}.`); drawSubtitleBanner("I'm ready! Talk, pose my IK handles, or play!", 'Xbot (Live)', '#34d399');
+            if (initialPrompt) sendTextToGemini(initialPrompt);
+            if (!settled) { settled = true; resolve(true); }
+            return;
+          }
+          if (msg.toolCall) handleGeminiToolCall(msg.toolCall);
+          const sc = msg.serverContent;
+          if (sc) {
+            if (sc.interrupted) { stopAllOutputAudio(); geminiState.clearSubtitleOnNext = true; }
+            if (sc.inputTranscription?.text?.trim()) appendLog('You', sc.inputTranscription.text.trim());
+            if (sc.outputTranscription?.text) {
+              if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; }
+              geminiState.subtitleBuf += sc.outputTranscription.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini 4 Live)', '#38bdf8');
+            }
+            if (sc.modelTurn?.parts) {
+              for (const p of sc.modelTurn.parts) {
+                if (p.inlineData?.data && (!p.inlineData.mimeType || p.inlineData.mimeType.startsWith('audio/pcm'))) playPcm24kBase64(p.inlineData.data);
+                else if (p.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += p.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini 4 Live)', '#38bdf8'); }
+              }
+            }
+            if (sc.turnComplete) { if (geminiState.subtitleBuf.trim()) appendLog('Xbot', geminiState.subtitleBuf.trim()); geminiState.clearSubtitleOnNext = true; }
+          }
+        };
+        ws.onerror = () => { statusGeminiEl.textContent = 'WebSocket error'; statusGeminiEl.className = 'err'; if (!settled) { settled = true; resolve(false); } };
+        ws.onclose = (ev) => { geminiState.connected = false; geminiState.setupDone = false; stopAllOutputAudio(); statusGeminiEl.textContent = `Closed [${ev.code}]`; statusGeminiEl.className = 'warn'; if (!settled) { settled = true; resolve(false); } };
+      });
+    }
+
+    function toggleMic() {
+      geminiState.micEnabled = !geminiState.micEnabled;
+      document.getElementById('desk-mic-btn').textContent = `Mic: ${geminiState.micEnabled ? 'ON' : 'OFF'}`;
+      redrawWristPanel();
+    }
+
+    /* =========================================================================
+       11. DESKTOP MOUSE DRAG (OBJECTS, ROPE & IK HANDLES!) & UI HANDLERS
        ========================================================================= */
     const raycaster = new THREE.Raycaster(), pointerNDC = new THREE.Vector2(), dragPlane = new THREE.Plane(), dragPoint = new THREE.Vector3();
-    const mouseGrab = { obj: null, ropeIdx: -1, offset: new THREE.Vector3(), lastPos: new THREE.Vector3(), vel: new THREE.Vector3() };
+    const mouseGrab = { ikHandle: null, obj: null, ropeIdx: -1, offset: new THREE.Vector3(), lastPos: new THREE.Vector3(), vel: new THREE.Vector3() };
     function setPointer(e) { pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1; pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1; }
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
       if (renderer.xr.isPresenting || e.button !== 0) return;
       setPointer(e); raycaster.setFromCamera(pointerNDC, camera);
+      // 1. Check IK Handle click first
+      if (APP.ik?.raycastHandles) {
+        const hitHandle = APP.ik.raycastHandles(raycaster);
+        if (hitHandle) {
+          mouseGrab.ikHandle = hitHandle; orbitControls.enabled = false;
+          _v1.copy(camera.position).sub(hitHandle.mesh.position).normalize();
+          dragPlane.setFromNormalAndCoplanarPoint(_v1, hitHandle.mesh.position);
+          return;
+        }
+      }
       const hits = raycaster.intersectObjects(rigidObjects.map((o) => o.mesh), false);
       if (hits.length > 0) {
         const obj = rigidObjects.find((o) => o.mesh === hits[0].object);
@@ -2388,16 +1289,18 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
       }
     });
     window.addEventListener('pointermove', (e) => {
-      if (renderer.xr.isPresenting || (!mouseGrab.obj && mouseGrab.ropeIdx === -1)) return;
+      if (renderer.xr.isPresenting || (!mouseGrab.ikHandle && !mouseGrab.obj && mouseGrab.ropeIdx === -1)) return;
       setPointer(e); raycaster.setFromCamera(pointerNDC, camera);
       if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
-        if (mouseGrab.obj) {
+        if (mouseGrab.ikHandle) { APP.ik?.moveHandle?.(mouseGrab.ikHandle, dragPoint, null); }
+        else if (mouseGrab.obj) {
           _v1.copy(dragPoint).add(mouseGrab.offset); _v1.y = Math.max(0.05, _v1.y);
           mouseGrab.vel.subVectors(_v1, mouseGrab.lastPos).multiplyScalar(30); mouseGrab.lastPos.copy(_v1); mouseGrab.obj.mesh.position.copy(_v1);
         } else { dragPoint.y = Math.max(ROPE_RADIUS, dragPoint.y); ropePos[mouseGrab.ropeIdx].copy(dragPoint); ropePrev[mouseGrab.ropeIdx].copy(dragPoint); }
       }
     });
     window.addEventListener('pointerup', () => {
+      if (mouseGrab.ikHandle) { APP.ik?.releaseHandle?.(mouseGrab.ikHandle); mouseGrab.ikHandle = null; }
       if (mouseGrab.obj) {
         const spd = mouseGrab.vel.length(); if (spd > 4.5) mouseGrab.vel.multiplyScalar(4.5 / spd);
         mouseGrab.obj.physics.vel.copy(mouseGrab.vel); mouseGrab.obj.physics.enabled = true;
@@ -2411,6 +1314,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     const topBarDesktop = document.getElementById('top-bar-desktop'), desktopHud = document.getElementById('desktop-hud'), deskTextInput = document.getElementById('desk-text-input'), setupTextMsg = document.getElementById('setup-text-msg');
 
     document.getElementById('setup-send-btn').addEventListener('click', async () => { const msg = setupTextMsg.value.trim(); const ok = await connectGeminiLive(msg); if (ok && msg) setupTextMsg.value = ''; });
+    document.getElementById('desk-ik-btn').addEventListener('click', () => { const on = APP.ik?.toggleHandles?.(); document.getElementById('desk-ik-btn').textContent = `IK Handles: ${on ? 'ON' : 'OFF'}`; redrawWristPanel(); });
     document.getElementById('desk-mic-btn').addEventListener('click', toggleMic);
     document.getElementById('desk-save-btn').addEventListener('click', () => appendLesson(repoState.lastLesson || 'Teacher saved session checkpoint', 'manual_save'));
     document.getElementById('desk-send-btn').addEventListener('click', () => { sendTextToGemini(deskTextInput.value); deskTextInput.value = ''; });
@@ -2424,8 +1328,7 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
     checkXRSupport();
 
     enterVrBtn.addEventListener('click', async () => {
-      enterVrBtn.disabled = true;
-      await connectGeminiLive(setupTextMsg.value.trim());
+      enterVrBtn.disabled = true; await connectGeminiLive(setupTextMsg.value.trim());
       try {
         const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['hand-tracking', 'local-floor'] });
         session.addEventListener('end', () => {
@@ -2436,30 +1339,19 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
         });
         await renderer.xr.setSession(session);
         setupOverlay.classList.add('hidden'); topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active');
-      } catch (err) { enterVrBtn.disabled = false; statusMsgEl.textContent = `Could not start VR: ${err.message}`; }
+      } catch (err) { enterVrBtn.disabled = false; statusMsgEl.textContent = `Could not start VR session: ${err.message}`; }
     });
-
-    desktopBtn.addEventListener('click', async () => {
-      setupOverlay.classList.add('hidden'); topBarDesktop.classList.add('active'); desktopHud.classList.add('active');
-      await connectGeminiLive(setupTextMsg.value.trim());
-    });
-    document.getElementById('exit-desktop-btn').addEventListener('click', () => {
-      topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active'); setupOverlay.classList.remove('hidden');
-    });
-    window.addEventListener('resize', () => {
-      if (renderer.xr.isPresenting) return;
-      camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
-    });
+    desktopBtn.addEventListener('click', async () => { setupOverlay.classList.add('hidden'); topBarDesktop.classList.add('active'); desktopHud.classList.add('active'); await connectGeminiLive(setupTextMsg.value.trim()); });
+    document.getElementById('exit-desktop-btn').addEventListener('click', () => { topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active'); setupOverlay.classList.remove('hidden'); });
+    window.addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
 
     /* =========================================================================
-       15. MAIN 72 FPS RENDER & SIMULATION LOOP
+       12. MAIN 72 FPS LOOP
        ========================================================================= */
     let prevTimeMs = performance.now();
-
     renderer.setAnimationLoop((nowMs) => {
       const dt = Math.min((nowMs - prevTimeMs) * 0.001, 0.05);
       prevTimeMs = nowMs;
-      const elapsedSec = nowMs * 0.001;
 
       if (renderer.xr.isPresenting) {
         const xrCam = renderer.xr.getCamera();
@@ -2473,10 +1365,9 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
       }
 
       for (const hook of APP.frameHooks) {
-        try { hook(dt, nowMs); } catch (e) { console.error('hand.txt hook error:', e); }
+        try { hook(dt, nowMs); } catch (e) { console.error('Module hook error:', e); }
       }
 
-      updateFullBodyRobot(dt, elapsedSec, nowMs);
       updateRigidPhysics(dt, nowMs);
       updateRopePhysics(dt);
       updateRopeVisuals();
@@ -2487,4 +1378,3 @@ your repo alongside hand.txt, train.txt, and assets/arms.glb).
   </script>
 </body>
 </html>
-
