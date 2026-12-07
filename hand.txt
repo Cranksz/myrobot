@@ -1,6 +1,8 @@
+
+
 /* ======================================================================
- * hand.txt — Cleaned Realistic BVH Hand/Finger Physics & ./assets/arms.glb Driver
- * Plugs into window.APP exposed by index.html
+ * hand.txt — Realistic BVH Hand/Finger Physics, ./assets/arms.glb Driver,
+ *   & Shared BVH Surface/Handover Bridge for Xbot
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -68,18 +70,13 @@
   // ====================================================================
   function detectSide(name) {
     const s = String(name || '');
-    const hasLeftWord = /left/i.test(s);
-    const hasRightWord = /right/i.test(s);
+    const hasLeftWord = /left/i.test(s), hasRightWord = /right/i.test(s);
     if (hasLeftWord && !hasRightWord) return 'left';
     if (hasRightWord && !hasLeftWord) return 'right';
-
-    const hasSepL = /(^|[_\.\-:\s])l([_\.\-:\s\d]|$)/i.test(s);
-    const hasSepR = /(^|[_\.\-:\s])r([_\.\-:\s\d]|$)/i.test(s);
+    const hasSepL = /(^|[_\.\-:\s])l([_\.\-:\s\d]|$)/i.test(s), hasSepR = /(^|[_\.\-:\s])r([_\.\-:\s\d]|$)/i.test(s);
     if (hasSepL && !hasSepR) return 'left';
     if (hasSepR && !hasSepL) return 'right';
-
-    const hasCamelL = /[a-z0-9]L([A-Z_\.\-\d]|$)/.test(s);
-    const hasCamelR = /[a-z0-9]R([A-Z_\.\-\d]|$)/.test(s);
+    const hasCamelL = /[a-z0-9]L([A-Z_\.\-\d]|$)/.test(s), hasCamelR = /[a-z0-9]R([A-Z_\.\-\d]|$)/.test(s);
     if (hasCamelL && !hasCamelR) return 'left';
     if (hasCamelR && !hasCamelL) return 'right';
     return null;
@@ -93,28 +90,12 @@
     return /(tip|end|nub|distal.?end)$/i.test(cleaned);
   }
 
-  function getBoneDepth(bone) {
-    let d = 0, cur = bone.parent;
-    while (cur) { d++; cur = cur.parent; }
-    return d;
-  }
-
-  function isDescendantOf(child, ancestor) {
-    let cur = child?.parent;
-    while (cur) {
-      if (cur === ancestor) return true;
-      cur = cur.parent;
-    }
-    return false;
-  }
+  function getBoneDepth(bone) { let d = 0, cur = bone.parent; while (cur) { d++; cur = cur.parent; } return d; }
+  function isDescendantOf(child, ancestor) { let cur = child?.parent; while (cur) { if (cur === ancestor) return true; cur = cur.parent; } return false; }
 
   function mapSideRig(allBones, side) {
-    const sideBones = allBones
-      .filter((b) => detectSide(b.name) === side)
-      .sort((a, b) => getBoneDepth(a) - getBoneDepth(b));
-
+    const sideBones = allBones.filter((b) => detectSide(b.name) === side).sort((a, b) => getBoneDepth(a) - getBoneDepth(b));
     if (!sideBones.length) return null;
-
     const findOne = (re, excludeRe) => sideBones.find((b) => re.test(b.name) && (!excludeRe || !excludeRe.test(b.name))) || null;
 
     let hand = findOne(/hand|wrist|palm/i, /thumb|index|middle|ring|pinky|little|finger|metacarpal|proximal|intermediate|distal|phalanx|twist/i);
@@ -123,58 +104,29 @@
     const foreTwist = findOne(/(fore.?arm|lower.?arm|wrist).*twist|twist.*(fore|lower|wrist)/i, null);
     let clavicle = findOne(/clavicle|collar|shoulder/i, /fore|lower|hand|wrist|twist/i);
 
-    if (!foreArm && hand && hand.parent?.isBone && detectSide(hand.parent.name) === side && !/twist/i.test(hand.parent.name)) {
-      foreArm = hand.parent;
-    }
+    if (!foreArm && hand && hand.parent?.isBone && detectSide(hand.parent.name) === side && !/twist/i.test(hand.parent.name)) foreArm = hand.parent;
     if (!upperArm && foreArm && foreArm.parent?.isBone && detectSide(foreArm.parent.name) === side && !/spine|chest|neck|head|pelvis|hips|twist/i.test(foreArm.parent.name)) {
-      if (!/clavicle|collar/i.test(foreArm.parent.name)) {
-        upperArm = foreArm.parent;
-        if (upperArm === clavicle) clavicle = null;
-      }
+      if (!/clavicle|collar/i.test(foreArm.parent.name)) { upperArm = foreArm.parent; if (upperArm === clavicle) clavicle = null; }
     }
-    if (clavicle && upperArm && !isDescendantOf(upperArm, clavicle)) {
-      clavicle = null;
-    }
+    if (clavicle && upperArm && !isDescendantOf(upperArm, clavicle)) clavicle = null;
 
     const fingerMap = {};
     const fingerPatterns = { thumb: /thumb/i, index: /index/i, middle: /middle/i, ring: /ring/i, pinky: /pinky|little/i };
     for (const [fKey, fRe] of Object.entries(fingerPatterns)) {
-      fingerMap[fKey] = sideBones
-        .filter((b) => fRe.test(b.name) && !isTipBoneName(b.name))
-        .sort((a, b) => getBoneDepth(a) - getBoneDepth(b))
-        .slice(0, 5);
+      fingerMap[fKey] = sideBones.filter((b) => fRe.test(b.name) && !isTipBoneName(b.name)).sort((a, b) => getBoneDepth(a) - getBoneDepth(b)).slice(0, 5);
     }
-
     if (!Object.values(fingerMap).some((a) => a.length)) {
-      const bipedKeys = [
-        ['thumb', /finger.?0([^0-9]|$)/i],
-        ['index', /finger.?1([^0-9]|$)/i],
-        ['middle', /finger.?2([^0-9]|$)/i],
-        ['ring', /finger.?3([^0-9]|$)/i],
-        ['pinky', /finger.?4([^0-9]|$)/i]
-      ];
-      for (const [fKey, fRe] of bipedKeys) {
-        fingerMap[fKey] = sideBones
-          .filter((b) => fRe.test(b.name) && !isTipBoneName(b.name))
-          .sort((a, b) => getBoneDepth(a) - getBoneDepth(b))
-          .slice(0, 5);
-      }
+      [['thumb', /finger.?0([^0-9]|$)/i], ['index', /finger.?1([^0-9]|$)/i], ['middle', /finger.?2([^0-9]|$)/i], ['ring', /finger.?3([^0-9]|$)/i], ['pinky', /finger.?4([^0-9]|$)/i]]
+        .forEach(([fKey, fRe]) => { fingerMap[fKey] = sideBones.filter((b) => fRe.test(b.name) && !isTipBoneName(b.name)).sort((a, b) => getBoneDepth(a) - getBoneDepth(b)).slice(0, 5); });
     }
-
     if (!hand && !upperArm && !Object.values(fingerMap).some((a) => a.length)) return null;
 
     return {
-      side, clavicle, upperArm, foreArm, foreTwist, hand,
-      fingers: fingerMap, fingerStartOffset: {},
+      side, clavicle, upperArm, foreArm, foreTwist, hand, fingers: fingerMap, fingerStartOffset: {},
       upperLen: 0.28, foreLen: 0.25, clavLen: 0,
-      restClavOffset: new THREE.Vector3(),
-      restUpperPosLocal: new THREE.Vector3(),
-      restForePosLocal: new THREE.Vector3(),
-      restUpperScale: new THREE.Vector3(1, 1, 1),
-      restForeScale: new THREE.Vector3(1, 1, 1),
-      prevForeRoll: 0,
-      hasPrevForeRoll: false,
-      cal: {}
+      restClavOffset: new THREE.Vector3(), restUpperPosLocal: new THREE.Vector3(), restForePosLocal: new THREE.Vector3(),
+      restUpperScale: new THREE.Vector3(1, 1, 1), restForeScale: new THREE.Vector3(1, 1, 1),
+      prevForeRoll: 0, hasPrevForeRoll: false, cal: {}
     };
   }
 
@@ -182,138 +134,82 @@
   // 2. AUTO-SCALE, MESH-THICKNESS & REST-POSE CALIBRATION
   // ====================================================================
   function makeBasisQuat(xAxis, yAxis, zAxis) {
-    const m = new THREE.Matrix4().makeBasis(
-      xAxis.clone().normalize(), yAxis.clone().normalize(), zAxis.clone().normalize()
-    );
+    const m = new THREE.Matrix4().makeBasis(xAxis.clone().normalize(), yAxis.clone().normalize(), zAxis.clone().normalize());
     return new THREE.Quaternion().setFromRotationMatrix(m);
   }
 
   function normalizeArmScaleSafely(root, rigL, rigR) {
     root.updateMatrixWorld(true);
-    const rig = (rigL?.upperArm && rigL?.foreArm && rigL?.hand) ? rigL
-      : ((rigR?.upperArm && rigR?.foreArm && rigR?.hand) ? rigR : null);
-
+    const rig = (rigL?.upperArm && rigL?.foreArm && rigL?.hand) ? rigL : ((rigR?.upperArm && rigR?.foreArm && rigR?.hand) ? rigR : null);
     let factor = 1.0, reason = '1:1 meters';
     if (rig) {
       const pU = new THREE.Vector3(), pF = new THREE.Vector3(), pH = new THREE.Vector3();
       rig.upperArm.getWorldPosition(pU); rig.foreArm.getWorldPosition(pF); rig.hand.getWorldPosition(pH);
       const span = pU.distanceTo(pF) + pF.distanceTo(pH);
-      if (span > 0.001 && (span < 0.34 || span > 0.85)) {
-        factor = THREE.MathUtils.clamp(0.56 / span, 0.0005, 200.0);
-        reason = `armSpan=${span.toFixed(3)} -> scaled ${factor.toFixed(4)}x`;
-      }
+      if (span > 0.001 && (span < 0.34 || span > 0.85)) { factor = THREE.MathUtils.clamp(0.56 / span, 0.0005, 200.0); reason = `scaled ${factor.toFixed(3)}x`; }
     } else {
       const box = new THREE.Box3().setFromObject(root);
       if (!box.isEmpty()) {
-        const size = new THREE.Vector3(); box.getSize(size);
-        const maxDim = Math.max(size.x, size.y, size.z);
-        if (maxDim > 2.4 || maxDim < 0.20) {
-          factor = THREE.MathUtils.clamp(1.30 / maxDim, 0.0005, 200.0);
-          reason = `bboxMax=${maxDim.toFixed(3)} -> scaled ${factor.toFixed(4)}x`;
-        }
+        const size = new THREE.Vector3(); box.getSize(size); const maxDim = Math.max(size.x, size.y, size.z);
+        if (maxDim > 2.4 || maxDim < 0.20) { factor = THREE.MathUtils.clamp(1.30 / maxDim, 0.0005, 200.0); reason = `scaled ${factor.toFixed(3)}x`; }
       }
     }
-
-    if (Math.abs(factor - 1.0) > 0.01) {
-      root.scale.multiplyScalar(factor);
-      root.updateMatrixWorld(true);
-    }
-
+    if (Math.abs(factor - 1.0) > 0.01) { root.scale.multiplyScalar(factor); root.updateMatrixWorld(true); }
     const checkBox = new THREE.Box3().setFromObject(root);
     if (!checkBox.isEmpty()) {
-      const sz = new THREE.Vector3(); checkBox.getSize(sz);
-      const md = Math.max(sz.x, sz.y, sz.z);
-      if (md > 2.6) {
-        const clampF = 1.45 / md;
-        root.scale.multiplyScalar(clampF);
-        root.updateMatrixWorld(true);
-        reason += ` (clamped ${clampF.toFixed(3)}x)`;
-      }
+      const sz = new THREE.Vector3(); checkBox.getSize(sz); const md = Math.max(sz.x, sz.y, sz.z);
+      if (md > 2.6) { root.scale.multiplyScalar(1.45 / md); root.updateMatrixWorld(true); }
     }
     return reason;
   }
 
   function measureFingerMeshDimensions(root, rig, wp) {
-    const boneSet = new Set();
-    const boneSegMap = new Map();
-
+    const boneSet = new Set(), boneSegMap = new Map();
     for (const [fKey, bones] of Object.entries(rig.fingers)) {
       const calList = rig.cal.fingers[fKey] || [];
       for (let i = 0; i < bones.length; i++) {
-        const b = bones[i], cal = calList[i];
-        if (!b || !cal) continue;
-        boneSet.add(b);
-        const origin = wp(b);
-        const wq = new THREE.Quaternion(); b.getWorldQuaternion(wq);
-        const dirW = cal.dirLocal.clone().applyQuaternion(wq).normalize();
-        boneSegMap.set(b, {
-          origin, dirW, segLen: cal.segLen, isLast: i === bones.length - 1, rads: [], maxProj: 0
-        });
+        const b = bones[i], cal = calList[i]; if (!b || !cal) continue;
+        boneSet.add(b); const origin = wp(b), wq = new THREE.Quaternion(); b.getWorldQuaternion(wq);
+        boneSegMap.set(b, { origin, dirW: cal.dirLocal.clone().applyQuaternion(wq).normalize(), segLen: cal.segLen, isLast: i === bones.length - 1, rads: [], maxProj: 0 });
       }
     }
     if (!boneSet.size) return;
-
     const vTmp = new THREE.Vector3(), diffTmp = new THREE.Vector3();
     root.updateMatrixWorld(true);
-
     root.traverse((m) => {
       if (!m.isMesh || !m.geometry?.attributes?.position) return;
-      const pos = m.geometry.attributes.position, vertCount = pos.count;
-      const stride = vertCount > 9000 ? Math.ceil(vertCount / 9000) : 1;
-
+      const pos = m.geometry.attributes.position, vertCount = pos.count, stride = vertCount > 9000 ? Math.ceil(vertCount / 9000) : 1;
       if (m.isSkinnedMesh && m.skeleton && m.geometry.attributes.skinIndex && m.geometry.attributes.skinWeight) {
-        const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight, skBones = m.skeleton.bones;
-        const idxMap = new Map();
+        const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight, skBones = m.skeleton.bones, idxMap = new Map();
         for (let bi = 0; bi < skBones.length; bi++) if (boneSet.has(skBones[bi])) idxMap.set(bi, boneSegMap.get(skBones[bi]));
         if (!idxMap.size) return;
-
         for (let v = 0; v < vertCount; v += stride) {
           let bestBi = -1, bestW = 0.48;
           const w0 = sw.getX(v), w1 = sw.getY(v), w2 = sw.getZ(v), w3 = sw.getW(v);
-          if (w0 > bestW) { bestW = w0; bestBi = si.getX(v); }
-          if (w1 > bestW) { bestW = w1; bestBi = si.getY(v); }
-          if (w2 > bestW) { bestW = w2; bestBi = si.getZ(v); }
-          if (w3 > bestW) { bestW = w3; bestBi = si.getW(v); }
+          if (w0 > bestW) { bestW = w0; bestBi = si.getX(v); } if (w1 > bestW) { bestW = w1; bestBi = si.getY(v); }
+          if (w2 > bestW) { bestW = w2; bestBi = si.getZ(v); } if (w3 > bestW) { bestW = w3; bestBi = si.getW(v); }
           const rec = idxMap.get(bestBi); if (!rec) continue;
-          vTmp.fromBufferAttribute(pos, v).applyMatrix4(m.matrixWorld);
-          diffTmp.subVectors(vTmp, rec.origin);
-          const proj = diffTmp.dot(rec.dirW);
-          if (proj < 0.002 || proj > rec.segLen * (rec.isLast ? 1.65 : 0.95)) continue;
+          vTmp.fromBufferAttribute(pos, v).applyMatrix4(m.matrixWorld); diffTmp.subVectors(vTmp, rec.origin);
+          const proj = diffTmp.dot(rec.dirW); if (proj < 0.002 || proj > rec.segLen * (rec.isLast ? 1.65 : 0.95)) continue;
           const perpSq = diffTmp.lengthSq() - proj * proj;
-          if (perpSq > 0 && perpSq < 0.016 * 0.016) {
-            if (proj <= rec.segLen * 0.98) rec.rads.push(Math.sqrt(perpSq));
-            if (proj > rec.maxProj) rec.maxProj = proj;
-          }
+          if (perpSq > 0 && perpSq < 0.016 * 0.016) { if (proj <= rec.segLen * 0.98) rec.rads.push(Math.sqrt(perpSq)); if (proj > rec.maxProj) rec.maxProj = proj; }
         }
       } else if (m.parent?.isBone && boneSet.has(m.parent)) {
         const rec = boneSegMap.get(m.parent);
         for (let v = 0; v < vertCount; v += stride) {
-          vTmp.fromBufferAttribute(pos, v).applyMatrix4(m.matrixWorld);
-          diffTmp.subVectors(vTmp, rec.origin);
-          const proj = diffTmp.dot(rec.dirW);
-          if (proj < 0.002 || proj > rec.segLen * (rec.isLast ? 1.65 : 0.95)) continue;
+          vTmp.fromBufferAttribute(pos, v).applyMatrix4(m.matrixWorld); diffTmp.subVectors(vTmp, rec.origin);
+          const proj = diffTmp.dot(rec.dirW); if (proj < 0.002 || proj > rec.segLen * (rec.isLast ? 1.65 : 0.95)) continue;
           const perpSq = diffTmp.lengthSq() - proj * proj;
-          if (perpSq > 0 && perpSq < 0.016 * 0.016) {
-            if (proj <= rec.segLen * 0.98) rec.rads.push(Math.sqrt(perpSq));
-            if (proj > rec.maxProj) rec.maxProj = proj;
-          }
+          if (perpSq > 0 && perpSq < 0.016 * 0.016) { if (proj <= rec.segLen * 0.98) rec.rads.push(Math.sqrt(perpSq)); if (proj > rec.maxProj) rec.maxProj = proj; }
         }
       }
     });
-
     for (const [fKey, bones] of Object.entries(rig.fingers)) {
       const calList = rig.cal.fingers[fKey] || [];
       for (let i = 0; i < bones.length; i++) {
-        const cal = calList[i], rec = boneSegMap.get(bones[i]);
-        if (!cal || !rec) continue;
-        if (rec.rads.length >= 6) {
-          rec.rads.sort((a, b) => a - b);
-          const p75 = rec.rads[Math.min(rec.rads.length - 1, Math.floor(rec.rads.length * 0.75))];
-          cal.segRad = THREE.MathUtils.clamp(p75, 0.0065, 0.0125);
-        }
-        if (rec.isLast && rec.maxProj > cal.segLen && rec.maxProj < 0.046) {
-          cal.segLen = THREE.MathUtils.clamp(rec.maxProj * 0.94, cal.segLen, 0.044);
-        }
+        const cal = calList[i], rec = boneSegMap.get(bones[i]); if (!cal || !rec) continue;
+        if (rec.rads.length >= 6) { rec.rads.sort((a, b) => a - b); cal.segRad = THREE.MathUtils.clamp(rec.rads[Math.min(rec.rads.length - 1, Math.floor(rec.rads.length * 0.75))], 0.0065, 0.0125); }
+        if (rec.isLast && rec.maxProj > cal.segLen && rec.maxProj < 0.046) cal.segLen = THREE.MathUtils.clamp(rec.maxProj * 0.94, cal.segLen, 0.044);
       }
     }
   }
@@ -321,7 +217,6 @@
   function calibrateRig(rig) {
     if (!rig) return;
     armState.root.updateMatrixWorld(true);
-
     const wp = (b) => { const v = new THREE.Vector3(); if (b) b.getWorldPosition(v); return v; };
     const wq = (b) => { const q = new THREE.Quaternion(); if (b) b.getWorldQuaternion(q); return q; };
 
@@ -330,38 +225,25 @@
     if (rig.clavicle && rig.upperArm) { rig.restClavOffset.copy(wp(rig.upperArm)).sub(wp(rig.clavicle)); rig.clavLen = rig.restClavOffset.length(); }
     if (rig.upperArm && rig.foreArm) rig.upperLen = THREE.MathUtils.clamp(wp(rig.upperArm).distanceTo(wp(rig.foreArm)), 0.14, 0.44);
     if (rig.foreArm && rig.hand) rig.foreLen = THREE.MathUtils.clamp(wp(rig.foreArm).distanceTo(wp(rig.hand)), 0.14, 0.42);
-
     const handPos = rig.hand ? wp(rig.hand) : new THREE.Vector3();
 
     for (const fKey of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
-      const bones = rig.fingers[fKey] || [];
-      if (!bones.length) continue;
+      const bones = rig.fingers[fKey] || []; if (!bones.length) continue;
       if (fKey !== 'thumb') {
-        const d0 = wp(bones[0]).distanceTo(handPos);
-        const isMetaByName = /meta|carpal|palm|00/i.test(bones[0].name);
-        const isProxByName = /prox|0?1$/i.test(bones[0].name);
+        const d0 = wp(bones[0]).distanceTo(handPos), isMetaByName = /meta|carpal|palm|00/i.test(bones[0].name), isProxByName = /prox|0?1$/i.test(bones[0].name);
         if (bones.length >= 5) { rig.fingers[fKey] = bones.slice(0, 4); rig.fingerStartOffset[fKey] = 0; }
         else if (bones.length === 4) {
-          const seg0 = wp(bones[1]).distanceTo(wp(bones[0])), seg1 = wp(bones[2]).distanceTo(wp(bones[1]));
-          const lastHasChildBone = !!bones[3].children?.some((c) => c.isBone);
-          const isMixamoStyle = !isMetaByName && (isProxByName || (!lastHasChildBone && d0 > 0.042 && d0 > seg0 * 0.92 && seg0 >= seg1 * 0.9));
-          if (isMixamoStyle) { rig.fingers[fKey] = bones.slice(0, 3); rig.fingerStartOffset[fKey] = 1; }
+          const seg0 = wp(bones[1]).distanceTo(wp(bones[0])), seg1 = wp(bones[2]).distanceTo(wp(bones[1])), lastHasChildBone = !!bones[3].children?.some((c) => c.isBone);
+          if (!isMetaByName && (isProxByName || (!lastHasChildBone && d0 > 0.042 && d0 > seg0 * 0.92 && seg0 >= seg1 * 0.9))) { rig.fingers[fKey] = bones.slice(0, 3); rig.fingerStartOffset[fKey] = 1; }
           else { rig.fingers[fKey] = bones.slice(0, 4); rig.fingerStartOffset[fKey] = 0; }
-        } else if (bones.length === 3) {
-          rig.fingerStartOffset[fKey] = isMetaByName ? 0 : 1;
-        } else {
-          rig.fingerStartOffset[fKey] = 1;
-        }
-      } else {
-        if (bones.length >= 4) rig.fingers[fKey] = bones.slice(0, 3);
-        rig.fingerStartOffset[fKey] = 0;
-      }
+        } else if (bones.length === 3) rig.fingerStartOffset[fKey] = isMetaByName ? 0 : 1;
+        else rig.fingerStartOffset[fKey] = 1;
+      } else { if (bones.length >= 4) rig.fingers[fKey] = bones.slice(0, 3); rig.fingerStartOffset[fKey] = 0; }
     }
 
     const idxKey = (rig.fingerStartOffset.index ?? 1) === 0 && rig.fingers.index?.[1] ? 1 : 0;
     const midKey = (rig.fingerStartOffset.middle ?? 1) === 0 && rig.fingers.middle?.[1] ? 1 : 0;
     const pnkKey = (rig.fingerStartOffset.pinky ?? 1) === 0 && rig.fingers.pinky?.[1] ? 1 : 0;
-
     const midBase = rig.fingers.middle?.[midKey] ? wp(rig.fingers.middle[midKey]) : (rig.fingers.index?.[idxKey] ? wp(rig.fingers.index[idxKey]) : handPos.clone().add(new THREE.Vector3(0, 0, -0.08)));
     const idxBase = rig.fingers.index?.[idxKey] ? wp(rig.fingers.index[idxKey]) : midBase.clone();
     const pnkBase = rig.fingers.pinky?.[pnkKey] ? wp(rig.fingers.pinky[pnkKey]) : midBase.clone().add(new THREE.Vector3(rig.side === 'left' ? -0.04 : 0.04, 0, 0));
@@ -371,11 +253,9 @@
     const dorsal = rig.side === 'left' ? new THREE.Vector3().crossVectors(across, fwd).normalize() : new THREE.Vector3().crossVectors(fwd, across).normalize();
     const xrZ = fwd.clone().negate(), xrX = new THREE.Vector3().crossVectors(dorsal, xrZ).normalize();
     const qXRRestHand = makeBasisQuat(xrX, dorsal, xrZ), invQXRRestHand = qXRRestHand.clone().invert();
-
     if (rig.hand) rig.cal.handOffset = invQXRRestHand.clone().multiply(wq(rig.hand));
 
     const safeUpForDir = (dirW, prefUp) => (Math.abs(prefUp.dot(dirW)) < 0.92 ? prefUp : (Math.abs(dirW.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1)));
-
     if (rig.clavicle && rig.upperArm && rig.clavLen > 1e-4) {
       const dirW = wp(rig.upperArm).sub(wp(rig.clavicle)).normalize(), upW = safeUpForDir(dirW, new THREE.Vector3(0, 1, 0));
       rig.cal.clavDirLocal = dirW.clone().applyQuaternion(wq(rig.clavicle).invert()).normalize();
@@ -406,11 +286,7 @@
         d0.normalize(); thumbDirRest.copy(d0);
         if (tBones.length >= 3) {
           const d1 = wp(tBones[2]).sub(wp(tBones[1]));
-          if (d1.lengthSq() > 1e-6) {
-            d1.normalize();
-            const bend = d1.clone().addScaledVector(d0, -d1.dot(d0));
-            if (bend.length() > 0.14) { const candUp = bend.negate().normalize(); if (candUp.dot(thumbUpRest) > 0.1) thumbUpRest.copy(candUp); }
-          }
+          if (d1.lengthSq() > 1e-6) { d1.normalize(); const bend = d1.clone().addScaledVector(d0, -d1.dot(d0)); if (bend.length() > 0.14) { const candUp = bend.negate().normalize(); if (candUp.dot(thumbUpRest) > 0.1) thumbUpRest.copy(candUp); } }
         }
       }
     }
@@ -420,20 +296,17 @@
     rig.cal.fingers = {};
     for (const [fKey, bones] of Object.entries(rig.fingers)) {
       rig.cal.fingers[fKey] = [];
-      const fingerDorsal = fKey === 'thumb' ? thumbUpRest : dorsal;
-      const startOff = rig.fingerStartOffset[fKey] ?? 0, knk = startOff === 0 ? 1 : 0;
+      const fingerDorsal = fKey === 'thumb' ? thumbUpRest : dorsal, startOff = rig.fingerStartOffset[fKey] ?? 0, knk = startOff === 0 ? 1 : 0;
       let prevSegDir = fwd.clone();
       for (let i = 0; i < bones.length; i++) {
         const b = bones[i], nextB = bones[i + 1] || b.children?.find((c) => c.isBone) || null;
-        let segVec = nextB ? wp(nextB).sub(wp(b)) : prevSegDir.clone().multiplyScalar(0.024);
-        let segLen = segVec.length();
+        let segVec = nextB ? wp(nextB).sub(wp(b)) : prevSegDir.clone().multiplyScalar(0.024), segLen = segVec.length();
         if (segLen < 0.006) { segLen = 0.024; segVec = prevSegDir.clone(); } else segVec.divideScalar(segLen);
         prevSegDir.copy(segVec);
         const upW = safeUpForDir(segVec, fingerDorsal), invQ = wq(b).invert();
         const defRad = fKey === 'thumb' ? (i === 0 ? 0.0105 : (i === 1 ? 0.0092 : 0.0082)) : (i <= knk ? 0.0096 : (i === bones.length - 1 ? 0.0078 : 0.0086));
         rig.cal.fingers[fKey].push({
-          dirLocal: segVec.clone().applyQuaternion(invQ).normalize(),
-          upLocal: upW.clone().applyQuaternion(invQ).normalize(),
+          dirLocal: segVec.clone().applyQuaternion(invQ).normalize(), upLocal: upW.clone().applyQuaternion(invQ).normalize(),
           segLen: THREE.MathUtils.clamp(segLen, 0.014, 0.075), segRad: defRad
         });
       }
@@ -458,8 +331,7 @@
     if (!Number.isFinite(wp.x) || !Number.isFinite(wp.y) || !Number.isFinite(wp.z) || (wp.lengthSq() < 1e-6 && armState.trackWatch[side].lostFrames > 0)) {
       armState.trackWatch[side].lostFrames++; armState.smoothRaw[side].init = false; return false;
     }
-    const w = armState.trackWatch[side];
-    const posDelta = wp.distanceToSquared(w.lastPos), quatDelta = 1.0 - Math.abs(wq.dot(w.lastQuat));
+    const w = armState.trackWatch[side], posDelta = wp.distanceToSquared(w.lastPos), quatDelta = 1.0 - Math.abs(wq.dot(w.lastQuat));
     w.lastPos.copy(wp); w.lastQuat.copy(wq);
     if (posDelta < 1e-10 && quatDelta < 1e-9) w.staleFrames++; else w.staleFrames = 0;
     if (w.staleFrames > 8) { w.lostFrames++; armState.smoothRaw[side].init = false; return false; }
@@ -482,7 +354,7 @@
   }
 
   // ====================================================================
-  // 4. UNIVERSAL TRIANGLE BVH COLLIDER
+  // 4. UNIVERSAL TRIANGLE BVH COLLIDER (SHARED WITH XBOT VIA APP.bvh)
   // ====================================================================
   const BVH_MAX_TRIS = 250000, BVH_LEAF_SIZE = 8;
 
@@ -492,33 +364,22 @@
     const pos = geo.attributes.position, idx = geo.index;
     const rawTris = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
     if (rawTris <= 0) return null;
-    const stride = rawTris > BVH_MAX_TRIS ? Math.ceil(rawTris / BVH_MAX_TRIS) : 1;
-    const triCount = Math.floor(rawTris / stride);
+    const stride = rawTris > BVH_MAX_TRIS ? Math.ceil(rawTris / BVH_MAX_TRIS) : 1, triCount = Math.floor(rawTris / stride);
     if (triCount <= 0) return null;
 
     const verts = new Float32Array(triCount * 9), triBounds = new Float32Array(triCount * 6), centroids = new Float32Array(triCount * 3), order = new Uint32Array(triCount);
     for (let t = 0; t < triCount; t++) {
       const rt = t * stride;
       const i0 = idx ? idx.getX(rt * 3) : rt * 3, i1 = idx ? idx.getX(rt * 3 + 1) : rt * 3 + 1, i2 = idx ? idx.getX(rt * 3 + 2) : rt * 3 + 2;
-      const ax = pos.getX(i0), ay = pos.getY(i0), az = pos.getZ(i0);
-      const bx = pos.getX(i1), by = pos.getY(i1), bz = pos.getZ(i1);
-      const cx = pos.getX(i2), cy = pos.getY(i2), cz = pos.getZ(i2);
-      const vOff = t * 9;
-      verts[vOff] = ax; verts[vOff + 1] = ay; verts[vOff + 2] = az;
-      verts[vOff + 3] = bx; verts[vOff + 4] = by; verts[vOff + 5] = bz;
-      verts[vOff + 6] = cx; verts[vOff + 7] = cy; verts[vOff + 8] = cz;
-      const bOff = t * 6;
-      triBounds[bOff] = Math.min(ax, bx, cx); triBounds[bOff + 1] = Math.min(ay, by, cy); triBounds[bOff + 2] = Math.min(az, bz, cz);
-      triBounds[bOff + 3] = Math.max(ax, bx, cx); triBounds[bOff + 4] = Math.max(ay, by, cy); triBounds[bOff + 5] = Math.max(az, bz, cz);
-      const cOff = t * 3;
-      centroids[cOff] = (ax + bx + cx) * (1 / 3); centroids[cOff + 1] = (ay + by + cy) * (1 / 3); centroids[cOff + 2] = (az + bz + cz) * (1 / 3);
+      const ax = pos.getX(i0), ay = pos.getY(i0), az = pos.getZ(i0), bx = pos.getX(i1), by = pos.getY(i1), bz = pos.getZ(i1), cx = pos.getX(i2), cy = pos.getY(i2), cz = pos.getZ(i2);
+      const vOff = t * 9; verts[vOff] = ax; verts[vOff + 1] = ay; verts[vOff + 2] = az; verts[vOff + 3] = bx; verts[vOff + 4] = by; verts[vOff + 5] = bz; verts[vOff + 6] = cx; verts[vOff + 7] = cy; verts[vOff + 8] = cz;
+      const bOff = t * 6; triBounds[bOff] = Math.min(ax, bx, cx); triBounds[bOff + 1] = Math.min(ay, by, cy); triBounds[bOff + 2] = Math.min(az, bz, cz); triBounds[bOff + 3] = Math.max(ax, bx, cx); triBounds[bOff + 4] = Math.max(ay, by, cy); triBounds[bOff + 5] = Math.max(az, bz, cz);
+      const cOff = t * 3; centroids[cOff] = (ax + bx + cx) * (1 / 3); centroids[cOff + 1] = (ay + by + cy) * (1 / 3); centroids[cOff + 2] = (az + bz + cz) * (1 / 3);
       order[t] = t;
     }
 
     const maxSamples = Math.min(18, triCount), sampleStride = Math.max(1, Math.floor(triCount / maxSamples)), sampleVerts = [];
-    for (let t = 0; t < triCount && sampleVerts.length < maxSamples * 3; t += sampleStride) {
-      const vOff = t * 9; sampleVerts.push(verts[vOff], verts[vOff + 1], verts[vOff + 2]);
-    }
+    for (let t = 0; t < triCount && sampleVerts.length < maxSamples * 3; t += sampleStride) { const vOff = t * 9; sampleVerts.push(verts[vOff], verts[vOff + 1], verts[vOff + 2]); }
 
     const maxNodes = Math.max(2, triCount * 2);
     const nMinX = new Float32Array(maxNodes), nMinY = new Float32Array(maxNodes), nMinZ = new Float32Array(maxNodes);
@@ -544,10 +405,7 @@
       if ((axis === 0 ? ex : (axis === 1 ? ey : ez)) < 1e-7) { nLeft[nodeIdx] = start; nRight[nodeIdx] = -count; return nodeIdx; }
       const splitVal = axis === 0 ? (cMinX + cMaxX) * 0.5 : (axis === 1 ? (cMinY + cMaxY) * 0.5 : (cMinZ + cMaxZ) * 0.5);
       let mid = start, hi = start + count - 1;
-      while (mid <= hi) {
-        if (centroids[order[mid] * 3 + axis] < splitVal) mid++;
-        else { const tmp = order[mid]; order[mid] = order[hi]; order[hi] = tmp; hi--; }
-      }
+      while (mid <= hi) { if (centroids[order[mid] * 3 + axis] < splitVal) mid++; else { const tmp = order[mid]; order[mid] = order[hi]; order[hi] = tmp; hi--; } }
       let leftCount = mid - start; if (leftCount === 0 || leftCount === count) leftCount = count >> 1;
       nLeft[nodeIdx] = buildNode(start, leftCount); nRight[nodeIdx] = buildNode(start + leftCount, count - leftCount);
       return nodeIdx;
@@ -593,15 +451,12 @@
   const cTriN = new THREE.Vector3(), cDiff = new THREE.Vector3(), cBestPt = new THREE.Vector3(), cBestN = new THREE.Vector3();
   const cStack = new Int32Array(256);
 
-  function countDescendants(obj) {
-    let count = 0; obj.traverse((m) => { if (m.visible && (m.isMesh || m.isInstancedMesh)) count++; }); return count;
-  }
+  function countDescendants(obj) { let count = 0; obj.traverse((m) => { if (m.visible && (m.isMesh || m.isInstancedMesh)) count++; }); return count; }
 
   function buildEntityCollider(ent) {
     const parts = []; ent.group.updateMatrixWorld(true);
     const entWPos = new THREE.Vector3(); ent.group.getWorldPosition(entWPos);
     let maxR = 0.03, minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity, meshSig = 0;
-
     ent.group.traverse((m) => {
       if (!m.visible || (!m.isMesh && !m.isInstancedMesh)) return;
       meshSig++; const geo = m.geometry; if (!geo?.attributes?.position) return;
@@ -612,35 +467,18 @@
         if (worldR > 500) return false;
         cPartWCenter.set(bvh.centerX, bvh.centerY, bvh.centerZ).applyMatrix4(mat);
         maxR = Math.max(maxR, cPartWCenter.distanceTo(entWPos) + worldR);
-        const ex = Math.abs(e[0]) * bvh.hx + Math.abs(e[4]) * bvh.hy + Math.abs(e[8]) * bvh.hz;
-        const ey = Math.abs(e[1]) * bvh.hx + Math.abs(e[5]) * bvh.hy + Math.abs(e[9]) * bvh.hz;
-        const ez = Math.abs(e[2]) * bvh.hx + Math.abs(e[6]) * bvh.hy + Math.abs(e[10]) * bvh.hz;
-        minX = Math.min(minX, cPartWCenter.x - ex); maxX = Math.max(maxX, cPartWCenter.x + ex);
-        minY = Math.min(minY, cPartWCenter.y - ey); maxY = Math.max(maxY, cPartWCenter.y + ey);
-        minZ = Math.min(minZ, cPartWCenter.z - ez); maxZ = Math.max(maxZ, cPartWCenter.z + ez);
+        const ex = Math.abs(e[0]) * bvh.hx + Math.abs(e[4]) * bvh.hy + Math.abs(e[8]) * bvh.hz, ey = Math.abs(e[1]) * bvh.hx + Math.abs(e[5]) * bvh.hy + Math.abs(e[9]) * bvh.hz, ez = Math.abs(e[2]) * bvh.hx + Math.abs(e[6]) * bvh.hy + Math.abs(e[10]) * bvh.hz;
+        minX = Math.min(minX, cPartWCenter.x - ex); maxX = Math.max(maxX, cPartWCenter.x + ex); minY = Math.min(minY, cPartWCenter.y - ey); maxY = Math.max(maxY, cPartWCenter.y + ey); minZ = Math.min(minZ, cPartWCenter.z - ez); maxZ = Math.max(maxZ, cPartWCenter.z + ez);
         return worldR;
       };
       if (m.isInstancedMesh) {
         const count = Math.min(m.count || 0, 2048);
-        for (let idx = 0; idx < count; idx++) {
-          m.getMatrixAt(idx, cInstM);
-          cWorldM.multiplyMatrices(m.matrixWorld, cInstM);
-          const wr = checkBounds(cWorldM);
-          if (wr !== false) parts.push({ mesh: m, instanceIndex: idx, bvh, isHugeShell: wr > 6 });
-        }
-      } else {
-        const wr = checkBounds(m.matrixWorld);
-        if (wr !== false) parts.push({ mesh: m, instanceIndex: -1, bvh, isHugeShell: wr > 6 });
-      }
+        for (let idx = 0; idx < count; idx++) { m.getMatrixAt(idx, cInstM); cWorldM.multiplyMatrices(m.matrixWorld, cInstM); const wr = checkBounds(cWorldM); if (wr !== false) parts.push({ mesh: m, instanceIndex: idx, bvh, isHugeShell: wr > 6 }); }
+      } else { const wr = checkBounds(m.matrixWorld); if (wr !== false) parts.push({ mesh: m, instanceIndex: -1, bvh, isHugeShell: wr > 6 }); }
     });
-
     const ud = ent.group.userData || (ent.group.userData = {});
-    const spanX = Number.isFinite(minX) ? Math.max(0.02, maxX - minX) : 0.12;
-    const spanY = Number.isFinite(minY) ? Math.max(0.02, maxY - minY) : 0.12;
-    const spanZ = Number.isFinite(minZ) ? Math.max(0.02, maxZ - minZ) : 0.12;
-    const estMass = (ent.physics?.mass && Number.isFinite(ent.physics.mass))
-      ? THREE.MathUtils.clamp(ent.physics.mass, 0.15, 25.0)
-      : THREE.MathUtils.clamp(0.28 + spanX * spanY * spanZ * 16.0, 0.28, 14.0);
+    const spanX = Number.isFinite(minX) ? Math.max(0.02, maxX - minX) : 0.12, spanY = Number.isFinite(minY) ? Math.max(0.02, maxY - minY) : 0.12, spanZ = Number.isFinite(minZ) ? Math.max(0.02, maxZ - minZ) : 0.12;
+    const estMass = (ent.physics?.mass && Number.isFinite(ent.physics.mass)) ? THREE.MathUtils.clamp(ent.physics.mass, 0.15, 25.0) : THREE.MathUtils.clamp(0.28 + spanX * spanY * spanZ * 16.0, 0.28, 14.0);
     const cache = { parts, broadR: maxR, mass: estMass, scaleX: ent.group.scale.x, scaleY: ent.group.scale.y, scaleZ: ent.group.scale.z, meshSig, ts: performance.now() };
     ud._handCol = cache; return cache;
   }
@@ -666,17 +504,13 @@
       if ((m10 * bvh.centerX + m11 * bvh.centerY + m12 * bvh.centerZ + m13) - (Math.abs(m10) * bvh.hx + Math.abs(m11) * bvh.hy + Math.abs(m12) * bvh.hz) >= bestMinY) continue;
       let sp = 0; cStack[sp++] = 0;
       while (sp > 0) {
-        const ni = cStack[--sp];
-        const cx = (nMinX[ni] + nMaxX[ni]) * 0.5, cy = (nMinY[ni] + nMaxY[ni]) * 0.5, cz = (nMinZ[ni] + nMaxZ[ni]) * 0.5;
-        const hx = (nMaxX[ni] - nMinX[ni]) * 0.5, hy = (nMaxY[ni] - nMinY[ni]) * 0.5, hz = (nMaxZ[ni] - nMinZ[ni]) * 0.5;
+        const ni = cStack[--sp], cx = (nMinX[ni] + nMaxX[ni]) * 0.5, cy = (nMinY[ni] + nMaxY[ni]) * 0.5, cz = (nMinZ[ni] + nMaxZ[ni]) * 0.5, hx = (nMaxX[ni] - nMinX[ni]) * 0.5, hy = (nMaxY[ni] - nMinY[ni]) * 0.5, hz = (nMaxZ[ni] - nMinZ[ni]) * 0.5;
         if ((m10 * cx + m11 * cy + m12 * cz + m13) - (Math.abs(m10) * hx + Math.abs(m11) * hy + Math.abs(m12) * hz) >= bestMinY) continue;
         if (nRight[ni] < 0) {
           const start = nLeft[ni], cnt = -nRight[ni];
           for (let k = 0; k < cnt; k++) {
             const vOff = order[start + k] * 9;
-            const y0 = m10 * verts[vOff] + m11 * verts[vOff + 1] + m12 * verts[vOff + 2] + m13;
-            const y1 = m10 * verts[vOff + 3] + m11 * verts[vOff + 4] + m12 * verts[vOff + 5] + m13;
-            const y2 = m10 * verts[vOff + 6] + m11 * verts[vOff + 7] + m12 * verts[vOff + 8] + m13;
+            const y0 = m10 * verts[vOff] + m11 * verts[vOff + 1] + m12 * verts[vOff + 2] + m13, y1 = m10 * verts[vOff + 3] + m11 * verts[vOff + 4] + m12 * verts[vOff + 5] + m13, y2 = m10 * verts[vOff + 6] + m11 * verts[vOff + 7] + m12 * verts[vOff + 8] + m13;
             if (y0 < bestMinY) bestMinY = y0; if (y1 < bestMinY) bestMinY = y1; if (y2 < bestMinY) bestMinY = y2;
           }
         } else if (sp < 252) {
@@ -700,9 +534,7 @@
       const e = cWorldM.elements;
       const cx = e[0] * bvh.centerX + e[4] * bvh.centerY + e[8] * bvh.centerZ + e[12], cy = e[1] * bvh.centerX + e[5] * bvh.centerY + e[9] * bvh.centerZ + e[13], cz = e[2] * bvh.centerX + e[6] * bvh.centerY + e[10] * bvh.centerZ + e[14];
       const ex = Math.abs(e[0]) * bvh.hx + Math.abs(e[4]) * bvh.hy + Math.abs(e[8]) * bvh.hz, ey = Math.abs(e[1]) * bvh.hx + Math.abs(e[5]) * bvh.hy + Math.abs(e[9]) * bvh.hz, ez = Math.abs(e[2]) * bvh.hx + Math.abs(e[6]) * bvh.hy + Math.abs(e[10]) * bvh.hz;
-      if (cx - ex < minX) minX = cx - ex; if (cx + ex > maxX) maxX = cx + ex;
-      if (cy - ey < minY) minY = cy - ey; if (cy + ey > maxY) maxY = cy + ey;
-      if (cz - ez < minZ) minZ = cz - ez; if (cz + ez > maxZ) maxZ = cz + ez;
+      if (cx - ex < minX) minX = cx - ex; if (cx + ex > maxX) maxX = cx + ex; if (cy - ey < minY) minY = cy - ey; if (cy + ey > maxY) maxY = cy + ey; if (cz - ez < minZ) minZ = cz - ez; if (cz + ez > maxZ) maxZ = cz + ez;
     }
     return Number.isFinite(minX) ? out.set((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5) : ent.group.getWorldPosition(out);
   }
@@ -739,9 +571,7 @@
   function isPointInsideBVHParity3Axis(bvh, lx, ly, lz) {
     const ry = countRayHitsAxis(bvh, lx, ly, lz, 1), rx = countRayHitsAxis(bvh, lx, ly, lz, 0), rz = countRayHitsAxis(bvh, lx, ly, lz, 2);
     let closed = 0, inside = 0;
-    if (ry >= 0) { closed++; if (ry === 1) inside++; }
-    if (rx >= 0) { closed++; if (rx === 1) inside++; }
-    if (rz >= 0) { closed++; if (rz === 1) inside++; }
+    if (ry >= 0) { closed++; if (ry === 1) inside++; } if (rx >= 0) { closed++; if (rx === 1) inside++; } if (rz >= 0) { closed++; if (rz === 1) inside++; }
     if (closed === 0) return false; if (closed === 3) return inside >= 2; return inside === closed;
   }
 
@@ -792,8 +622,7 @@
       const dist = Math.sqrt(bestDistSq);
       if (bestCrossed) return { pen: radius + dist, pt: cBestPt, n: cBestN };
       if (allowInside && cLocalPt.x >= nMinX[0] && cLocalPt.x <= nMaxX[0] && cLocalPt.y >= nMinY[0] && cLocalPt.y <= nMaxY[0] && cLocalPt.z >= nMinZ[0] && cLocalPt.z <= nMaxZ[0] && isPointInsideBVHParity3Axis(bvh, cLocalPt.x, cLocalPt.y, cLocalPt.z)) {
-        if (!usedFaceNormal) cBestN.negate();
-        return { pen: radius + dist, pt: cBestPt, n: cBestN };
+        if (!usedFaceNormal) cBestN.negate(); return { pen: radius + dist, pt: cBestPt, n: cBestN };
       }
       return { pen: radius - dist, pt: cBestPt, n: cBestN };
     }
@@ -1032,9 +861,7 @@
     }
     if (bestVel.length() > 14.0) bestVel.setLength(14.0);
     if (bestVel.lengthSq() > 0.03) {
-      ent.physics.enabled = true;
-      ent.physics.gravity = true;
-      ent.physics.vel?.copy(bestVel);
+      ent.physics.enabled = true; ent.physics.gravity = true; ent.physics.vel?.copy(bestVel);
     }
     const first = pts[0], last = pts[pts.length - 1], spanT = Math.max(0.016, (last.t - first.t) * 0.001);
     if (last.q && first.q) {
@@ -1071,6 +898,26 @@
       if (withThrow) applyThrowVelocityFromHistory(ent, rec.history);
     }
   }
+
+  // Expose handover function so Xbot can take an object directly out of teacher's hand
+  APP.forceReleaseEntity = function (ent) {
+    if (!ent) return;
+    if (armState.curlGrab.left.ent === ent) releaseCurlGrab('left', false);
+    if (armState.curlGrab.right.ent === ent) releaseCurlGrab('right', false);
+    if (armState.squeezedEnts.has(ent)) releaseSqueezedEntity(ent, false);
+    ent.isHeld = false;
+    ent.grabbedByHand = false;
+    ent.heldBy = null;
+  };
+
+  // Expose BVH engine for Xbot's realistic finger-wrapping & table collision
+  APP.bvh = {
+    testMeshContactFast,
+    getEntityCollider,
+    resolveEntityWorldCollisions,
+    getInteractiveEntities,
+    addEntitySpin
+  };
 
   // ====================================================================
   // 6. UNIFIED SWEPT HAND + FINGER-GUARD COLLISION & LOCKED GRABS
@@ -1114,9 +961,7 @@
               const stepDelta = iter === 0 ? handDelta : zeroVecTmp;
               const backToHand = applyContactPhysics(ent, hitTmp, vHand, stepDelta, compliance, allInteractive, subDt, gentleGrab);
               vW.addScaledVector(hitTmp.normal, Math.min(0.04, backToHand + 0.0002));
-            } else {
-              vW.addScaledVector(hitTmp.normal, Math.min(0.04, hitTmp.pen + 0.0002));
-            }
+            } else vW.addScaledVector(hitTmp.normal, Math.min(0.04, hitTmp.pen + 0.0002));
           }
         }
       }
@@ -1196,7 +1041,7 @@
     for (const side of ['left', 'right']) {
       const g = armState.curlGrab[side], rp = realPose[side];
       if (!g.ent) continue;
-      if (!rp || !g.ent.group?.parent || !entsList.includes(g.ent)) { g.ent = null; g.history.length = 0; g.releaseFrames = 0; continue; }
+      if (!rp || !g.ent.group?.parent || !entsList.includes(g.ent) || g.ent.heldBy === 'robot') { g.ent = null; g.history.length = 0; g.releaseFrames = 0; continue; }
       const slot = side === 'left' ? leftSlot : rightSlot, isPinching = !!slot.pinching || rp.thumbIndexDist < 0.036;
       let shouldRelease = false;
       if (g.mode === 'pinch') {
@@ -1365,7 +1210,7 @@
       for (let ei = 0; ei < allInteractive.length; ei++) {
         const ent = allInteractive[ei];
         if (ent.grabbable === false || ent.meta?.isStatic) continue;
-        if (g.lastReleasedEnt === ent && now - g.lastReleasedTime < 320) continue;
+        if (g.lastReleasedEnt === ent && now - g.lastReleasedTime < 450) continue;
         const heldByOtherArm = ent.isHeld && ent.heldBy === ('vr_arm_' + otherSide);
         if (ent.isHeld && ent.heldBy !== 'vr_arm_squeeze' && !heldByOtherArm) continue;
         if (heldByOtherArm) { if (now - armState.curlGrab[otherSide].grabTime < 350 || (rp.curl < 0.28 && !isPinchPose)) continue; }
@@ -1869,7 +1714,6 @@
     const found = await findArmsUrl();
     if (!found) {
       armState.inspectReport = 'No ./assets/arms.glb found; running BVH physics on default WebXR hands.';
-      console.warn('[hand.txt]', armState.inspectReport);
       return;
     }
     armState.loading = true; unloadArms();
@@ -1893,7 +1737,6 @@
         armState.torsoShoulderLocalMid.copy(pL).add(pR).multiplyScalar(0.5); root.worldToLocal(armState.torsoShoulderLocalMid);
       }
       armState.inspectReport = `Loaded "${found.name}" (${allBones.length} bones, ${scaleInfo})`;
-      console.log('[hand.txt]', armState.inspectReport);
       APP.ui?.toast?.(`Equipped ${found.name} (${scaleInfo})`);
     }, undefined, (err) => {
       armState.loading = false;
@@ -1909,14 +1752,11 @@
       const leftSlot = APP.hands?.left, rightSlot = APP.hands?.right;
       const hasLeftRig = !!(armState.loaded && armState.rigs.left && (armState.rigs.left.hand || armState.rigs.left.upperArm));
       const hasRightRig = !!(armState.loaded && armState.rigs.right && (armState.rigs.right.hand || armState.rigs.right.upperArm));
-
-      // Physics runs on tracked WebXR hands even if arms.glb is still loading
       const leftPhysicsActive = isHandActivelyTracked('left', leftSlot);
       const rightPhysicsActive = isHandActivelyTracked('right', rightSlot);
 
       if (armState.root) {
-        const leftVis = hasLeftRig && leftPhysicsActive;
-        const rightVis = hasRightRig && rightPhysicsActive;
+        const leftVis = hasLeftRig && leftPhysicsActive, rightVis = hasRightRig && rightPhysicsActive;
         armState.root.visible = leftVis || rightVis;
         setDefaultHandModelVisible(leftSlot, !(armState.enabled && leftVis));
         setDefaultHandModelVisible(rightSlot, !(armState.enabled && rightVis));
@@ -1959,23 +1799,19 @@
   APP.handPhysicsActive = true;
 
   APP.vrArms = {
-    load: loadRiggedArms,
-    unload: unloadArms,
+    load: loadRiggedArms, unload: unloadArms,
     setEnabled: (v) => {
       armState.enabled = !!v;
-      if (!armState.enabled) {
-        releaseCurlGrab('left', false); releaseCurlGrab('right', false);
-        for (const ent of Array.from(armState.squeezedEnts.keys())) releaseSqueezedEntity(ent, false);
-      }
+      if (!armState.enabled) { releaseCurlGrab('left', false); releaseCurlGrab('right', false); for (const ent of Array.from(armState.squeezedEnts.keys())) releaseSqueezedEntity(ent, false); }
     },
-    isEnabled: () => armState.enabled,
-    hasLoadedArms: () => armState.loaded,
-    inspect: () => armState.inspectReport
+    isEnabled: () => armState.enabled, hasLoadedArms: () => armState.loaded, inspect: () => armState.inspectReport
   };
 
   APP._handsCleanup = function () {
     unsubUpdate();
     APP.handPhysicsActive = false;
+    delete APP.bvh;
+    delete APP.forceReleaseEntity;
     unloadArms();
   };
 
