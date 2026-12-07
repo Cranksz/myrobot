@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>VR Robot Teacher — Phase 1</title>
+  <style>
+    :root {
+      --bg: #0f131c;
+      --card: #181f2e;
+      --border: #2a354d;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+    }
+    canvas { display: block; }
+
+    /* Pre-VR Setup Screen Overlay */
+    #setup-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(15, 19, 28, 0.88);
+      backdrop-filter: blur(8px);
+      z-index: 20;
+      overflow-y: auto;
+    }
+    #setup-overlay.hidden { display: none; }
+
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .subtitle {
+      margin: 0 0 16px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .field { margin-bottom: 12px; }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0d121c;
+      color: var(--text);
+      font-size: 0.9rem;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 520px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .status-box {
+      margin: 14px 0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #101624;
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+    .status-line { display: flex; justify-content: space-between; gap: 8px; }
+    .ok { color: var(--ok); }
+    .warn { color: var(--warn); }
+    .err { color: var(--err); }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    button {
+      flex: 1;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+    #enter-vr-btn {
+      background: var(--accent);
+      color: #06131f;
+    }
+    #enter-vr-btn:hover:not(:disabled) { background: var(--accent-hover); }
+    #enter-vr-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    #desktop-btn {
+      background: #253047;
+      color: var(--text);
+    }
+    #desktop-btn:hover { background: #31405e; }
+
+    .security-note {
+      margin-top: 12px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* Desktop preview exit button */
+    #exit-desktop-btn {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 10;
+      padding: 8px 14px;
+      background: rgba(24, 31, 46, 0.88);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: none;
+      flex: none;
+    }
+  </style>
+
+  <!-- Three.js CDN Import Map (no build step required) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <!-- =======================================================================
+       1. PRE-VR SETUP SCREEN & LOCALSTORAGE CREDENTIALS
+       ======================================================================= -->
+  <div id="setup-overlay">
+    <div class="card">
+      <div class="header-row">
+        <h1>VR Robot Teacher</h1>
+        <span class="badge">Phase 1: Scene &amp; Physics</span>
+      </div>
+      <p class="subtitle">
+        Stand facing your robot, pinch the balls, cubes, or rope on the low table, and test 72 fps hand tracking.
+        Keys below are stored only in your browser's <code>localStorage</code> for Phase 2 &amp; 3.
+      </p>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="gemini-key">Gemini API Key (Phase 2)</label>
+          <input id="gemini-key" type="password" placeholder="AIza..." autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="gemini-model">Gemini Live Model</label>
+          <input id="gemini-model" type="text" value="gemini-3.1-flash-live-preview" />
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="gh-token">GitHub Personal Access Token (Phase 2)</label>
+          <input id="gh-token" type="password" placeholder="github_pat_..." autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="gh-repo">GitHub Repo (owner/name)</label>
+          <input id="gh-repo" type="text" placeholder="username/vr-robot" />
+        </div>
+      </div>
+
+      <div class="status-box">
+        <div class="status-line">
+          <span>WebXR VR:</span>
+          <span id="status-xr" class="warn">Checking...</span>
+        </div>
+        <div class="status-line">
+          <span>Robot Model (<code>./robot.glb</code>):</span>
+          <span id="status-robot" class="warn">Loading...</span>
+        </div>
+        <div id="status-msg" style="margin-top: 6px; color: var(--muted);"></div>
+      </div>
+
+      <div class="btn-row">
+        <button id="enter-vr-btn" disabled>Enter VR</button>
+        <button id="desktop-btn">Desktop 3D Preview</button>
+      </div>
+
+      <div class="security-note">
+        Credentials stay in <code>localStorage</code> on this device only — never hardcoded or committed.
+      </div>
+    </div>
+  </div>
+
+  <button id="exit-desktop-btn">Back to Setup</button>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
+    import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+
+    /* =========================================================================
+       2. CONFIG & LOCALSTORAGE PERSISTENCE
+       ========================================================================= */
+    const STORAGE_KEY = 'vr_robot_teacher_config_v1';
+    const inputs = {
+      geminiKey: document.getElementById('gemini-key'),
+      geminiModel: document.getElementById('gemini-model'),
+      ghToken: document.getElementById('gh-token'),
+      ghRepo: document.getElementById('gh-repo')
+    };
+
+    function loadConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const cfg = JSON.parse(raw);
+        if (cfg.geminiKey) inputs.geminiKey.value = cfg.geminiKey;
+        if (cfg.geminiModel) inputs.geminiModel.value = cfg.geminiModel;
+        if (cfg.ghToken) inputs.ghToken.value = cfg.ghToken;
+        if (cfg.ghRepo) inputs.ghRepo.value = cfg.ghRepo;
+      } catch (e) {
+        console.warn('Could not read localStorage config:', e);
+      }
+    }
+
+    function saveConfig() {
+      try {
+        const cfg = {
+          geminiKey: inputs.geminiKey.value.trim(),
+          geminiModel: inputs.geminiModel.value.trim() || 'gemini-3.1-flash-live-preview',
+          ghToken: inputs.ghToken.value.trim(),
+          ghRepo: inputs.ghRepo.value.trim()
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+      } catch (e) {
+        console.warn('Could not save localStorage config:', e);
+      }
+    }
+
+    Object.values(inputs).forEach((el) => el.addEventListener('input', saveConfig));
+    loadConfig();
+
+    /* =========================================================================
+       3. PRE-ALLOCATED SCRATCH OBJECTS (ZERO PER-FRAME GC ALLOCATIONS)
+       ========================================================================= */
+    const _v1 = new THREE.Vector3();
+    const _v2 = new THREE.Vector3();
+    const _v3 = new THREE.Vector3();
+    const _v4 = new THREE.Vector3();
+    const _q1 = new THREE.Quaternion();
+    const _q2 = new THREE.Quaternion();
+    const _e1 = new THREE.Euler();
+    const _m1 = new THREE.Matrix4();
+    const _up = new THREE.Vector3(0, 1, 0);
+    const _scaleOne = new THREE.Vector3(1, 1, 1);
+    const _segScale = new THREE.Vector3(1, 1, 1);
+
+    /* =========================================================================
+       4. RENDERER, SCENE, CAMERA & LIGHTING
+       ========================================================================= */
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType('local-floor');
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x161b26);
+    scene.fog = new THREE.Fog(0x161b26, 6, 16);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 40);
+    camera.position.set(0, 1.55, 0.35);
+
+    const orbitControls = new OrbitControls(camera, renderer.domElement);
+    orbitControls.target.set(0, 0.9, -1.0);
+    orbitControls.enableDamping = true;
+    orbitControls.update();
+
+    // Soft studio lighting tuned for mobile VR GPUs
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x292524, 1.15);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.6);
+    dirLight.position.set(2.2, 4.2, 2.0);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 10;
+    dirLight.shadow.camera.left = -2.2;
+    dirLight.shadow.camera.right = 2.2;
+    dirLight.shadow.camera.top = 2.2;
+    dirLight.shadow.camera.bottom = -2.2;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    /* =========================================================================
+       5. ROOM ENVIRONMENT & LOW TABLE
+       ========================================================================= */
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x202736, roughness: 0.9, metalness: 0.05 });
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(8, 48), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(12, 24, 0x38bdf8, 0x2a3449);
+    grid.position.y = 0.001;
+    grid.material.opacity = 0.35;
+    grid.material.transparent = true;
+    scene.add(grid);
+
+    // Subtle teaching mat connecting user (0,0,0) and robot (0,0,-1.5)
+    const matMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 1.15, 0.004, 40),
+      new THREE.MeshStandardMaterial({ color: 0x263147, roughness: 0.95 })
+    );
+    matMesh.position.set(0, 0.002, -0.75);
+    matMesh.receiveShadow = true;
+    scene.add(matMesh);
+
+    // Low table between user and robot
+    const TABLE = {
+      x: 0,
+      z: -0.65,
+      width: 1.10,
+      depth: 0.56,
+      topY: 0.55,
+      thickness: 0.04,
+      minX: -0.55,
+      maxX: 0.55,
+      minZ: -0.65 - 0.28,
+      maxZ: -0.65 + 0.28,
+      bottomY: 0.55 - 0.04
+    };
+
+    const tableGroup = new THREE.Group();
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b6243, roughness: 0.65, metalness: 0.05 });
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x2b3344, roughness: 0.5, metalness: 0.4 });
+
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(TABLE.width, TABLE.thickness, TABLE.depth), woodMat);
+    tableTop.position.set(TABLE.x, TABLE.topY - TABLE.thickness * 0.5, TABLE.z);
+    tableTop.castShadow = true;
+    tableTop.receiveShadow = true;
+    tableGroup.add(tableTop);
+
+    const legGeo = new THREE.CylinderGeometry(0.022, 0.018, TABLE.bottomY, 12);
+    const legOffsets = [
+      [-TABLE.width * 0.44, -TABLE.depth * 0.38],
+      [ TABLE.width * 0.44, -TABLE.depth * 0.38],
+      [-TABLE.width * 0.44,  TABLE.depth * 0.38],
+      [ TABLE.width * 0.44,  TABLE.depth * 0.38]
+    ];
+    for (let i = 0; i < 4; i++) {
+      const leg = new THREE.Mesh(legGeo, legMat);
+      leg.position.set(TABLE.x + legOffsets[i][0], TABLE.bottomY * 0.5, TABLE.z + legOffsets[i][1]);
+      leg.castShadow = true;
+      leg.receiveShadow = true;
+      tableGroup.add(leg);
+    }
+    scene.add(tableGroup);
+
+    /* =========================================================================
+       6. FLOATING VR STATUS BANNER (GRACEFUL IN-HEADSET MESSAGES)
+       ========================================================================= */
+    const vrBannerCanvas = document.createElement('canvas');
+    vrBannerCanvas.width = 768;
+    vrBannerCanvas.height = 128;
+    const vrBannerCtx = vrBannerCanvas.getContext('2d');
+    const vrBannerTex = new THREE.CanvasTexture(vrBannerCanvas);
+    vrBannerTex.colorSpace = THREE.SRGBColorSpace;
+
+    const vrBannerMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.1, 0.18),
+      new THREE.MeshBasicMaterial({ map: vrBannerTex, transparent: true, opacity: 0.92 })
+    );
+    vrBannerMesh.position.set(0, 2.05, -1.5);
+    scene.add(vrBannerMesh);
+
+    function setVRBanner(text, color = '#e2e8f0') {
+      const ctx = vrBannerCtx;
+      ctx.clearRect(0, 0, vrBannerCanvas.width, vrBannerCanvas.height);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.beginPath();
+      ctx.roundRect(8, 8, vrBannerCanvas.width - 16, vrBannerCanvas.height - 16, 22);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.font = '600 28px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, vrBannerCanvas.width / 2, vrBannerCanvas.height / 2, vrBannerCanvas.width - 48);
+      vrBannerTex.needsUpdate = true;
+    }
+    setVRBanner('Pinch balls, cubes, or the rope to interact');
+
+    /* =========================================================================
+       7. ROBOT LOADING (robot.glb + MIXAMO BONE MAP + IDLE BREATHING)
+       ========================================================================= */
+    const robotState = {
+      root: new THREE.Group(),
+      bones: {},        // Named bones for breathing (and Phase 3 IK/retargeting)
+      restQuats: {},    // Initial bind-pose quaternions
+      isFallback: false
+    };
+    robotState.root.position.set(0, 0, -1.5);
+    robotState.root.rotation.y = 0; // Facing +Z toward user at (0,0,0)
+    scene.add(robotState.root);
+
+    // Normalize Mixamo bone names like "mixamorig:Spine2" or "mixamorigSpine2" -> "spine2"
+    function canonicalBoneKey(name) {
+      return name
+        .toLowerCase()
+        .replace(/^mixamorig[:_]?/, '')
+        .replace(/[^a-z0-9]/g, '');
+    }
+
+    function indexRobotBones(object3D) {
+      robotState.bones = {};
+      robotState.restQuats = {};
+      const wanted = [
+        'hips', 'spine', 'spine1', 'spine2', 'neck', 'head',
+        'leftshoulder', 'leftarm', 'leftforearm', 'lefthand',
+        'rightshoulder', 'rightarm', 'rightforearm', 'righthand'
+      ];
+      object3D.traverse((node) => {
+        if (node.isMesh) {
+          node.castShadow = true;
+          node.receiveShadow = true;
+        }
+        if (node.isBone) {
+          const key = canonicalBoneKey(node.name);
+          if (wanted.includes(key) && !robotState.bones[key]) {
+            robotState.bones[key] = node;
+            robotState.restQuats[key] = node.quaternion.clone();
+          }
+        }
+      });
+    }
+
+    // Articulated fallback robot if ./robot.glb hasn't been uploaded yet
+    function buildFallbackRobot() {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.6 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.4 });
+      const eyeMat  = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.2 });
+
+      const hips = new THREE.Bone(); hips.name = 'mixamorigHips'; hips.position.set(0, 0.92, 0);
+      const spine = new THREE.Bone(); spine.name = 'mixamorigSpine'; spine.position.set(0, 0.14, 0);
+      const spine2 = new THREE.Bone(); spine2.name = 'mixamorigSpine2'; spine2.position.set(0, 0.22, 0);
+      const neck = new THREE.Bone(); neck.name = 'mixamorigNeck'; neck.position.set(0, 0.18, 0);
+      const head = new THREE.Bone(); head.name = 'mixamorigHead'; head.position.set(0, 0.10, 0);
+
+      hips.add(spine); spine.add(spine2); spine2.add(neck); neck.add(head);
+
+      const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.16), darkMat);
+      hips.add(pelvisMesh);
+
+      const chestMesh = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.32, 0.20), bodyMat);
+      chestMesh.position.set(0, 0.04, 0);
+      spine2.add(chestMesh);
+
+      const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.22, 0.20), bodyMat);
+      headMesh.position.set(0, 0.09, 0);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.02), eyeMat);
+      visor.position.set(0, 0.10, 0.10);
+      head.add(headMesh, visor);
+
+      // Legs (static support for fallback)
+      const legGeoR = new THREE.CapsuleGeometry(0.06, 0.72, 4, 10);
+      const lLeg = new THREE.Mesh(legGeoR, darkMat); lLeg.position.set(-0.09, -0.46, 0);
+      const rLeg = new THREE.Mesh(legGeoR, darkMat); rLeg.position.set( 0.09, -0.46, 0);
+      hips.add(lLeg, rLeg);
+
+      // Arms
+      const buildArm = (side) => {
+        const s = side === 'Left' ? -1 : 1; // Robot's left is +X facing +Z, or -X? Facing +Z, robot's right is -X, robot's left is +X
+        const sign = side === 'Left' ? 1 : -1;
+        const arm = new THREE.Bone(); arm.name = `mixamorig${side}Arm`; arm.position.set(sign * 0.23, 0.12, 0);
+        const forearm = new THREE.Bone(); forearm.name = `mixamorig${side}ForeArm`; forearm.position.set(0, -0.28, 0);
+        arm.add(forearm);
+        const upperM = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.20, 4, 8), darkMat);
+        upperM.position.set(0, -0.14, 0);
+        const lowerM = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.20, 4, 8), bodyMat);
+        lowerM.position.set(0, -0.13, 0);
+        arm.add(upperM);
+        forearm.add(lowerM);
+        spine2.add(arm);
+        void s;
+      };
+      buildArm('Left');
+      buildArm('Right');
+
+      group.add(hips);
+      return group;
+    }
+
+    function fitRobotToFloor(model) {
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const height = box.max.y - box.min.y;
+      if (height > 3.0 || (height > 0.01 && height < 0.5)) {
+        const targetHeight = 1.65;
+        model.scale.multiplyScalar(targetHeight / height);
+        model.updateMatrixWorld(true);
+        box.setFromObject(model);
+      }
+      model.position.y -= box.min.y;
+    }
+
+    const statusRobotEl = document.getElementById('status-robot');
+    const statusMsgEl = document.getElementById('status-msg');
+    const gltfLoader = new GLTFLoader();
+
+    gltfLoader.load(
+      './robot.glb',
+      (gltf) => {
+        const model = gltf.scene;
+        fitRobotToFloor(model);
+        robotState.root.add(model);
+        indexRobotBones(model);
+        robotState.isFallback = false;
+        const boneCount = Object.keys(robotState.bones).length;
+        statusRobotEl.textContent = `Loaded (${boneCount} Mixamo bones mapped)`;
+        statusRobotEl.className = 'ok';
+      },
+      undefined,
+      (err) => {
+        console.warn('robot.glb failed to load; using fallback robot:', err);
+        const fallback = buildFallbackRobot();
+        fitRobotToFloor(fallback);
+        robotState.root.add(fallback);
+        indexRobotBones(fallback);
+        robotState.isFallback = true;
+        statusRobotEl.textContent = 'Missing robot.glb (using fallback)';
+        statusRobotEl.className = 'warn';
+        statusMsgEl.textContent = 'Upload a Mixamo-rigged robot.glb to the repository root to replace the fallback robot.';
+      }
+    );
+
+    function updateRobotIdle(elapsedSec) {
+      const b = robotState.bones;
+      const r = robotState.restQuats;
+      const breath = Math.sin(elapsedSec * 1.5);
+      const sway = Math.sin(elapsedSec * 0.55);
+
+      if (b.spine2 && r.spine2) {
+        _e1.set(breath * 0.025, sway * 0.02, 0);
+        _q1.setFromEuler(_e1);
+        b.spine2.quaternion.copy(r.spine2).multiply(_q1);
+      } else if (b.spine && r.spine) {
+        _e1.set(breath * 0.025, sway * 0.02, 0);
+        _q1.setFromEuler(_e1);
+        b.spine.quaternion.copy(r.spine).multiply(_q1);
+      }
+
+      if (b.head && r.head) {
+        _e1.set(-breath * 0.015 + 0.03, Math.sin(elapsedSec * 0.7) * 0.045, Math.sin(elapsedSec * 0.4) * 0.02);
+        _q1.setFromEuler(_e1);
+        b.head.quaternion.copy(r.head).multiply(_q1);
+      }
+
+      if (b.leftarm && r.leftarm) {
+        _e1.set(0, 0, breath * 0.018);
+        _q1.setFromEuler(_e1);
+        b.leftarm.quaternion.copy(r.leftarm).multiply(_q1);
+      }
+      if (b.rightarm && r.rightarm) {
+        _e1.set(0, 0, -breath * 0.018);
+        _q1.setFromEuler(_e1);
+        b.rightarm.quaternion.copy(r.rightarm).multiply(_q1);
+      }
+    }
+
+    /* =========================================================================
+       8. GRABBABLE RIGID OBJECTS (3 BALLS + 3 CUBES) WITH GRAVITY & COLLISIONS
+       ========================================================================= */
+    const rigidObjects = []; // { id, type, mesh, radius, halfExtent, vel, angVel, grabbedBy }
+
+    const ballDefs = [
+      { id: 'ball_red',    color: 0xef4444, x: -0.35, z: -0.77 },
+      { id: 'ball_blue',   color: 0x38bdf8, x: -0.18, z: -0.77 },
+      { id: 'ball_yellow', color: 0xfacc15, x:  0.00, z: -0.77 }
+    ];
+    const cubeDefs = [
+      { id: 'cube_green',  color: 0x34d399, x:  0.17, z: -0.77 },
+      { id: 'cube_purple', color: 0xa78bfa, x:  0.33, z: -0.77 },
+      { id: 'cube_orange', color: 0xfb923c, x:  0.44, z: -0.64 }
+    ];
+
+    const BALL_RADIUS = 0.045;
+    const CUBE_SIZE = 0.08;
+    const CUBE_HALF = CUBE_SIZE * 0.5;
+    const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 20, 16);
+    const cubeGeo = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
+
+    for (const def of ballDefs) {
+      const mat = new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.35, metalness: 0.1 });
+      const mesh = new THREE.Mesh(ballGeo, mat);
+      mesh.position.set(def.x, TABLE.topY + BALL_RADIUS, def.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      rigidObjects.push({
+        id: def.id,
+        type: 'ball',
+        mesh,
+        radius: BALL_RADIUS,
+        halfExtent: BALL_RADIUS,
+        vel: new THREE.Vector3(),
+        angVel: new THREE.Vector3(),
+        grabbedBy: null
+      });
+    }
+
+    for (const def of cubeDefs) {
+      const mat = new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.45, metalness: 0.08 });
+      const mesh = new THREE.Mesh(cubeGeo, mat);
+      mesh.position.set(def.x, TABLE.topY + CUBE_HALF, def.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      rigidObjects.push({
+        id: def.id,
+        type: 'cube',
+        mesh,
+        radius: CUBE_HALF * 1.25,
+        halfExtent: CUBE_HALF,
+        vel: new THREE.Vector3(),
+        angVel: new THREE.Vector3(),
+        grabbedBy: null
+      });
+    }
+
+    // Compute exact vertical half-height of a rotated cube (zero allocations)
+    function getSupportHalfHeight(obj) {
+      if (obj.type === 'ball') return obj.radius;
+      const e = obj.mesh.matrixWorld.elements;
+      const h = obj.halfExtent;
+      return (Math.abs(e[1]) + Math.abs(e[5]) + Math.abs(e[9])) * h;
+    }
+
+    function updateRigidPhysics(dt) {
+      const gravity = -9.81;
+
+      for (let i = 0; i < rigidObjects.length; i++) {
+        const obj = rigidObjects[i];
+        if (obj.grabbedBy) continue;
+
+        obj.vel.y += gravity * dt;
+        obj.mesh.position.addScaledVector(obj.vel, dt);
+
+        // Apply angular velocity to cubes or spinning balls
+        const angSpeedSq = obj.angVel.lengthSq();
+        if (angSpeedSq > 1e-6) {
+          const angSpeed = Math.sqrt(angSpeedSq);
+          _v1.copy(obj.angVel).divideScalar(angSpeed);
+          _q1.setFromAxisAngle(_v1, angSpeed * dt);
+          obj.mesh.quaternion.premultiply(_q1).normalize();
+          obj.angVel.multiplyScalar(Math.max(0, 1 - 3.5 * dt));
+        }
+
+        obj.mesh.updateMatrixWorld(false);
+        const halfH = getSupportHalfHeight(obj);
+        const pos = obj.mesh.position;
+        let grounded = false;
+
+        // 1. Table collision (top + sides)
+        const margin = obj.type === 'ball' ? obj.radius * 0.4 : obj.halfExtent * 0.5;
+        if (
+          pos.x > TABLE.minX - margin && pos.x < TABLE.maxX + margin &&
+          pos.z > TABLE.minZ - margin && pos.z < TABLE.maxZ + margin
+        ) {
+          if (pos.y - halfH < TABLE.topY && pos.y > TABLE.bottomY - halfH * 0.5) {
+            pos.y = TABLE.topY + halfH;
+            if (obj.vel.y < -0.45) {
+              obj.vel.y = -obj.vel.y * (obj.type === 'ball' ? 0.45 : 0.2);
+            } else {
+              obj.vel.y = 0;
+              grounded = true;
+            }
+          }
+        }
+
+        // 2. Floor collision (y = 0)
+        if (pos.y - halfH < 0) {
+          pos.y = halfH;
+          if (obj.vel.y < -0.45) {
+            obj.vel.y = -obj.vel.y * (obj.type === 'ball' ? 0.5 : 0.22);
+          } else {
+            obj.vel.y = 0;
+            grounded = true;
+          }
+        }
+
+        // Friction & rolling when grounded
+        if (grounded) {
+          const friction = obj.type === 'ball' ? 0.96 : 0.84;
+          obj.vel.x *= friction;
+          obj.vel.z *= friction;
+          if (Math.abs(obj.vel.x) < 0.01) obj.vel.x = 0;
+          if (Math.abs(obj.vel.z) < 0.01) obj.vel.z = 0;
+
+          if (obj.type === 'ball') {
+            const horizSpeedSq = obj.vel.x * obj.vel.x + obj.vel.z * obj.vel.z;
+            if (horizSpeedSq > 1e-4) {
+              const dist = Math.sqrt(horizSpeedSq) * dt;
+              _v1.set(obj.vel.z, 0, -obj.vel.x).normalize();
+              _q1.setFromAxisAngle(_v1, dist / obj.radius);
+              obj.mesh.quaternion.premultiply(_q1).normalize();
+            }
+          }
+        } else {
+          // Mild air drag
+          obj.vel.x *= 0.997;
+          obj.vel.z *= 0.997;
+        }
+      }
+
+      // 3. Object-to-object separation (15 pairs max — trivial cost)
+      for (let i = 0; i < rigidObjects.length; i++) {
+        const a = rigidObjects[i];
+        for (let j = i + 1; j < rigidObjects.length; j++) {
+          const b = rigidObjects[j];
+          if (a.grabbedBy && b.grabbedBy) continue;
+
+          _v1.subVectors(b.mesh.position, a.mesh.position);
+          const distSq = _v1.lengthSq();
+          const minDist = a.radius + b.radius;
+          if (distSq < minDist * minDist && distSq > 1e-8) {
+            const dist = Math.sqrt(distSq);
+            const overlap = minDist - dist;
+            _v1.divideScalar(dist); // contact normal a -> b
+
+            if (!a.grabbedBy && !b.grabbedBy) {
+              a.mesh.position.addScaledVector(_v1, -overlap * 0.5);
+              b.mesh.position.addScaledVector(_v1,  overlap * 0.5);
+            } else if (a.grabbedBy) {
+              b.mesh.position.addScaledVector(_v1, overlap);
+            } else {
+              a.mesh.position.addScaledVector(_v1, -overlap);
+            }
+
+            // Velocity impulse along normal
+            _v2.subVectors(b.vel, a.vel);
+            const relVel = _v2.dot(_v1);
+            if (relVel < 0) {
+              const jImp = -0.65 * relVel;
+              if (!a.grabbedBy) a.vel.addScaledVector(_v1, -jImp);
+              if (!b.grabbedBy) b.vel.addScaledVector(_v1,  jImp);
+            }
+          }
+        }
+      }
+    }
+
+    /* =========================================================================
+       9. VERLET ROPE (15 NODES, ZERO-ALLOCATION INSTANCED RENDERING)
+       ========================================================================= */
+    const ROPE_NODES = 15;
+    const ROPE_SEGS = ROPE_NODES - 1;
+    const ROPE_SEG_LEN = 0.044;
+    const ROPE_RADIUS = 0.015;
+
+    const ropePos = [];
+    const ropePrev = [];
+    const ropePinnedBy = new Array(ROPE_NODES).fill(null);
+
+    for (let i = 0; i < ROPE_NODES; i++) {
+      const t = i / (ROPE_NODES - 1);
+      const x = -0.32 + t * 0.60;
+      const y = TABLE.topY + ROPE_RADIUS;
+      const z = -0.49 + Math.sin(t * Math.PI * 2) * 0.045;
+      ropePos.push(new THREE.Vector3(x, y, z));
+      ropePrev.push(new THREE.Vector3(x, y, z));
+    }
+
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.7, metalness: 0.05 });
+    const ropeNodeGeo = new THREE.SphereGeometry(ROPE_RADIUS, 10, 8);
+    const ropeSegGeo = new THREE.CylinderGeometry(ROPE_RADIUS * 0.9, ROPE_RADIUS * 0.9, 1, 10, 1);
+
+    const ropeNodeMesh = new THREE.InstancedMesh(ropeNodeGeo, ropeMat, ROPE_NODES);
+    const ropeSegMesh = new THREE.InstancedMesh(ropeSegGeo, ropeMat, ROPE_SEGS);
+    ropeNodeMesh.castShadow = true;
+    ropeSegMesh.castShadow = true;
+    ropeNodeMesh.frustumCulled = false; // Important for InstancedMesh in VR
+    ropeSegMesh.frustumCulled = false;
+    scene.add(ropeNodeMesh);
+    scene.add(ropeSegMesh);
+
+    function constrainRopeNode(p, prev) {
+      let touchingSurface = false;
+
+      // Floor collision
+      if (p.y < ROPE_RADIUS) {
+        p.y = ROPE_RADIUS;
+        touchingSurface = true;
+      }
+
+      // Tabletop AABB push-out so rope sits on top and drapes realistically over edges
+      const r = ROPE_RADIUS;
+      if (
+        p.x > TABLE.minX - r && p.x < TABLE.maxX + r &&
+        p.z > TABLE.minZ - r && p.z < TABLE.maxZ + r &&
+        p.y > TABLE.bottomY - r && p.y < TABLE.topY + r
+      ) {
+        const dTop = (TABLE.topY + r) - p.y;
+        const dBot = p.y - (TABLE.bottomY - r);
+        const dLeft = p.x - (TABLE.minX - r);
+        const dRight = (TABLE.maxX + r) - p.x;
+        const dBack = p.z - (TABLE.minZ - r);
+        const dFront = (TABLE.maxZ + r) - p.z;
+
+        const minPen = Math.min(dTop, dBot, dLeft, dRight, dBack, dFront);
+        if (minPen === dTop) {
+          p.y = TABLE.topY + r;
+          touchingSurface = true;
+        } else if (minPen === dBot) {
+          p.y = TABLE.bottomY - r;
+        } else if (minPen === dLeft) {
+          p.x = TABLE.minX - r;
+        } else if (minPen === dRight) {
+          p.x = TABLE.maxX + r;
+        } else if (minPen === dBack) {
+          p.z = TABLE.minZ - r;
+        } else {
+          p.z = TABLE.maxZ + r;
+        }
+      }
+
+      // Surface friction keeps rope from sliding endlessly on the table
+      if (touchingSurface) {
+        p.x += (prev.x - p.x) * 0.35;
+        p.z += (prev.z - p.z) * 0.35;
+      }
+    }
+
+    function updateRopePhysics(dt) {
+      const substeps = 2;
+      const subDt = dt / substeps;
+      const gTerm = -9.81 * subDt * subDt;
+      const damping = 0.985;
+
+      for (let s = 0; s < substeps; s++) {
+        // Verlet integration
+        for (let i = 0; i < ROPE_NODES; i++) {
+          if (ropePinnedBy[i]) {
+            ropePrev[i].copy(ropePos[i]);
+            continue;
+          }
+          const p = ropePos[i];
+          const prev = ropePrev[i];
+          const vx = (p.x - prev.x) * damping;
+          const vy = (p.y - prev.y) * damping;
+          const vz = (p.z - prev.z) * damping;
+          prev.copy(p);
+          p.x += vx;
+          p.y += vy + gTerm;
+          p.z += vz;
+        }
+
+        // Distance & collision constraint relaxation
+        for (let iter = 0; iter < 8; iter++) {
+          for (let i = 0; i < ROPE_SEGS; i++) {
+            const pA = ropePos[i];
+            const pB = ropePos[i + 1];
+            const pinA = ropePinnedBy[i] !== null;
+            const pinB = ropePinnedBy[i + 1] !== null;
+            if (pinA && pinB) continue;
+
+            _v1.subVectors(pB, pA);
+            const dist = _v1.length();
+            if (dist < 1e-6) continue;
+            const diff = (dist - ROPE_SEG_LEN) / dist;
+
+            if (!pinA && !pinB) {
+              pA.addScaledVector(_v1,  diff * 0.5);
+              pB.addScaledVector(_v1, -diff * 0.5);
+            } else if (pinA) {
+              pB.addScaledVector(_v1, -diff);
+            } else {
+              pA.addScaledVector(_v1,  diff);
+            }
+          }
+
+          for (let i = 0; i < ROPE_NODES; i++) {
+            if (!ropePinnedBy[i]) {
+              constrainRopeNode(ropePos[i], ropePrev[i]);
+            }
+          }
+        }
+      }
+    }
+
+    function updateRopeVisuals() {
+      for (let i = 0; i < ROPE_NODES; i++) {
+        _m1.compose(ropePos[i], _q1.identity(), _scaleOne);
+        ropeNodeMesh.setMatrixAt(i, _m1);
+      }
+      ropeNodeMesh.instanceMatrix.needsUpdate = true;
+
+      for (let i = 0; i < ROPE_SEGS; i++) {
+        const pA = ropePos[i];
+        const pB = ropePos[i + 1];
+        _v1.addVectors(pA, pB).multiplyScalar(0.5);
+        _v2.subVectors(pB, pA);
+        const len = Math.max(_v2.length(), 1e-5);
+        _v2.divideScalar(len);
+        _q1.setFromUnitVectors(_up, _v2);
+        _segScale.set(1, len, 1);
+        _m1.compose(_v1, _q1, _segScale);
+        ropeSegMesh.setMatrixAt(i, _m1);
+      }
+      ropeSegMesh.instanceMatrix.needsUpdate = true;
+    }
+    updateRopeVisuals();
+
+    /* =========================================================================
+       10. WEBXR HAND TRACKING, PINCH GRABBING & CONTROLLER FALLBACK
+       ========================================================================= */
+    const handModelFactory = new XRHandModelFactory();
+    const controllerModelFactory = new XRControllerModelFactory();
+
+    const handStates = [0, 1].map((index) => {
+      const hand = renderer.xr.getHand(index);
+      const model = handModelFactory.createHandModel(hand, 'mesh');
+      hand.add(model);
+      scene.add(hand);
+
+      const controller = renderer.xr.getController(index);
+      const grip = renderer.xr.getControllerGrip(index);
+      grip.add(controllerModelFactory.createControllerModel(grip));
+      scene.add(controller, grip);
+
+      // Small pinch indicator sphere at thumb-index midpoint
+      const cursorMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.55,
+        depthTest: false
+      });
+      const cursor = new THREE.Mesh(new THREE.SphereGeometry(0.011, 12, 10), cursorMat);
+      cursor.visible = false;
+      cursor.renderOrder = 10;
+      scene.add(cursor);
+
+      const state = {
+        index,
+        hand,
+        controller,
+        cursor,
+        cursorMat,
+        isPinching: false,
+        ctrlPinching: false,
+        activePinchPos: new THREE.Vector3(),
+        prevPinchPos: new THREE.Vector3(),
+        smoothVel: new THREE.Vector3(),
+        grabbedObj: null,
+        grabLocalOffset: new THREE.Vector3(),
+        grabLocalQuat: new THREE.Quaternion(),
+        grabRopeIdx: -1
+      };
+
+      // Controller trigger fallback (if user uses Quest controllers instead of hands)
+      controller.addEventListener('selectstart', () => { state.ctrlPinching = true; });
+      controller.addEventListener('selectend', () => { state.ctrlPinching = false; });
+
+      return state;
+    });
+
+    const GRAB_RADIUS = 0.115;
+    const PINCH_START_DIST = 0.028;
+    const PINCH_END_DIST = 0.044;
+
+    function tryGrabAt(hs, pos, handQuat) {
+      let bestDist = GRAB_RADIUS;
+      let bestObj = null;
+      let bestRopeIdx = -1;
+
+      for (let i = 0; i < rigidObjects.length; i++) {
+        const obj = rigidObjects[i];
+        if (obj.grabbedBy) continue;
+        const d = pos.distanceTo(obj.mesh.position);
+        if (d < bestDist) {
+          bestDist = d;
+          bestObj = obj;
+        }
+      }
+
+      for (let i = 0; i < ROPE_NODES; i++) {
+        if (ropePinnedBy[i]) continue;
+        const d = pos.distanceTo(ropePos[i]);
+        if (d < bestDist) {
+          bestDist = d;
+          bestObj = null;
+          bestRopeIdx = i;
+        }
+      }
+
+      if (bestObj) {
+        bestObj.grabbedBy = hs;
+        bestObj.vel.set(0, 0, 0);
+        bestObj.angVel.set(0, 0, 0);
+        hs.grabbedObj = bestObj;
+        // Store offset in hand's local frame so object rotates naturally with hand
+        _q1.copy(handQuat).invert();
+        hs.grabLocalOffset.subVectors(bestObj.mesh.position, pos).applyQuaternion(_q1);
+        hs.grabLocalQuat.copy(_q1).multiply(bestObj.mesh.quaternion);
+      } else if (bestRopeIdx !== -1) {
+        ropePinnedBy[bestRopeIdx] = hs;
+        hs.grabRopeIdx = bestRopeIdx;
+      }
+    }
+
+    function releaseGrab(hs) {
+      if (hs.grabbedObj) {
+        const obj = hs.grabbedObj;
+        obj.grabbedBy = null;
+        // Clamp throw velocity for comfortable physics
+        const spd = hs.smoothVel.length();
+        if (spd > 5.5) hs.smoothVel.multiplyScalar(5.5 / spd);
+        obj.vel.copy(hs.smoothVel);
+        hs.grabbedObj = null;
+      }
+      if (hs.grabRopeIdx !== -1) {
+        ropePinnedBy[hs.grabRopeIdx] = null;
+        hs.grabRopeIdx = -1;
+      }
+    }
+
+    let anyHandDetectedEver = false;
+    let vrElapsedWithoutHands = 0;
+
+    function updateVRHands(dt) {
+      let activeTracking = false;
+
+      for (let h = 0; h < handStates.length; h++) {
+        const hs = handStates[h];
+        const thumbTip = hs.hand.joints['thumb-tip'];
+        const indexTip = hs.hand.joints['index-finger-tip'];
+        const wrist = hs.hand.joints['wrist'];
+
+        let poseValid = false;
+        let pinchedNow = false;
+
+        if (thumbTip && indexTip && thumbTip.visible && indexTip.visible) {
+          activeTracking = true;
+          anyHandDetectedEver = true;
+          poseValid = true;
+          const pinchDist = thumbTip.position.distanceTo(indexTip.position);
+          hs.activePinchPos.addVectors(thumbTip.position, indexTip.position).multiplyScalar(0.5);
+          _q2.copy(wrist ? wrist.quaternion : indexTip.quaternion);
+
+          pinchedNow = hs.isPinching
+            ? pinchDist < PINCH_END_DIST
+            : pinchDist < PINCH_START_DIST;
+        } else if (hs.ctrlPinching || hs.grabbedObj || hs.grabRopeIdx !== -1) {
+          // Controller fallback pose
+          hs.controller.getWorldPosition(hs.activePinchPos);
+          hs.controller.getWorldQuaternion(_q2);
+          poseValid = hs.activePinchPos.lengthSq() > 0.0001;
+          pinchedNow = hs.ctrlPinching;
+          if (poseValid) activeTracking = true;
+        }
+
+        if (!poseValid) {
+          hs.cursor.visible = false;
+          if (hs.isPinching) {
+            hs.isPinching = false;
+            releaseGrab(hs);
+          }
+          continue;
+        }
+
+        // Smooth velocity tracking for natural throws
+        if (dt > 1e-4) {
+          _v3.subVectors(hs.activePinchPos, hs.prevPinchPos).divideScalar(dt);
+          hs.smoothVel.lerp(_v3, 0.45);
+        }
+        hs.prevPinchPos.copy(hs.activePinchPos);
+
+        // State transitions
+        if (pinchedNow && !hs.isPinching) {
+          hs.isPinching = true;
+          tryGrabAt(hs, hs.activePinchPos, _q2);
+        } else if (!pinchedNow && hs.isPinching) {
+          hs.isPinching = false;
+          releaseGrab(hs);
+        }
+
+        // Update grabbed item pose
+        if (hs.grabbedObj) {
+          _v4.copy(hs.grabLocalOffset).applyQuaternion(_q2).add(hs.activePinchPos);
+          hs.grabbedObj.mesh.position.copy(_v4);
+          hs.grabbedObj.mesh.quaternion.copy(_q2).multiply(hs.grabLocalQuat);
+        } else if (hs.grabRopeIdx !== -1) {
+          ropePos[hs.grabRopeIdx].copy(hs.activePinchPos);
+          ropePrev[hs.grabRopeIdx].copy(hs.activePinchPos);
+        }
+
+        // Visual feedback cursor
+        hs.cursor.visible = true;
+        hs.cursor.position.copy(hs.activePinchPos);
+        if (hs.grabbedObj || hs.grabRopeIdx !== -1) {
+          hs.cursorMat.color.setHex(0x34d399); // Green: grabbing
+          hs.cursorMat.opacity = 0.9;
+        } else {
+          let nearAny = false;
+          for (let i = 0; i < rigidObjects.length; i++) {
+            if (!rigidObjects[i].grabbedBy && hs.activePinchPos.distanceTo(rigidObjects[i].mesh.position) < GRAB_RADIUS) {
+              nearAny = true; break;
+            }
+          }
+          if (!nearAny) {
+            for (let i = 0; i < ROPE_NODES; i++) {
+              if (!ropePinnedBy[i] && hs.activePinchPos.distanceTo(ropePos[i]) < GRAB_RADIUS) {
+                nearAny = true; break;
+              }
+            }
+          }
+          hs.cursorMat.color.setHex(nearAny ? 0x38bdf8 : 0xffffff);
+          hs.cursorMat.opacity = nearAny ? 0.85 : 0.4;
+        }
+      }
+
+      if (!activeTracking && !anyHandDetectedEver) {
+        vrElapsedWithoutHands += dt;
+        if (vrElapsedWithoutHands > 4.0) {
+          setVRBanner('No hand tracking detected — enable Hand Tracking in Quest Settings or use controllers', '#fbbf24');
+        }
+      } else if (activeTracking && vrElapsedWithoutHands > 4.0) {
+        vrElapsedWithoutHands = 0;
+        setVRBanner('Pinch balls, cubes, or the rope to interact', '#e2e8f0');
+      }
+    }
+
+    /* =========================================================================
+       11. DESKTOP MOUSE DRAG FALLBACK (FOR TESTING WITHOUT HEADSET)
+       ========================================================================= */
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const dragPlane = new THREE.Plane();
+    const dragPoint = new THREE.Vector3();
+    const mouseGrab = { obj: null, ropeIdx: -1, offset: new THREE.Vector3(), lastPos: new THREE.Vector3(), vel: new THREE.Vector3() };
+
+    function updatePointerNDC(e) {
+      pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (renderer.xr.isPresenting || e.button !== 0) return;
+      updatePointerNDC(e);
+      raycaster.setFromCamera(pointerNDC, camera);
+
+      const meshes = rigidObjects.map((o) => o.mesh);
+      const hits = raycaster.intersectObjects(meshes, false);
+      if (hits.length > 0) {
+        const hitMesh = hits[0].object;
+        const obj = rigidObjects.find((o) => o.mesh === hitMesh);
+        if (obj) {
+          mouseGrab.obj = obj;
+          obj.grabbedBy = mouseGrab;
+          obj.vel.set(0, 0, 0);
+          orbitControls.enabled = false;
+          _v1.copy(camera.position).sub(hits[0].point).normalize();
+          dragPlane.setFromNormalAndCoplanarPoint(_v1, hits[0].point);
+          mouseGrab.offset.subVectors(obj.mesh.position, hits[0].point);
+          mouseGrab.lastPos.copy(obj.mesh.position);
+          return;
+        }
+      }
+
+      // Also allow dragging rope nodes in desktop preview
+      let bestIdx = -1;
+      let bestDist = 0.08;
+      for (let i = 0; i < ROPE_NODES; i++) {
+        const d = raycaster.ray.distanceToPoint(ropePos[i]);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx !== -1) {
+        mouseGrab.ropeIdx = bestIdx;
+        ropePinnedBy[bestIdx] = mouseGrab;
+        orbitControls.enabled = false;
+        _v1.copy(camera.position).sub(ropePos[bestIdx]).normalize();
+        dragPlane.setFromNormalAndCoplanarPoint(_v1, ropePos[bestIdx]);
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (renderer.xr.isPresenting) return;
+      if (!mouseGrab.obj && mouseGrab.ropeIdx === -1) return;
+      updatePointerNDC(e);
+      raycaster.setFromCamera(pointerNDC, camera);
+      if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
+        if (mouseGrab.obj) {
+          _v1.copy(dragPoint).add(mouseGrab.offset);
+          _v1.y = Math.max(0.05, _v1.y);
+          mouseGrab.vel.subVectors(_v1, mouseGrab.lastPos).multiplyScalar(30);
+          mouseGrab.lastPos.copy(_v1);
+          mouseGrab.obj.mesh.position.copy(_v1);
+        } else if (mouseGrab.ropeIdx !== -1) {
+          dragPoint.y = Math.max(ROPE_RADIUS, dragPoint.y);
+          ropePos[mouseGrab.ropeIdx].copy(dragPoint);
+          ropePrev[mouseGrab.ropeIdx].copy(dragPoint);
+        }
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (mouseGrab.obj) {
+        const spd = mouseGrab.vel.length();
+        if (spd > 4.5) mouseGrab.vel.multiplyScalar(4.5 / spd);
+        mouseGrab.obj.vel.copy(mouseGrab.vel);
+        mouseGrab.obj.grabbedBy = null;
+        mouseGrab.obj = null;
+      }
+      if (mouseGrab.ropeIdx !== -1) {
+        ropePinnedBy[mouseGrab.ropeIdx] = null;
+        mouseGrab.ropeIdx = -1;
+      }
+      orbitControls.enabled = true;
+    });
+
+    /* =========================================================================
+       12. WEBXR SESSION MANAGEMENT & GRACEFUL ERRORS
+       ========================================================================= */
+    const setupOverlay = document.getElementById('setup-overlay');
+    const enterVrBtn = document.getElementById('enter-vr-btn');
+    const desktopBtn = document.getElementById('desktop-btn');
+    const exitDesktopBtn = document.getElementById('exit-desktop-btn');
+    const statusXrEl = document.getElementById('status-xr');
+
+    async function checkXRSupport() {
+      if (!('xr' in navigator)) {
+        statusXrEl.textContent = 'Unavailable';
+        statusXrEl.className = 'err';
+        statusMsgEl.textContent = 'WebXR is not supported in this browser. Open this HTTPS URL in Meta Quest Browser, or use Desktop 3D Preview.';
+        return;
+      }
+      try {
+        const supported = await navigator.xr.isSessionSupported('immersive-vr');
+        if (supported) {
+          statusXrEl.textContent = 'Ready (immersive-vr)';
+          statusXrEl.className = 'ok';
+          enterVrBtn.disabled = false;
+        } else {
+          statusXrEl.textContent = 'Not supported on this device';
+          statusXrEl.className = 'warn';
+          statusMsgEl.textContent = 'No VR headset detected. You can still test the scene using Desktop 3D Preview.';
+        }
+      } catch (err) {
+        statusXrEl.textContent = 'Check failed';
+        statusXrEl.className = 'err';
+        statusMsgEl.textContent = `WebXR check failed: ${err.message}`;
+      }
+    }
+    checkXRSupport();
+
+    enterVrBtn.addEventListener('click', async () => {
+      saveConfig();
+      enterVrBtn.disabled = true;
+      statusMsgEl.textContent = 'Starting WebXR session...';
+      try {
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['hand-tracking', 'local-floor']
+        });
+
+        session.addEventListener('end', () => {
+          // Release any held objects cleanly when exiting VR
+          handStates.forEach((hs) => {
+            hs.isPinching = false;
+            hs.ctrlPinching = false;
+            releaseGrab(hs);
+          });
+          setupOverlay.classList.remove('hidden');
+          enterVrBtn.disabled = false;
+          statusMsgEl.textContent = 'Exited VR session.';
+        });
+
+        await renderer.xr.setSession(session);
+        setupOverlay.classList.add('hidden');
+        exitDesktopBtn.style.display = 'none';
+        vrElapsedWithoutHands = 0;
+
+        // Check enabledFeatures if exposed by browser
+        if (session.enabledFeatures && !session.enabledFeatures.includes('hand-tracking')) {
+          setVRBanner('Hand tracking unavailable — enable it in Quest Settings or use controllers', '#fbbf24');
+        }
+      } catch (err) {
+        console.error('Failed to enter VR:', err);
+        enterVrBtn.disabled = false;
+        statusMsgEl.textContent = `Could not start VR session: ${err.message}`;
+      }
+    });
+
+    desktopBtn.addEventListener('click', () => {
+      saveConfig();
+      setupOverlay.classList.add('hidden');
+      exitDesktopBtn.style.display = 'block';
+    });
+
+    exitDesktopBtn.addEventListener('click', () => {
+      exitDesktopBtn.style.display = 'none';
+      setupOverlay.classList.remove('hidden');
+    });
+
+    window.addEventListener('resize', () => {
+      if (renderer.xr.isPresenting) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    /* =========================================================================
+       13. MAIN 72 FPS RENDER & SIMULATION LOOP
+       ========================================================================= */
+    let prevTimeMs = performance.now();
+
+    renderer.setAnimationLoop((nowMs) => {
+      const dt = Math.min((nowMs - prevTimeMs) * 0.001, 0.05);
+      prevTimeMs = nowMs;
+      const elapsedSec = nowMs * 0.001;
+
+      if (renderer.xr.isPresenting) {
+        updateVRHands(dt);
+      } else {
+        orbitControls.update();
+      }
+
+      updateRobotIdle(elapsedSec);
+      updateRigidPhysics(dt);
+      updateRopePhysics(dt);
+      updateRopeVisuals();
+
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>
