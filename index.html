@@ -44,9 +44,9 @@
     }
     .status-line { display:flex; justify-content:space-between; gap:8px; }
     .ok { color:var(--ok); } .warn { color:var(--warn); } .err { color:var(--err); }
-    .btn-row { display:flex; gap:10px; margin-top:12px; }
+    .btn-row { display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; }
     button {
-      flex:1; padding:11px 14px; border:none; border-radius:10px;
+      flex:1; padding:11px 14px; border:none; border-radius:10px; min-width:130px;
       font-size:0.92rem; font-weight:600; cursor:pointer; transition:background 0.15s ease, opacity 0.15s ease;
     }
     .primary-btn { background:var(--accent); color:#06131f; }
@@ -66,10 +66,10 @@
     }
     #desktop-controls { display:flex; gap:8px; pointer-events:auto; }
     #desktop-controls input { flex:1; }
-    #desktop-controls button { flex:none; padding:9px 14px; }
+    #desktop-controls button { flex:none; padding:9px 14px; min-width:auto; }
     #top-bar-desktop { position:fixed; top:14px; right:14px; z-index:12; display:none; gap:8px; }
     #top-bar-desktop.active { display:flex; }
-    #top-bar-desktop button { flex:none; padding:8px 13px; border-radius:8px; font-size:0.84rem; }
+    #top-bar-desktop button { flex:none; padding:8px 13px; border-radius:8px; font-size:0.84rem; min-width:auto; }
     .security-note { margin-top:10px; font-size:0.74rem; color:var(--muted); text-align:center; }
   </style>
   <script type="importmap">
@@ -118,7 +118,7 @@
         <label for="setup-text-msg">Optional Starter Prompt</label>
         <div style="display:flex; gap:8px;">
           <input id="setup-text-msg" type="text" placeholder="Pick up the green cube, show IK handles, or improvise a greeting!" />
-          <button id="setup-send-btn" class="secondary-btn" style="flex:none; padding:9px 14px;">Connect &amp; Send</button>
+          <button id="setup-send-btn" class="secondary-btn" style="flex:none; min-width:auto; padding:9px 14px;">Connect &amp; Send</button>
         </div>
       </div>
       <div class="status-box">
@@ -128,10 +128,11 @@
         <div class="status-line"><span>IK &amp; Handles (<code>./ik.txt</code>):</span><span id="status-ikfile" class="warn">Loading...</span></div>
         <div class="status-line"><span>FBX Inspiration (<code>./fbx.txt</code>):</span><span id="status-fbxfile" class="warn">Loading...</span></div>
         <div class="status-line"><span>Memory &amp; Skills:</span><span id="status-train" class="warn">Loading...</span></div>
-        <div class="status-line"><span>Gemini 4 Live (Voice + Eye):</span><span id="status-gemini" class="warn">Not connected</span></div>
-        <div id="status-msg" style="margin-top:6px; color:var(--muted);"></div>
+        <div class="status-line"><span>Gemini Live (Voice + Eye):</span><span id="status-gemini" class="warn">Not connected</span></div>
+        <div id="status-msg" style="margin-top:6px; color:var(--muted); word-break:break-word;"></div>
       </div>
       <div class="btn-row">
+        <button id="connect-gemini-btn" class="secondary-btn">Connect Gemini</button>
         <button id="enter-vr-btn" class="primary-btn" disabled>Enter VR (Hands Only)</button>
         <button id="desktop-btn" class="secondary-btn">Desktop 3D + Voice</button>
       </div>
@@ -485,7 +486,7 @@
     const subMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.36), new THREE.MeshBasicMaterial({ map: subTex, transparent: true, opacity: 0.95 }));
     subMesh.position.set(0, 2.15, -1.5); scene.add(subMesh);
 
-    function drawSubtitleBanner(text, header = 'Xbot (Gemini 4 Live)', accent = '#38bdf8') {
+    function drawSubtitleBanner(text, header = 'Xbot (Gemini Live)', accent = '#38bdf8') {
       const ctx = subCtx, W = 1024, H = 256; ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.84)'; ctx.beginPath(); ctx.roundRect(10, 10, W - 20, H - 20, 24); ctx.fill();
       ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.stroke();
@@ -566,7 +567,7 @@
     }
 
     /* =========================================================================
-       7. SHARED APP BRIDGE & DYNAMIC MODULE LOADER (hand.txt, ik.txt, fbx.txt)
+       7. SHARED APP BRIDGE & DYNAMIC MODULE LOADER
        ========================================================================= */
     const APP = (window.APP = {
       THREE, scene, camera, renderer, gltfLoader, FBXLoader, fbxLoader,
@@ -660,12 +661,10 @@
     const GRAB_RADIUS = 0.11, PINCH_START_DIST = 0.028, PINCH_END_DIST = 0.044;
 
     function tryFallbackGrab(hs, pos, handQuat) {
-      // 1. Priority: grab an IK Handle if IK handles are visible & nearby!
       if (APP.ik?.tryGrabHandle) {
         const handle = APP.ik.tryGrabHandle(pos, handQuat, hs.handedness);
         if (handle) { hs.ikHandle = handle; return; }
       }
-      // 2. Rope node pinch (always active even with hand.txt)
       let bestDist = GRAB_RADIUS, bestObj = null, bestRopeIdx = -1;
       for (let i = 0; i < ROPE_NODES; i++) {
         if (ropePinnedBy[i]) continue;
@@ -851,7 +850,7 @@
     }
 
     /* =========================================================================
-       9. WRIST PANEL (6 BUTTONS INCLUDING IK HANDLES) & VR VIRTUAL KEYBOARD
+       9. WRIST PANEL (6 BUTTONS) & VR VIRTUAL KEYBOARD
        ========================================================================= */
     const wristGroup = new THREE.Group(); wristGroup.visible = false; scene.add(wristGroup);
     const wristCanvas = document.createElement('canvas'); wristCanvas.width = 512; wristCanvas.height = 256;
@@ -873,14 +872,7 @@
         'Relax Pose',
         'Exit VR'
       ];
-      const colors = [
-        geminiState.micEnabled ? '#065f46' : '#7f1d1d',
-        '#1e3a5f',
-        ikOn ? '#047857' : '#1e3a5f',
-        '#1e3a5f',
-        '#334155',
-        '#7f1d1d'
-      ];
+      const colors = [geminiState.micEnabled ? '#065f46' : '#7f1d1d', '#1e3a5f', ikOn ? '#047857' : '#1e3a5f', '#1e3a5f', '#334155', '#7f1d1d'];
       for (let i = 0; i < 6; i++) {
         const x = 18 + (i % 2) * 244, y = 16 + Math.floor(i / 2) * 76;
         ctx.fillStyle = i === highlightIdx ? '#0ea5e9' : colors[i]; ctx.beginPath(); ctx.roundRect(x, y, 230, 64, 12); ctx.fill();
@@ -966,7 +958,7 @@
     APP.redrawWristPanel = redrawWristPanel;
 
     /* =========================================================================
-       10. GEMINI 4 LIVE WEBSOCKET + EYE CAMERA + TOOL DISPATCHER
+       10. GEMINI LIVE WEBSOCKET + EYE CAMERA + SCHEMA-SAFE TOOL DECLARATIONS
        ========================================================================= */
     const geminiState = {
       ws: null, connected: false, setupDone: false, micEnabled: true,
@@ -1005,16 +997,17 @@
       }
     }
 
+    // NOTE: Parameterless functions omit `parameters` completely (Gemini rejects empty `properties: {}` with 1007!)
     const GEMINI_TOOLS = [{
       functionDeclarations: [
-        { name: 'perceive_world', description: 'Inspect 3D positions/states of objects, teacher hands/pointing, available /assets/*.fbx animations, and robot IK state.', parameters: { type: 'OBJECT', properties: {} } },
-        { name: 'fbx_inspired_action', description: 'Search GitHub /assets/*.fbx for an animation matching intent (e.g. grab, pickup, wave, kick, dance) and use it as motion inspiration blended toward the real physical target object/location. If no FBX exists, returns found=false so you improvise via improvise_motion.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target_object: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['intent'] } },
+        { name: 'perceive_world', description: 'Inspect 3D positions/states of objects, teacher hands/pointing, available /assets/*.fbx animations, and robot IK state.' },
+        { name: 'fbx_inspired_action', description: 'Search GitHub /assets/*.fbx for an animation matching intent (grab, pickup, wave, kick, dance) and blend it toward the real physical target. Returns found=false if missing so you improvise via improvise_motion.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target_object: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['intent'] } },
         { name: 'spawn_fbx', description: 'Spawn an .fbx file from /assets/ into the room if asked.', parameters: { type: 'OBJECT', properties: { filename: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['filename'] } },
         { name: 'set_ik_handles', description: 'Show or hide the 3D interactive IK handles on Xbot so the teacher can grab and pose limbs/feet/knees/elbows/head directly.', parameters: { type: 'OBJECT', properties: { visible: { type: 'BOOLEAN' } }, required: ['visible'] } },
         { name: 'walk_to', description: 'Walk Xbot smoothly with bipedal footsteps to target (teacher, home, table_left, table_right, ball_red, etc.) or (x, z).', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' } } } },
         {
           name: 'improvise_motion',
-          description: 'Improvise whole-body gestures/poses across hips, spine, knees, feet, shoulders, arms, wrists, and fingers (used when no FBX exists or to improvise freely!).',
+          description: 'Improvise whole-body gestures/poses across hips, spine, knees, feet, shoulders, arms, wrists, and fingers.',
           parameters: {
             type: 'OBJECT',
             properties: {
@@ -1037,11 +1030,11 @@
             required: ['intent', 'keyframes']
           }
         },
-        { name: 'relax_pose', description: 'Return smoothly to relaxed standing pose.', parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'relax_pose', description: 'Return smoothly to relaxed standing pose.' },
         { name: 'interact_physics', description: 'Physics actions with real BVH finger collision: pick_up (even straight from teacher hand!), shake, place_on_table, place_on_object, hand_to_teacher, toss_to_teacher, push, release.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, object_id: { type: 'STRING' }, target: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['action'] } },
         { name: 'look_at', description: 'Turn head/neck toward: teacher, teacher_hand, table, sky, floor, rope, or object id.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' } }, required: ['target'] } },
         { name: 'start_imitation', description: 'Anatomically mirror teacher movements (right=right, left=left) on request.', parameters: { type: 'OBJECT', properties: { clip_name: { type: 'STRING' } }, required: ['clip_name'] } },
-        { name: 'stop_imitation', description: 'Stop imitation, analyze intent/object, and save skill.', parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'stop_imitation', description: 'Stop imitation, analyze intent/object, and save skill.' },
         { name: 'play_clip', description: 'Execute a saved skill (grabs required object first if needed).', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, joint_offsets: { type: 'STRING' } }, required: ['name'] } },
         { name: 'save_lesson', description: 'Save a rule or correction to train.txt.', parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } }
       ]
@@ -1049,13 +1042,13 @@
 
     function buildSystemInstruction() {
       const clipNames = Object.keys(repoState.clips).join(', ') || 'none';
-      const fbxNames = APP.fbx?.listAnimations ? APP.fbx.listAnimations().join(', ') : 'scanning...';
+      const fbxNames = APP.fbx?.listAnimations ? APP.fbx.listAnimations().join(', ') : 'none';
       return [
         'You are Xbot, an intelligent, visually-aware humanoid robot in VR with a live eye camera, BVH collision, interactive IK handles, and GitHub /assets/*.fbx motion inspiration.',
         'HOW TO ACT INTELLIGENT:',
-        '1. When asked to perform physical tasks or expressive motions (grab, pickup, wave, kick, dance), check if an .fbx matches via fbx_inspired_action(intent, target_object) — it uses the FBX as human-like motion inspiration while steering your actual hand to the real target with BVH collision. If no FBX matches, IMPROVISE creatively with improvise_motion + interact_physics!',
+        '1. When asked to perform physical tasks or expressive motions, check if an .fbx matches via fbx_inspired_action(intent, target_object) — it uses the FBX as human-like motion inspiration while steering your actual hand to the real target with BVH collision. If no FBX matches, IMPROVISE creatively with improvise_motion + interact_physics!',
         '2. You can TAKE objects straight from the teacher hand (interact_physics("pick_up", object_id)) and can shake, move your wrist, or throw while holding.',
-        '3. If the teacher drags your IK handles (hands, elbows, knees, feet, head, hips) to teach/correct you, acknowledge the adjustment and save the principle with save_lesson.',
+        '3. If the teacher drags your IK handles to teach/correct you, acknowledge the adjustment and save the principle with save_lesson.',
         '4. Follow every lesson in train.txt below:',
         '--- BEGIN train.txt ---', repoState.trainText || '(empty)', '--- END train.txt ---',
         `Saved skills: ${clipNames} | Discovered /assets/*.fbx: ${fbxNames}`
@@ -1183,23 +1176,35 @@
 
     function sendTextToGemini(text) {
       const clean = (text || '').trim(); if (!clean) return; appendLog('You', clean);
-      if (!geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) { appendLog('System', 'Not connected to Gemini 4 Live.'); return; }
+      if (!geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) { appendLog('System', 'Not connected to Gemini Live.'); return; }
       geminiState.ws.send(JSON.stringify({ realtimeInput: { text: clean } }));
     }
 
     async function connectGeminiLive(initialPrompt = '') {
-      saveConfig(); await loadRepoFiles(); ensureAudioPlaybackCtx();
+      saveConfig();
+      ensureAudioPlaybackCtx();
       const { geminiKey, geminiModel } = getConfig();
-      if (!geminiKey) { statusGeminiEl.textContent = 'Missing Gemini API Key'; statusGeminiEl.className = 'err'; return false; }
+      if (!geminiKey) {
+        statusGeminiEl.textContent = 'Missing Gemini API Key'; statusGeminiEl.className = 'err';
+        statusMsgEl.textContent = 'Enter your Gemini API Key above first.';
+        return false;
+      }
       if (geminiState.ws && (geminiState.ws.readyState === WebSocket.OPEN || geminiState.ws.readyState === WebSocket.CONNECTING)) {
         if (initialPrompt && geminiState.setupDone) sendTextToGemini(initialPrompt);
         return true;
       }
-      await startMicrophone();
+
       statusGeminiEl.textContent = 'Connecting...'; statusGeminiEl.className = 'warn';
+      statusMsgEl.textContent = `Opening WebSocket to ${geminiModel}...`;
+      await loadRepoFiles();
+      await startMicrophone();
+
       const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(geminiKey)}`;
       return new Promise((resolve) => {
-        let settled = false; const ws = new WebSocket(wsUrl); geminiState.ws = ws; geminiState.setupDone = false;
+        let settled = false;
+        const ws = new WebSocket(wsUrl);
+        geminiState.ws = ws; geminiState.setupDone = false;
+
         ws.onopen = () => {
           geminiState.connected = true;
           const modelId = geminiModel.startsWith('models/') ? geminiModel : `models/${geminiModel}`;
@@ -1212,12 +1217,20 @@
             }
           }));
         };
+
         ws.onmessage = async (evt) => {
           const rawText = evt.data instanceof Blob ? await evt.data.text() : evt.data;
           let msg; try { msg = JSON.parse(rawText); } catch { return; }
+          if (msg.error) {
+            statusMsgEl.textContent = `Gemini error: ${msg.error.message || JSON.stringify(msg.error)}`;
+            appendLog('System', statusMsgEl.textContent);
+          }
           if (msg.setupComplete !== undefined) {
-            geminiState.setupDone = true; statusGeminiEl.textContent = `Connected (${geminiModel} + Vision)`; statusGeminiEl.className = 'ok';
-            appendLog('System', `Connected to ${geminiModel}.`); drawSubtitleBanner("I'm ready! Talk, pose my IK handles, or play!", 'Xbot (Live)', '#34d399');
+            geminiState.setupDone = true;
+            statusGeminiEl.textContent = `Connected (${geminiModel} + Vision)`; statusGeminiEl.className = 'ok';
+            statusMsgEl.textContent = `Live session active (${geminiModel}).`;
+            appendLog('System', `Connected to ${geminiModel}.`);
+            drawSubtitleBanner("I'm ready! Talk, pose my IK handles, or play!", 'Xbot (Live)', '#34d399');
             if (initialPrompt) sendTextToGemini(initialPrompt);
             if (!settled) { settled = true; resolve(true); }
             return;
@@ -1229,19 +1242,33 @@
             if (sc.inputTranscription?.text?.trim()) appendLog('You', sc.inputTranscription.text.trim());
             if (sc.outputTranscription?.text) {
               if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; }
-              geminiState.subtitleBuf += sc.outputTranscription.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini 4 Live)', '#38bdf8');
+              geminiState.subtitleBuf += sc.outputTranscription.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini Live)', '#38bdf8');
             }
             if (sc.modelTurn?.parts) {
               for (const p of sc.modelTurn.parts) {
                 if (p.inlineData?.data && (!p.inlineData.mimeType || p.inlineData.mimeType.startsWith('audio/pcm'))) playPcm24kBase64(p.inlineData.data);
-                else if (p.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += p.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini 4 Live)', '#38bdf8'); }
+                else if (p.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += p.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini Live)', '#38bdf8'); }
               }
             }
             if (sc.turnComplete) { if (geminiState.subtitleBuf.trim()) appendLog('Xbot', geminiState.subtitleBuf.trim()); geminiState.clearSubtitleOnNext = true; }
           }
         };
-        ws.onerror = () => { statusGeminiEl.textContent = 'WebSocket error'; statusGeminiEl.className = 'err'; if (!settled) { settled = true; resolve(false); } };
-        ws.onclose = (ev) => { geminiState.connected = false; geminiState.setupDone = false; stopAllOutputAudio(); statusGeminiEl.textContent = `Closed [${ev.code}]`; statusGeminiEl.className = 'warn'; if (!settled) { settled = true; resolve(false); } };
+
+        ws.onerror = () => {
+          statusGeminiEl.textContent = 'WebSocket error'; statusGeminiEl.className = 'err';
+          statusMsgEl.textContent = 'WebSocket error — check API key, model name, or network.';
+          if (!settled) { settled = true; resolve(false); }
+        };
+
+        ws.onclose = (ev) => {
+          geminiState.connected = false; geminiState.setupDone = false; stopAllOutputAudio();
+          const reason = ev.reason ? ` — ${ev.reason}` : '';
+          statusGeminiEl.textContent = `Closed [${ev.code}]`; statusGeminiEl.className = ev.code === 1000 ? 'warn' : 'err';
+          statusMsgEl.textContent = `Gemini closed [${ev.code}]${reason}`;
+          appendLog('System', `Gemini closed [${ev.code}]${reason}`);
+          drawSubtitleBanner(`Disconnected [${ev.code}]${reason}`, 'Gemini Closed', '#f87171');
+          if (!settled) { settled = true; resolve(false); }
+        };
       });
     }
 
@@ -1252,7 +1279,7 @@
     }
 
     /* =========================================================================
-       11. DESKTOP MOUSE DRAG (OBJECTS, ROPE & IK HANDLES!) & UI HANDLERS
+       11. DESKTOP MOUSE DRAG & UI HANDLERS
        ========================================================================= */
     const raycaster = new THREE.Raycaster(), pointerNDC = new THREE.Vector2(), dragPlane = new THREE.Plane(), dragPoint = new THREE.Vector3();
     const mouseGrab = { ikHandle: null, obj: null, ropeIdx: -1, offset: new THREE.Vector3(), lastPos: new THREE.Vector3(), vel: new THREE.Vector3() };
@@ -1261,14 +1288,12 @@
     renderer.domElement.addEventListener('pointerdown', (e) => {
       if (renderer.xr.isPresenting || e.button !== 0) return;
       setPointer(e); raycaster.setFromCamera(pointerNDC, camera);
-      // 1. Check IK Handle click first
       if (APP.ik?.raycastHandles) {
         const hitHandle = APP.ik.raycastHandles(raycaster);
         if (hitHandle) {
           mouseGrab.ikHandle = hitHandle; orbitControls.enabled = false;
           _v1.copy(camera.position).sub(hitHandle.mesh.position).normalize();
-          dragPlane.setFromNormalAndCoplanarPoint(_v1, hitHandle.mesh.position);
-          return;
+          dragPlane.setFromNormalAndCoplanarPoint(_v1, hitHandle.mesh.position); return;
         }
       }
       const hits = raycaster.intersectObjects(rigidObjects.map((o) => o.mesh), false);
@@ -1292,7 +1317,7 @@
       if (renderer.xr.isPresenting || (!mouseGrab.ikHandle && !mouseGrab.obj && mouseGrab.ropeIdx === -1)) return;
       setPointer(e); raycaster.setFromCamera(pointerNDC, camera);
       if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
-        if (mouseGrab.ikHandle) { APP.ik?.moveHandle?.(mouseGrab.ikHandle, dragPoint, null); }
+        if (mouseGrab.ikHandle) APP.ik?.moveHandle?.(mouseGrab.ikHandle, dragPoint, null);
         else if (mouseGrab.obj) {
           _v1.copy(dragPoint).add(mouseGrab.offset); _v1.y = Math.max(0.05, _v1.y);
           mouseGrab.vel.subVectors(_v1, mouseGrab.lastPos).multiplyScalar(30); mouseGrab.lastPos.copy(_v1); mouseGrab.obj.mesh.position.copy(_v1);
@@ -1313,6 +1338,7 @@
     const setupOverlay = document.getElementById('setup-overlay'), enterVrBtn = document.getElementById('enter-vr-btn'), desktopBtn = document.getElementById('desktop-btn');
     const topBarDesktop = document.getElementById('top-bar-desktop'), desktopHud = document.getElementById('desktop-hud'), deskTextInput = document.getElementById('desk-text-input'), setupTextMsg = document.getElementById('setup-text-msg');
 
+    document.getElementById('connect-gemini-btn').addEventListener('click', () => connectGeminiLive(''));
     document.getElementById('setup-send-btn').addEventListener('click', async () => { const msg = setupTextMsg.value.trim(); const ok = await connectGeminiLive(msg); if (ok && msg) setupTextMsg.value = ''; });
     document.getElementById('desk-ik-btn').addEventListener('click', () => { const on = APP.ik?.toggleHandles?.(); document.getElementById('desk-ik-btn').textContent = `IK Handles: ${on ? 'ON' : 'OFF'}`; redrawWristPanel(); });
     document.getElementById('desk-mic-btn').addEventListener('click', toggleMic);
@@ -1328,9 +1354,12 @@
     checkXRSupport();
 
     enterVrBtn.addEventListener('click', async () => {
-      enterVrBtn.disabled = true; await connectGeminiLive(setupTextMsg.value.trim());
+      enterVrBtn.disabled = true;
+      // IMPORTANT: Call requestSession SYNCHRONOUSLY inside user gesture before any await!
+      const sessionPromise = navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['hand-tracking', 'local-floor'] });
+      connectGeminiLive(setupTextMsg.value.trim());
       try {
-        const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['hand-tracking', 'local-floor'] });
+        const session = await sessionPromise;
         session.addEventListener('end', () => {
           handStates.forEach((hs) => { hs.isPinching = false; hs.isTracked = false; releaseFallbackGrab(hs); });
           APP.hands.left.active = false; APP.hands.right.active = false;
@@ -1341,6 +1370,7 @@
         setupOverlay.classList.add('hidden'); topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active');
       } catch (err) { enterVrBtn.disabled = false; statusMsgEl.textContent = `Could not start VR session: ${err.message}`; }
     });
+
     desktopBtn.addEventListener('click', async () => { setupOverlay.classList.add('hidden'); topBarDesktop.classList.add('active'); desktopHud.classList.add('active'); await connectGeminiLive(setupTextMsg.value.trim()); });
     document.getElementById('exit-desktop-btn').addEventListener('click', () => { topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active'); setupOverlay.classList.remove('hidden'); });
     window.addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
