@@ -677,6 +677,18 @@
     return true;
   }
 
+  function findSurfacePoint(fromWorldPos, ent, outPoint, outNormal) {
+    const col = getEntityCollider(ent);
+    const maxR = Math.max(0.25, col.broadR + 0.35);
+    const tmp = { point: new THREE.Vector3(), normal: new THREE.Vector3(), pen: 0 };
+    if (testMeshContactFast(fromWorldPos, maxR, ent, tmp, false)) {
+      if (outPoint) outPoint.copy(tmp.point);
+      if (outNormal) outNormal.copy(tmp.normal);
+      return true;
+    }
+    return false;
+  }
+
   function getInteractiveEntities() {
     const out = [];
     for (const ent of APP.entities || []) {
@@ -899,20 +911,20 @@
     }
   }
 
-  // Expose handover function so Xbot can take an object directly out of teacher's hand
+  // Handover release so Xbot can smoothly take an object directly from teacher's hand
   APP.forceReleaseEntity = function (ent) {
     if (!ent) return;
-    if (armState.curlGrab.left.ent === ent) releaseCurlGrab('left', false);
-    if (armState.curlGrab.right.ent === ent) releaseCurlGrab('right', false);
+    if (armState.curlGrab.left.ent === ent) { releaseCurlGrab('left', false); armState.curlGrab.left.lastReleasedTime = performance.now() + 200; }
+    if (armState.curlGrab.right.ent === ent) { releaseCurlGrab('right', false); armState.curlGrab.right.lastReleasedTime = performance.now() + 200; }
     if (armState.squeezedEnts.has(ent)) releaseSqueezedEntity(ent, false);
     ent.isHeld = false;
     ent.grabbedByHand = false;
     ent.heldBy = null;
   };
 
-  // Expose BVH engine for Xbot's realistic finger-wrapping & table collision
   APP.bvh = {
     testMeshContactFast,
+    findSurfacePoint,
     getEntityCollider,
     resolveEntityWorldCollisions,
     getInteractiveEntities,
@@ -1664,10 +1676,22 @@
   // ====================================================================
   // 8. LOAD ./assets/arms.glb & FRAME LOOP
   // ====================================================================
+  function getBaseHref() {
+    const href = location.href.split('#')[0].split('?')[0];
+    if (href.endsWith('/')) return href;
+    const lastSeg = href.slice(href.lastIndexOf('/') + 1);
+    return lastSeg.includes('.') ? href.slice(0, href.lastIndexOf('/') + 1) : (href + '/');
+  }
+
   async function findArmsUrl() {
-    const candidates = ['./assets/arms.glb', './assets/vr_arms.glb', './assets/hands.glb', './arms.glb', './hands.glb'];
-    for (const url of candidates) {
-      try { const res = await fetch(url, { method: 'HEAD' }); if (res.ok) return { name: url.split('/').pop(), url }; } catch (_) {}
+    const base = getBaseHref();
+    const candidates = ['assets/arms.glb', 'assets/vr_arms.glb', 'assets/hands.glb', 'arms.glb', 'hands.glb'];
+    for (const rel of candidates) {
+      try {
+        const url = new URL(rel, base).href;
+        const res = await fetch(url, { method: 'HEAD' });
+        if (res.ok) return { name: rel.split('/').pop(), url };
+      } catch (_) {}
     }
     return null;
   }
@@ -1817,3 +1841,4 @@
 
   loadRiggedArms();
 })();
+
