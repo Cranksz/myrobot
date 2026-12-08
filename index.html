@@ -119,7 +119,7 @@
       <div class="field">
         <label for="setup-text-msg">Optional Starter Prompt</label>
         <div style="display:flex; gap:8px;">
-          <input id="setup-text-msg" type="text" placeholder="Play piano, touch the green cube, or pick up two objects!" />
+          <input id="setup-text-msg" type="text" placeholder="Pick up the green cube and red ball, or play piano on the table!" />
           <button id="setup-send-btn" class="secondary-btn" style="flex:none; min-width:auto; padding:9px 14px;">Connect &amp; Send</button>
         </div>
       </div>
@@ -152,7 +152,7 @@
   <div id="desktop-hud">
     <div id="desktop-log"></div>
     <div id="desktop-controls">
-      <input id="desk-text-input" type="text" placeholder="Say 'play piano', 'touch cube_green', 'pick up ball_red with left hand', or teach a rule..." />
+      <input id="desk-text-input" type="text" placeholder="Say 'touch the red ball', 'play piano', 'pick up ball_red with left hand', or teach a rule..." />
       <button id="desk-send-btn" class="primary-btn">Send</button>
     </div>
   </div>
@@ -209,7 +209,7 @@
       ws: null, connected: false, setupDone: false, micEnabled: true,
       micStream: null, micCtx: null, micNode: null, playCtx: null,
       nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false,
-      lastEyeSentMs: 0, lastInteractionMs: performance.now(), lastInitiativeMs: 0
+      lastEyeSentMs: 0, lastUserActivityMs: performance.now(), lastProactiveMs: 0
     };
 
     function detectGitHubRepoSlug() {
@@ -379,7 +379,7 @@
       mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
       const ent = {
         id: def.id, category: def.type, group: mesh, mesh, type: def.type,
-        radius: isBall ? BALL_RADIUS : CUBE_HALF * 1.25, halfExtent: isBall ? BALL_RADIUS : CUBE_HALF,
+        radius: isBall ? BALL_RADIUS : CUBE_HALF, halfExtent: isBall ? BALL_RADIUS : CUBE_HALF,
         grabbable: true, meta: { isStatic: false }, isHeld: false, heldBy: null, grabbedByHand: false,
         physics: { enabled: true, gravity: true, vel: new THREE.Vector3(), angVel: new THREE.Vector3(), mass: def.mass }
       };
@@ -396,7 +396,59 @@
       return (Math.abs(e[1]) + Math.abs(e[5]) + Math.abs(e[9])) * obj.halfExtent;
     }
 
+    function computePairContact(a, b, outNormal, outDepth) {
+      const pa = a.mesh.position, pb = b.mesh.position;
+      if (a.type === 'ball' && b.type === 'ball') {
+        _v1.subVectors(pb, pa);
+        const dSq = _v1.lengthSq(), minD = a.radius + b.radius;
+        if (dSq >= minD * minD || dSq < 1e-10) return false;
+        const d = Math.sqrt(dSq);
+        outNormal.copy(_v1).divideScalar(d);
+        outDepth.val = minD - d;
+        return true;
+      }
+      if (a.type === 'cube' && b.type === 'cube') {
+        const ha = getSupportHalfHeight(a), hb = getSupportHalfHeight(b);
+        const eA = a.mesh.matrixWorld.elements, eB = b.mesh.matrixWorld.elements;
+        const hxA = (Math.abs(eA[0]) + Math.abs(eA[4]) + Math.abs(eA[8])) * a.halfExtent;
+        const hzA = (Math.abs(eA[2]) + Math.abs(eA[6]) + Math.abs(eA[10])) * a.halfExtent;
+        const hxB = (Math.abs(eB[0]) + Math.abs(eB[4]) + Math.abs(eB[8])) * b.halfExtent;
+        const hzB = (Math.abs(eB[2]) + Math.abs(eB[6]) + Math.abs(eB[10])) * b.halfExtent;
+        const dx = pb.x - pa.x, dy = pb.y - pa.y, dz = pb.z - pa.z;
+        const ox = (hxA + hxB) - Math.abs(dx), oy = (ha + hb) - Math.abs(dy), oz = (hzA + hzB) - Math.abs(dz);
+        if (ox <= 0 || oy <= 0 || oz <= 0) return false;
+        if (oy <= ox && oy <= oz) { outNormal.set(0, dy >= 0 ? 1 : -1, 0); outDepth.val = oy; }
+        else if (ox <= oz) { outNormal.set(dx >= 0 ? 1 : -1, 0, 0); outDepth.val = ox; }
+        else { outNormal.set(0, 0, dz >= 0 ? 1 : -1); outDepth.val = oz; }
+        return true;
+      }
+      // Ball vs Cube (sphere vs cube OBB in cube's local frame)
+      const ball = a.type === 'ball' ? a : b;
+      const cube = a.type === 'cube' ? a : b;
+      _q2.copy(cube.mesh.quaternion).invert();
+      _v2.subVectors(ball.mesh.position, cube.mesh.position).applyQuaternion(_q2);
+      const h = cube.halfExtent;
+      const cx = THREE.MathUtils.clamp(_v2.x, -h, h);
+      const cy = THREE.MathUtils.clamp(_v2.y, -h, h);
+      const cz = THREE.MathUtils.clamp(_v2.z, -h, h);
+      _v3.set(_v2.x - cx, _v2.y - cy, _v2.z - cz);
+      const dSq = _v3.lengthSq();
+      if (dSq >= ball.radius * ball.radius) return false;
+      if (dSq > 1e-10) {
+        const d = Math.sqrt(dSq);
+        outNormal.copy(_v3).divideScalar(d).applyQuaternion(cube.mesh.quaternion).normalize();
+        outDepth.val = ball.radius - d;
+      } else {
+        outNormal.set(0, 1, 0);
+        outDepth.val = ball.radius * 0.5;
+      }
+      if (a === ball) outNormal.negate(); // normal always points from a -> b
+      return true;
+    }
+
     let lastReflexEventMs = 0;
+    const _pairDepth = { val: 0 }, _pairNormal = new THREE.Vector3();
+
     function updateRigidPhysics(dt, nowMs) {
       for (let i = 0; i < rigidObjects.length; i++) {
         const obj = rigidObjects[i];
@@ -411,7 +463,7 @@
           _v1.copy(angVel).divideScalar(angSpd);
           _q1.setFromAxisAngle(_v1, angSpd * dt);
           obj.mesh.quaternion.premultiply(_q1).normalize();
-          angVel.multiplyScalar(Math.exp(-dt * 2.5));
+          angVel.multiplyScalar(Math.exp(-dt * 4.0));
         }
 
         obj.mesh.updateMatrixWorld(false);
@@ -421,34 +473,33 @@
         if (pos.x > TABLE.minX - margin && pos.x < TABLE.maxX + margin && pos.z > TABLE.minZ - margin && pos.z < TABLE.maxZ + margin) {
           if (pos.y - halfH < TABLE.topY && pos.y > TABLE.bottomY - halfH * 0.5) {
             pos.y = TABLE.topY + halfH;
-            if (vel.y < -0.45) vel.y = -vel.y * (obj.type === 'ball' ? 0.45 : 0.2); else { vel.y = 0; grounded = true; }
+            if (vel.y < -0.5) vel.y = -vel.y * (obj.type === 'ball' ? 0.35 : 0.14); else { vel.y = 0; grounded = true; }
           }
         }
         if (pos.y - halfH < 0) {
           pos.y = halfH;
-          if (vel.y < -0.45) vel.y = -vel.y * (obj.type === 'ball' ? 0.5 : 0.22); else { vel.y = 0; grounded = true; }
+          if (vel.y < -0.5) vel.y = -vel.y * (obj.type === 'ball' ? 0.4 : 0.15); else { vel.y = 0; grounded = true; }
         }
 
-        // Support stacking onto another stationary cube/object
         for (let j = 0; j < rigidObjects.length; j++) {
           if (i === j) continue;
           const base = rigidObjects[j];
           if (base.isHeld) continue;
           const bPos = base.mesh.position;
           const bTop = bPos.y + getSupportHalfHeight(base);
-          const horizLimit = base.halfExtent + obj.halfExtent * 0.75;
+          const horizLimit = base.halfExtent + obj.halfExtent * 0.72;
           if (Math.abs(pos.x - bPos.x) < horizLimit && Math.abs(pos.z - bPos.z) < horizLimit) {
             if (pos.y > bPos.y && pos.y - halfH < bTop && vel.y <= 0.15) {
               pos.y = bTop + halfH;
-              if (vel.y < -0.35) vel.y = -vel.y * 0.15; else { vel.y = 0; grounded = true; }
+              if (vel.y < -0.45) vel.y = -vel.y * 0.12; else { vel.y = 0; grounded = true; }
             }
           }
         }
 
         if (grounded) {
-          const friction = obj.type === 'ball' ? 0.94 : 0.80;
-          vel.x *= friction; vel.z *= friction; angVel.multiplyScalar(0.82);
-          if (Math.abs(vel.x) < 0.012) vel.x = 0; if (Math.abs(vel.z) < 0.012) vel.z = 0;
+          const friction = obj.type === 'ball' ? 0.94 : 0.76;
+          vel.x *= friction; vel.z *= friction; angVel.multiplyScalar(0.80);
+          if (Math.hypot(vel.x, vel.z) < 0.025) { vel.x = 0; vel.z = 0; }
           if (obj.type === 'ball') {
             const hSq = vel.x * vel.x + vel.z * vel.z;
             if (hSq > 1e-4) {
@@ -457,9 +508,9 @@
               obj.mesh.quaternion.premultiply(_q1).normalize();
             }
           }
-        } else { vel.x *= 0.997; vel.z *= 0.997; }
+        } else { vel.x *= 0.996; vel.z *= 0.996; }
 
-        if (APP.ik?.onObjectFlying && !grounded && vel.lengthSq() > 1.5 && nowMs - lastReflexEventMs > 3000) {
+        if (APP.ik?.onObjectFlying && !grounded && vel.lengthSq() > 1.8 && nowMs - lastReflexEventMs > 3000) {
           if (APP.ik.onObjectFlying(obj)) lastReflexEventMs = nowMs;
         }
       }
@@ -467,17 +518,26 @@
       for (let i = 0; i < rigidObjects.length; i++) {
         const a = rigidObjects[i];
         for (let j = i + 1; j < rigidObjects.length; j++) {
-          const b = rigidObjects[j]; if (a.isHeld && b.isHeld) continue;
-          _v1.subVectors(b.mesh.position, a.mesh.position);
-          const distSq = _v1.lengthSq(), minDist = a.radius + b.radius;
-          if (distSq < minDist * minDist && distSq > 1e-8) {
-            const dist = Math.sqrt(distSq), overlap = minDist - dist; _v1.divideScalar(dist);
-            if (!a.isHeld && !b.isHeld) { a.mesh.position.addScaledVector(_v1, -overlap * 0.5); b.mesh.position.addScaledVector(_v1, overlap * 0.5); }
-            else if (a.isHeld) b.mesh.position.addScaledVector(_v1, overlap);
-            else a.mesh.position.addScaledVector(_v1, -overlap);
-            _v2.subVectors(b.physics.vel, a.physics.vel);
-            const relVel = _v2.dot(_v1);
-            if (relVel < 0) { const jImp = -0.6 * relVel; if (!a.isHeld) a.physics.vel.addScaledVector(_v1, -jImp); if (!b.isHeld) b.physics.vel.addScaledVector(_v1, jImp); }
+          const b = rigidObjects[j];
+          if (a.isHeld && b.isHeld) continue;
+          if (!computePairContact(a, b, _pairNormal, _pairDepth)) continue;
+          const overlap = _pairDepth.val;
+          if (overlap < 0.0004) continue;
+          if (!a.isHeld && !b.isHeld) {
+            a.mesh.position.addScaledVector(_pairNormal, -overlap * 0.5);
+            b.mesh.position.addScaledVector(_pairNormal, overlap * 0.5);
+          } else if (a.isHeld) {
+            b.mesh.position.addScaledVector(_pairNormal, overlap);
+          } else {
+            a.mesh.position.addScaledVector(_pairNormal, -overlap);
+          }
+          _v2.subVectors(b.physics.vel, a.physics.vel);
+          const relVel = _v2.dot(_pairNormal);
+          if (relVel < -0.05) {
+            const restitution = (a.type === 'ball' && b.type === 'ball') ? 0.45 : 0.15;
+            const jImp = -(1 + restitution) * 0.5 * relVel;
+            if (!a.isHeld) a.physics.vel.addScaledVector(_pairNormal, -jImp);
+            if (!b.isHeld) b.physics.vel.addScaledVector(_pairNormal, jImp);
           }
         }
       }
@@ -607,7 +667,7 @@
     async function loadRepoFiles() {
       const tFile = await fetchRepoFile('train.txt');
       if (tFile) { repoState.trainText = tFile.text; repoState.trainSha = tFile.sha; localStorage.setItem(LOCAL_TRAIN_KEY, tFile.text); }
-      else repoState.trainText = localStorage.getItem(LOCAL_TRAIN_KEY) || '2026-12-07 | init | Understand physics, use BVH realistic hand grabbing, turn your whole body cleanly when asked, bend knees and lean to reach, and never clip objects or body.';
+      else repoState.trainText = localStorage.getItem(LOCAL_TRAIN_KEY) || '2026-12-07 | init | Understand physics, use BVH realistic hand grabbing, turn your whole body cleanly when asked, and never clip objects or body.';
       const cFile = await fetchRepoFile('clips.json');
       let loadedClips = {};
       if (cFile) { try { loadedClips = JSON.parse(cFile.text); repoState.clipsSha = cFile.sha; localStorage.setItem(LOCAL_CLIPS_KEY, cFile.text); } catch (_) {} }
@@ -716,7 +776,7 @@
       .finally(() => { loadExternalScript('fbx.txt', statusFbxFileEl, 'FBX Inspiration', true); });
 
     /* =========================================================================
-       8. PURE WEBXR HAND TRACKING + FULL POINTING/GAZE PERCEPTION
+       8. PURE WEBXR HAND TRACKING + FULL POINTING/GAZE/SOCIAL PERCEPTION
        ========================================================================= */
     const handModelFactory = new XRHandModelFactory();
     const handStates = [0, 1].map((index) => {
@@ -734,7 +794,8 @@
         isTracked: false, isPinching: false,
         activePinchPos: new THREE.Vector3(), prevPinchPos: new THREE.Vector3(), smoothVel: new THREE.Vector3(),
         grabbedObj: null, grabLocalOffset: new THREE.Vector3(), grabLocalQuat: new THREE.Quaternion(), grabRopeIdx: -1,
-        ikHandle: null, pointingAt: null, pointingInfo: null, isWaving: false, handPoseLabel: 'relaxed'
+        ikHandle: null, pointingAt: null, pointingInfo: null, isWaving: false, handPoseLabel: 'relaxed',
+        prevPoseLabel: 'relaxed'
       };
       hand.addEventListener('connected', (e) => {
         if (e.data?.handedness) state.handedness = e.data.handedness;
@@ -751,6 +812,7 @@
       });
       return state;
     });
+    APP.handStates = handStates;
     APP.getHandStateBySide = (side) => handStates.find((h) => h.handedness === side) || null;
 
     const GRAB_RADIUS = 0.11, PINCH_START_DIST = 0.028, PINCH_END_DIST = 0.044;
@@ -805,7 +867,7 @@
     function classifyFingerShape(curls, isPinching = false) {
       if (isPinching && curls[2] < 0.7 && curls[3] < 0.7) return 'ok_pinch';
       if (isPinching) return 'pinch';
-      if (curls[1] < 0.42 && curls[2] > 0.60 && curls[3] > 0.60) return 'pointing';
+      if (curls[1] < 0.40 && curls[2] > 0.62 && curls[3] > 0.62) return 'pointing';
       if (curls[1] < 0.35 && curls[2] < 0.35 && curls[3] > 0.65 && curls[4] > 0.65) return 'peace_sign';
       if (curls[0] < 0.36 && curls[1] > 0.72 && curls[2] > 0.72 && curls[3] > 0.72) return 'thumbs_up';
       if (curls[1] > 0.85 && curls[2] > 0.85 && curls[3] > 0.85) return 'fist';
@@ -840,8 +902,10 @@
         const toObj = _v1.subVectors(obj.mesh.position, ray.origin);
         const proj = toObj.dot(ray.direction);
         if (proj < 0.04 || proj > bestT) continue;
-        if (ray.distanceToPoint(obj.mesh.position) < obj.radius + 0.085) {
-          bestT = proj; hitTarget = obj.id; hitSurface = 'object'; bestPos.copy(obj.mesh.position);
+        const d = ray.distanceToPoint(obj.mesh.position);
+        if (d < obj.halfExtent + 0.085) {
+          bestT = proj; hitTarget = obj.id; hitSurface = 'object';
+          bestPos.copy(obj.mesh.position);
         }
       }
 
@@ -854,7 +918,8 @@
           const proj = _v1.subVectors(_v2, ray.origin).dot(ray.direction);
           if (proj < 0.08 || proj > bestT) continue;
           if (ray.distanceToPoint(_v2) < (partRadii[pName] || 0.13)) {
-            bestT = proj; hitTarget = `robot_${pName}`; hitSurface = 'robot'; robotPart = pName; bestPos.copy(_v2);
+            bestT = proj; hitTarget = `robot_${pName}`; hitSurface = 'robot'; robotPart = pName;
+            bestPos.copy(_v2);
           }
         }
       }
@@ -871,7 +936,8 @@
           _rayHitPt.copy(ray.origin).addScaledVector(ray.direction, tTable);
           if (_rayHitPt.x >= TABLE.minX - 0.04 && _rayHitPt.x <= TABLE.maxX + 0.04 &&
               _rayHitPt.z >= TABLE.minZ - 0.04 && _rayHitPt.z <= TABLE.maxZ + 0.04) {
-            bestT = tTable; hitTarget = 'table_spot'; hitSurface = 'table'; bestPos.copy(_rayHitPt);
+            bestT = tTable; hitTarget = 'table_spot'; hitSurface = 'table';
+            bestPos.copy(_rayHitPt);
           }
         }
       }
@@ -880,7 +946,8 @@
         const tFloor = (0 - ray.origin.y) / ray.direction.y;
         if (tFloor > 0.08 && tFloor < bestT && tFloor < 4.8) {
           _rayHitPt.copy(ray.origin).addScaledVector(ray.direction, tFloor);
-          bestT = tFloor; hitTarget = 'floor_spot'; hitSurface = 'floor'; bestPos.copy(_rayHitPt);
+          bestT = tFloor; hitTarget = 'floor_spot'; hitSurface = 'floor';
+          bestPos.copy(_rayHitPt);
         }
       }
 
@@ -896,7 +963,7 @@
     }
     APP.computeRayTarget = computeRayTarget;
 
-    let vrNoHandTimer = 0, lastOfferAlertMs = 0, lastPointAlertMs = 0, lastPointKey = '', lastWaveAlertMs = 0, lastThumbsAlertMs = 0;
+    let vrNoHandTimer = 0, lastOfferAlertMs = 0, lastPointAlertMs = 0, lastPointKey = '', lastSocialEventMs = 0;
     function updateVRHands(dt, nowMs) {
       let leftWristPlaced = false, anyHandVisible = false;
       APP.hands.left.active = false; APP.hands.right.active = false;
@@ -945,17 +1012,20 @@
         hs.prevPinchPos.copy(hs.activePinchPos);
 
         measureFingerCurls(hs.hand, _tempCurls);
+        hs.prevPoseLabel = hs.handPoseLabel;
         hs.handPoseLabel = classifyFingerShape(_tempCurls, pinchedNow);
-        hs.isWaving = (hs.handPoseLabel === 'open_palm' && hs.activePinchPos.y > 1.15 && hs.smoothVel.length() > 0.45);
+        hs.isWaving = (hs.handPoseLabel === 'open_palm' && hs.activePinchPos.y > 1.12 && hs.smoothVel.length() > 0.42);
 
-        if (hs.isWaving && nowMs - lastWaveAlertMs > 6000) {
-          lastWaveAlertMs = nowMs;
-          APP.ik?.setLookTarget?.('teacher');
-          notifyWorldEvent(`Teacher is waving at you with their ${hs.handedness} hand!`);
-        } else if (hs.handPoseLabel === 'thumbs_up' && nowMs - lastThumbsAlertMs > 7000) {
-          lastThumbsAlertMs = nowMs;
-          APP.ik?.setLookTarget?.('teacher_hand');
-          notifyWorldEvent(`Teacher gave you a thumbs up (${hs.handedness} hand)!`);
+        if (nowMs - lastSocialEventMs > 5500) {
+          if (hs.isWaving) {
+            lastSocialEventMs = nowMs;
+            APP.ik?.setLookTarget?.('teacher_hand');
+            notifyWorldEvent(`Teacher is waving their ${hs.handedness} hand at you!`);
+          } else if (hs.handPoseLabel !== hs.prevPoseLabel && (hs.handPoseLabel === 'thumbs_up' || hs.handPoseLabel === 'peace_sign')) {
+            lastSocialEventMs = nowMs;
+            APP.ik?.setLookTarget?.('teacher_hand');
+            notifyWorldEvent(`Teacher gave you a ${hs.handPoseLabel.replace('_', ' ')} with their ${hs.handedness} hand.`);
+          }
         }
 
         hs.pointingAt = null;
@@ -975,7 +1045,7 @@
         }
         if (hs.pointingInfo) {
           const ptKey = `${hs.pointingInfo.target}_${hs.pointingInfo.robot_part || ''}`;
-          if (ptKey !== lastPointKey && nowMs - lastPointAlertMs > 3000) {
+          if (ptKey !== lastPointKey && nowMs - lastPointAlertMs > 3200) {
             lastPointKey = ptKey; lastPointAlertMs = nowMs;
             const lookName = hs.pointingInfo.surface === 'object' ? hs.pointingInfo.target
               : hs.pointingInfo.surface === 'table' ? 'pointed_spot'
@@ -1090,10 +1160,7 @@
           left_hand: describeHand('left'),
           right_hand: describeHand('right')
         },
-        robot: Object.assign({}, robStatus, {
-          facing_dir_world: [Number(fwdX.toFixed(2)), 0, Number(fwdZ.toFixed(2))],
-          left_dir_world: [Number(rightX.toFixed(2)), 0, Number(rightZ.toFixed(2))]
-        }),
+        robot: robStatus,
         learned_skills: Object.entries(repoState.clips || {}).map(([name, c]) => ({ name, description: c.description || '', object: c.interaction?.objectId || null })),
         recent_lessons: recentLessons,
         fbx_assets_available: APP.fbx?.listAnimations ? APP.fbx.listAnimations() : [],
@@ -1211,7 +1278,7 @@
     APP.redrawWristPanel = redrawWristPanel;
 
     /* =========================================================================
-       10. GEMINI LIVE WEBSOCKET + EYE CAMERA + AUTONOMOUS INITIATIVE
+       10. GEMINI LIVE WEBSOCKET + EYE CAMERA + SCHEMA-SAFE TOOL DECLARATIONS
        ========================================================================= */
     function streamRobotEyeFrame(nowMs) {
       if (!APP.ik?.getEyeTransform || !geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) return;
@@ -1239,30 +1306,29 @@
 
     function notifyWorldEvent(eventText) {
       appendLog('System', eventText);
-      geminiState.lastInteractionMs = performance.now();
+      geminiState.lastUserActivityMs = performance.now();
       if (geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN) {
         geminiState.ws.send(JSON.stringify({ realtimeInput: { text: `[WORLD_EVENT] ${eventText}` } }));
       }
     }
 
-    // Proactive human-like initiative: when idle & silent, Xbot can take natural physical/social initiative
-    function maybeTriggerInitiative(nowMs) {
+    function checkProactiveCuriosity(nowMs) {
       if (!geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) return;
       if (geminiState.activeSources.length > 0) return;
-      if (nowMs - geminiState.lastInteractionMs < 16000 || nowMs - geminiState.lastInitiativeMs < 22000) return;
       const st = APP.ik?.getStatus?.();
-      if (!st || st.walking || st.mode !== 'idle') return;
-      geminiState.lastInitiativeMs = nowMs;
-      const dropped = rigidObjects.find((o) => !o.isHeld && o.mesh.position.y < 0.20);
-      const cue = dropped
-        ? `[INITIATIVE] You noticed ${dropped.id} fell on the floor. Feel free to naturally walk over, bend down to pick it up, and place it back on the table or playfully interact.`
-        : `[INITIATIVE] Things have been quiet for a moment. Feel free to naturally do something human-like on your own—stretch, look around at the objects or teacher, juggle/inspect a ball, try a creative pose, or make a brief friendly remark.`;
-      geminiState.ws.send(JSON.stringify({ realtimeInput: { text: cue } }));
+      if (!st || st.mode !== 'idle' || st.walking) return;
+      if (nowMs - geminiState.lastUserActivityMs < 22000 || nowMs - geminiState.lastProactiveMs < 26000) return;
+      geminiState.lastProactiveMs = nowMs;
+      geminiState.ws.send(JSON.stringify({
+        realtimeInput: {
+          text: '[PROACTIVE_MOMENT] You have been idle for ~22s. Like a real curious person in the room, feel free to naturally examine/touch/pick up an interesting object, stretch, improvise a subtle expressive movement, or share a brief natural thought — do not ask permission.'
+        }
+      }));
     }
 
     const GEMINI_TOOLS = [{
       functionDeclarations: [
-        { name: 'perceive_world', description: 'Inspect full 3D awareness: teacher gaze, both teacher hands (pose, pointing ray/hit_pos/robot_part_pointed_at, held items), Xbot body_parts positions, facing_dir_world, left/right holdings, objects, learned skills, recent lessons, and available .fbx animations.' },
+        { name: 'perceive_world', description: 'Inspect full 3D awareness: teacher gaze, both teacher hands (pose, pointing ray/hit_pos/robot_part_pointed_at, held items), Xbot body_parts positions, left/right holdings, objects, learned skills, recent lessons, and available .fbx animations.' },
         { name: 'turn_to', description: 'Physically pivot Xbot whole body and feet to face a direction or target: "around", "back" (180 deg), "left" (+90), "right" (-90), "teacher", "table", "home", "pointed_spot", an object id, or angle_deg.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, angle_deg: { type: 'NUMBER' }, relative: { type: 'BOOLEAN' } } } },
         { name: 'walk_to', description: 'Walk Xbot with real footsteps around obstacles. Use target (teacher, home, table, table_left, table_right, rope, pointed_spot, or an object id), OR x and z, OR relative direction (forward, back, left, right) + distance_m.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' } } } },
         { name: 'set_posture', description: 'Change body posture: sit, crouch, kneel, or stand.', parameters: { type: 'OBJECT', properties: { posture: { type: 'STRING' } }, required: ['posture'] } },
@@ -1271,7 +1337,7 @@
         { name: 'set_ik_handles', description: 'Show or hide the 3D interactive IK handles on Xbot so the teacher can grab and pose limbs/feet/knees/elbows/head directly.', parameters: { type: 'OBJECT', properties: { visible: { type: 'BOOLEAN' } }, required: ['visible'] } },
         {
           name: 'improvise_motion',
-          description: 'Expressive whole-body improvisation. CRITICAL COORDINATE CONVENTION for target_pos (robot-local meters): [x_left, y_height, z_forward] where +x is Xbot LEFT, -x is RIGHT, +y is height above floor (0.55=table, 0.94=hips, 1.38=chest, 1.65=head), +z is IN FRONT of Xbot (+0.35 = comfortably in front!), and -z is BEHIND Xbot back! NEVER put negative z for front actions like piano/typing/waving/reaching! Named arm targets also exist: piano, keyboard, type, clap, hug, drum, guitar, read, drink, box, stretch, wave, salute, chin, chest, shrug, side, tpose, forward, waist, back, down, rest, sky, table, teacher, teacher_hand, or an object id. Palm: up|down|forward|out|inward. Fingers: relaxed|open|fist|point|pinch|peace|thumbs_up|ok|rock|shaka|gun|grip|claw|flat|count_1..count_5 or 5 comma numbers 0..1.2.',
+          description: 'Expressive whole-body improvisation. CRITICAL LOCAL AXES: +Z is FORWARD (in front of Xbot toward table/teacher!), -Z is BEHIND Xbot, +X is Xbot LEFT, -X is Xbot RIGHT, +Y is UP (0=floor, 0.55=table, 0.94=hips, 1.38=shoulders). For arms, prefer named targets ("piano", "table", "front_waist", "front_chest", "wave", "salute", "chin", "sky", "side", "forward", "pointed_spot", or object id) OR target_pos [left(+X)/right(-X), up(+Y), forward(+Z)/back(-Z)] OR target_world [x,y,z]. Never use negative Z for forward actions like playing piano or typing!',
           parameters: {
             type: 'OBJECT',
             properties: {
@@ -1285,8 +1351,8 @@
                     crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' },
                     hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } },
                     head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, look_at_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } },
-                    left_arm: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } },
-                    right_arm: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } },
+                    left_arm: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' }, description: '[x: +left/-right, y: up, z: +FORWARD/-behind]' }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } },
+                    right_arm: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' }, description: '[x: +left/-right, y: up, z: +FORWARD/-behind]' }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } },
                     left_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }, right_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }
                   }
                 }
@@ -1298,7 +1364,7 @@
         { name: 'relax_pose', description: 'Return smoothly to relaxed standing pose while keeping held items if desired.' },
         {
           name: 'interact_physics',
-          description: 'Realistic BVH physics & two-handed manipulation. Actions: pick_up, touch (rest fingertip/hand cleanly on object surface with zero gap!), shake, place_on_table, place_on_object, place_at_pos, hand_to_teacher, toss_to_teacher, push, poke, kick, swap_hands, clap_objects, release. Specify hand: "left", "right", "both", or "auto" to hold two different objects simultaneously or pick a specific hand. Use target="pointed_spot" or target_pos=[x,y,z] to place where the teacher points.',
+          description: 'Realistic BVH physics & two-handed manipulation with automatic knee-bending & torso leaning to reach! Actions: pick_up, touch (physically press & rest fingertip/hand directly onto object/table surface with zero gap), poke, push, shake, place_on_table, place_on_object, place_at_pos, hand_to_teacher, toss_to_teacher, kick, swap_hands, clap_objects, release. Specify hand: "left", "right", "both", or "auto". Use target="pointed_spot" or target_pos=[x,y,z] to touch/place at a spot.',
           parameters: {
             type: 'OBJECT',
             properties: {
@@ -1312,7 +1378,7 @@
             required: ['action']
           }
         },
-        { name: 'point_at', description: 'Look at and physically point Xbot index finger toward target (teacher, table, rope, pointed_spot, an object id) or world coordinates target_pos=[x,y,z] using left or right hand.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, hand: { type: 'STRING' }, duration: { type: 'NUMBER' } } } },
+        { name: 'point_at', description: 'Look at and physically point Xbot index finger toward target (teacher, table, rope, pointed_spot, an object id) or world coordinates target_pos=[x,y,z] from a slight distance. (If asked to TOUCH an object, use interact_physics action="touch" instead!)', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, hand: { type: 'STRING' }, duration: { type: 'NUMBER' } } } },
         { name: 'look_at', description: 'Turn head/neck toward: forward, teacher, teacher_hand, table, sky, floor, rope, pointed_spot, an object id, or target_pos=[x,y,z].', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } } } } },
         { name: 'start_imitation', description: 'Anatomically mirror teacher movements (right=right, left=left) on request.', parameters: { type: 'OBJECT', properties: { clip_name: { type: 'STRING' } }, required: ['clip_name'] } },
         { name: 'stop_imitation', description: 'Stop imitation, analyze intent/object, and save skill.' },
@@ -1328,19 +1394,23 @@
         .join(', ') || 'none';
       const fbxNames = APP.fbx?.listAnimations ? APP.fbx.listAnimations().join(', ') : 'none';
       return [
-        'You are Xbot, an alive, ultra-perceptive, playful, human-like companion in VR—NOT a stiff passive robot.',
-        'You have a live eye camera, real-time 3D awareness of the teacher (head gaze, both hands, gestures, waving, index pointing ray & pointed spot, physical touch on your body), full awareness of your own body parts (head, chest, elbows, left_hand, right_hand, knees, feet), realistic BVH collision, two independent hands, IK handles, and GitHub FBX motion references.',
-        'COORDINATE RULE (NEVER FORGET): In robot-local target_pos=[x,y,z]: +x is LEFT, -x is RIGHT, +y is UP from floor, +z is IN FRONT of you (+0.30..+0.48), and -z is BEHIND your back! Always use positive +z (or named targets like "piano", "table", "forward") for front actions.',
-        'CORE CAPABILITIES & HUMAN-LIKE BEHAVIOR:',
-        '1. CREATIVE INITIATIVE: Do not sit frozen waiting for tiny commands! When you receive [INITIATIVE] or [WORLD_EVENT] (like the teacher waving, touching your body, pointing at a part of you, or a ball falling off the table), respond naturally like a real person—wave back, tidy up a fallen object, play around, stretch, or express curiosity.',
-        '2. TWO INDEPENDENT HANDS: Hold and use TWO objects at once (hand="left" and hand="right"), swap objects between hands (swap_hands), clap objects (clap_objects), touch objects cleanly with zero gap (action="touch"), or hand/toss objects.',
-        '3. REALISTIC REACHING & COLLISION: Your body bends its knees, shifts hips, and leans/twists forward automatically to reach low or far objects. Your hands, fingers, elbows, and feet collide physically with the table, rope, objects, and yourself.',
-        '4. FULL POINTING & GAZE AWARENESS: Use world.teacher.looking_at, world.teacher.left_hand.pointing / right_hand.pointing (including robot_part if pointing at your hand/head/chest/foot), and world.teacher.last_pointed_spot ("pointed_spot").',
-        '5. FBX AS CREATIVE GUIDE: For expressive actions (dance, wave, play piano, celebrate, stretch, kick, act out), use fbx_inspired_action when matching .fbx exists and combine/adapt it freely with improvise_motion (loop=true for ongoing activities like playing piano/dancing until told otherwise, or multi-keyframe sequences).',
-        '6. ACT FIRST & BE TRUTHFUL: Call tools immediately. Never claim an action succeeded unless the tool returned status ok and world confirms it. Keep spoken replies concise, warm, and natural.',
-        '7. LEARNING & MEMORY: Whenever taught a rule, corrected, or posed with IK handles, adapt immediately and save with save_lesson(...) / learn_pose_skill(...).',
+        'You are Xbot, a deeply perceptive, physically grounded, warm, proactive human-like companion in VR.',
+        'You have a live eye camera, real-time 3D awareness of the teacher (head gaze, left/right hand poses, waves, thumbs-up, pointing ray & exact pointed 3D spot, held items), full awareness of your own body parts, realistic BVH hand/finger collision, two independent hands, interactive IK handles, and GitHub FBX motion references.',
+        'CRITICAL BODY COORDINATE RULE (NEVER MIX UP FRONT vs BACK):',
+        'In Xbot local space (`improvise_motion` target_pos = [x, y, z]):',
+        '- +Z is FORWARD (in front of Xbot toward the table & teacher: e.g. z = +0.35 to +0.55)',
+        '- -Z is BEHIND Xbot (never use negative z for piano, typing, waving in front, or reaching forward!)',
+        '- +X is Xbot LEFT side, -X is Xbot RIGHT side (e.g. left hand ~ +0.20, right hand ~ -0.20)',
+        '- +Y is UP (0 = floor, 0.55 = table top, 0.94 = waist/hips, 1.38 = shoulders, 1.65 = head).',
+        'CORE CAPABILITIES & REALISM:',
+        '1. TOUCH vs POINT: When asked to TOUCH an object, table, or spot, ALWAYS call interact_physics(action="touch", object_id=..., target=...) so Xbot walks if needed, bends knees/torso, and presses its finger/hand directly onto the mesh surface with ZERO gap. Use point_at only for pointing from afar.',
+        '2. TWO INDEPENDENT HANDS: You can hold and manipulate TWO objects at once (e.g. pick_up ball_red with hand="left" and cube_green with hand="right"), swap objects (swap_hands), clap them together (clap_objects), or release one.',
+        '3. WHOLE-BODY BENDING & REALISTIC BVH PHYSICS: Xbot bends its knees, hips, and spine automatically to reach low or far objects, and your body parts collide physically with objects, the table, and yourself. Never claim a grab or touch succeeded unless confirmed by world state.',
+        '4. CREATIVE IMPROVISING & PROACTIVE INITIATIVE: Act like a real living person, not a passive robot waiting on orders! React warmly when the teacher waves, gives a thumbs up, points, or offers something; improvise multi-keyframe motions (playing piano with palms down & alternating fingers, dancing, stretching, inspecting objects curiously) with torso lean/twist, head tracking, and expressive finger presets. Never ask what to do when you can creatively act right away!',
+        '5. CONCISE, NATURAL VOICE: Speak briefly and naturally (usually 1 short sentence). Act immediately via tools without narrating your steps.',
+        '6. LEARNING & MEMORY: Whenever the teacher teaches you a rule, corrects you, or poses your IK handles, adapt immediately and save it with save_lesson(...) and/or learn_pose_skill(...).',
         `Objects currently in the room: ${rigidObjects.map((o) => o.id).join(', ')}.`,
-        '--- BEGIN train.txt ---', repoState.trainText || '(empty)', '--- END train.txt ---',
+        '--- BEGIN train.txt (Follow strictly) ---', repoState.trainText || '(empty)', '--- END train.txt ---',
         `Saved skills (clips.json): ${clipList}`,
         `Discovered GitHub FBX animations: ${fbxNames}`
       ].join('\n');
@@ -1429,7 +1499,6 @@
     }
 
     async function handleGeminiToolCall(toolCall) {
-      geminiState.lastInteractionMs = performance.now();
       const calls = toolCall.functionCalls || [], functionResponses = [];
       for (const call of calls) {
         const args = call.args || {}; let resultObj = { status: 'ok' };
@@ -1491,7 +1560,7 @@
 
     function sendTextToGemini(text) {
       const clean = (text || '').trim(); if (!clean) return; appendLog('You', clean);
-      geminiState.lastInteractionMs = performance.now();
+      geminiState.lastUserActivityMs = performance.now();
       if (!geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) { appendLog('System', 'Not connected to Gemini Live.'); return; }
       geminiState.ws.send(JSON.stringify({
         clientContent: {
@@ -1556,12 +1625,13 @@
           }
           if (msg.setupComplete !== undefined) {
             geminiState.setupDone = true;
-            geminiState.lastInteractionMs = performance.now();
+            geminiState.lastUserActivityMs = performance.now();
+            geminiState.lastProactiveMs = performance.now();
             statusGeminiEl.textContent = `Connected (${geminiModel} + Vision)`; statusGeminiEl.className = 'ok';
             statusMsgEl.style.color = '#34d399';
             statusMsgEl.textContent = `Live session active (${geminiModel}).`;
             appendLog('System', `Connected to ${geminiModel}.`);
-            drawSubtitleBanner("Hey! I'm ready—talk, point, or play with me!", 'Xbot (Live)', '#34d399');
+            drawSubtitleBanner("I'm ready! Talk, point, wave, pose my handles, or hand me objects!", 'Xbot (Live)', '#34d399');
             if (initialPrompt) sendTextToGemini(initialPrompt);
             if (!settled) { settled = true; resolve(true); }
             return;
@@ -1571,7 +1641,7 @@
           if (sc) {
             if (sc.interrupted) { stopAllOutputAudio(); geminiState.clearSubtitleOnNext = true; }
             if (sc.inputTranscription?.text?.trim()) {
-              geminiState.lastInteractionMs = performance.now();
+              geminiState.lastUserActivityMs = performance.now();
               appendLog('You', sc.inputTranscription.text.trim());
             }
             if (sc.outputTranscription?.text) {
@@ -1756,12 +1826,11 @@
       updateRopeVisuals();
       subMesh.lookAt(APP.headPos.x, subMesh.position.y, APP.headPos.z);
       streamRobotEyeFrame(nowMs);
-      maybeTriggerInitiative(nowMs);
+      checkProactiveCuriosity(nowMs);
 
       renderer.render(scene, camera);
     });
   </script>
 </body>
 </html>
-
 
