@@ -2,7 +2,8 @@
 
 /* ======================================================================
  * ik.txt — Anatomical Twist-Free 2-Bone IK, Real BVH Finger Contact &
- *   Opposition Grasping, Floor-Squat Reach, & Full Body Awareness
+ *   Opposition Grasping, Obstacle-Aware Navigation, Floor-Squat Reach,
+ *   Fast Action Execution & Full Body/Room Awareness
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -98,12 +99,12 @@
 
   const _capC = new THREE.Vector3(), _capD = new THREE.Vector3(), _capClosest = new THREE.Vector3();
   const _bodyCapsules = [
-    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.140 }, // 0: Pelvis -> Chest
-    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.112 }, // 1: Neck -> Head
-    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.068 }, // 2: Left Thigh
-    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.068 }, // 3: Right Thigh
-    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.056 }, // 4: Left Shin
-    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.056 }  // 5: Right Shin
+    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.140 },
+    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.112 },
+    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.068 },
+    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.068 },
+    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.056 },
+    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.056 }
   ];
 
   const makeHeldSlot = () => ({
@@ -123,7 +124,7 @@
 
     worldPos: new THREE.Vector3(0, 0, -1.5),
     bodyYaw: 0, posture: 'standing', walkQueue: [],
-    walkTarget: { active: false, x: 0, z: -1.5, faceYaw: 0, onArrive: null },
+    walkTarget: { active: false, x: 0, z: -1.5, faceYaw: 0, onArrive: null, stuckTimer: 0, lastCheckPos: new THREE.Vector3() },
 
     feet: {
       left:  { cur: new THREE.Vector3(0.125, 0.08, -1.5), start: new THREE.Vector3(0.125, 0.08, -1.5), target: new THREE.Vector3(0.125, 0.08, -1.5), yaw: 0, startYaw: 0, targetYaw: 0, stepping: false, t: 0, pitch: 0, toe: 0 },
@@ -132,7 +133,7 @@
     },
 
     lookTargetName: 'teacher', lookTargetPos: new THREE.Vector3(0, 1.55, 0),
-    lookTargetCustom: null, lookUserForced: false, idleGlanceTimer: 3.0,
+    lookTargetCustom: null, lookUserForced: false, idleGlanceTimer: 2.2,
     curYaw: 0, curPitch: 0, curRoll: 0, isSpeaking: false, audioLevel: 0,
 
     mode: 'idle',
@@ -159,6 +160,39 @@
     tactile: { lastObjectTouched: null, lastTouchSide: null, lastTouchMs: 0, lastBodyPartTouched: null, lastBodyTouchMs: 0, lastFailNote: '' },
     learnedPoseHints: {}
   };
+
+  /* =========================================================================
+     0. ROOM OBSTACLES & BOUNDS HELPERS
+     ========================================================================= */
+  function getRoomBounds() {
+    return APP.ROOM_BOUNDS || { minX: -2.65, maxX: 2.65, minZ: -2.65, maxZ: 2.15 };
+  }
+
+  function getWalkObstacles() {
+    if (Array.isArray(APP.WORLD_OBSTACLES) && APP.WORLD_OBSTACLES.length) {
+      return APP.WORLD_OBSTACLES.filter((o) => !o.passUnder);
+    }
+    return APP.TABLE ? [{
+      id: 'table', kind: 'table', minX: APP.TABLE.minX, maxX: APP.TABLE.maxX,
+      minZ: APP.TABLE.minZ, maxZ: APP.TABLE.maxZ, topY: APP.TABLE.topY, bottomY: APP.TABLE.bottomY
+    }] : [];
+  }
+
+  function getAllStaticBoxes() {
+    if (Array.isArray(APP.WORLD_OBSTACLES) && APP.WORLD_OBSTACLES.length) return APP.WORLD_OBSTACLES;
+    return APP.TABLE ? [{
+      id: 'table', kind: 'table', minX: APP.TABLE.minX, maxX: APP.TABLE.maxX,
+      minZ: APP.TABLE.minZ, maxZ: APP.TABLE.maxZ, topY: APP.TABLE.topY, bottomY: APP.TABLE.bottomY
+    }] : [];
+  }
+
+  function findSceneEntityByName(name) {
+    const k = String(name || '').toLowerCase().trim();
+    if (!k) return null;
+    const list = APP.entities || [];
+    return list.find((e) => e.id && e.id.toLowerCase() === k)
+      || list.find((e) => e.id && (e.id.toLowerCase().includes(k) || k.includes(e.id.toLowerCase().replace(/_/g, ' ')) || k.includes(e.id.toLowerCase())));
+  }
 
   /* =========================================================================
      1. INTERACTIVE 3D IK HANDLES
@@ -438,7 +472,7 @@
         let dRoll = rawRoll - robot.prevForeRoll[side];
         while (dRoll > Math.PI) dRoll -= Math.PI * 2;
         while (dRoll < -Math.PI) dRoll += Math.PI * 2;
-        rawRoll = robot.prevForeRoll[side] + dRoll * Math.min(1, dt * 16);
+        rawRoll = robot.prevForeRoll[side] + dRoll * Math.min(1, dt * 18);
       }
       const safeRoll = THREE.MathUtils.clamp(rawRoll, -1.65, 1.65);
       robot.prevForeRoll[side] = safeRoll;
@@ -458,7 +492,7 @@
   }
 
   /* =========================================================================
-     3. FULL-BODY SELF-COLLISION + ARM-VS-ARM + TABLE + VR HAND COLLISION
+     3. FULL-BODY SELF-COLLISION + OBSTACLES + VR HAND COLLISION
      ========================================================================= */
   function closestPointOnSegment(p, a, b, out) {
     _capC.subVectors(b, a);
@@ -523,23 +557,28 @@
     }
   }
 
-  function pushPointOutsideTable(worldPt, extraRadius) {
-    const T = APP.TABLE;
-    if (!T) return;
-    const minX = T.minX - extraRadius, maxX = T.maxX + extraRadius;
-    const minZ = T.minZ - extraRadius, maxZ = T.maxZ + extraRadius;
-    const minY = T.bottomY - extraRadius, maxY = T.topY + extraRadius;
-    if (worldPt.x > minX && worldPt.x < maxX && worldPt.z > minZ && worldPt.z < maxZ && worldPt.y > minY && worldPt.y < maxY) {
-      const dTop = maxY - worldPt.y, dBot = worldPt.y - minY;
-      const dL = worldPt.x - minX, dR = maxX - worldPt.x;
-      const dB = worldPt.z - minZ, dF = maxZ - worldPt.z;
-      const m = Math.min(dTop, dBot, dL, dR, dB, dF);
-      if (m === dTop) worldPt.y = maxY;
-      else if (m === dBot) worldPt.y = minY;
-      else if (m === dL) worldPt.x = minX;
-      else if (m === dR) worldPt.x = maxX;
-      else if (m === dB) worldPt.z = minZ;
-      else worldPt.z = maxZ;
+  function pushPointOutsideObstacles(worldPt, extraRadius) {
+    const rb = getRoomBounds();
+    worldPt.x = THREE.MathUtils.clamp(worldPt.x, rb.minX + extraRadius, rb.maxX - extraRadius);
+    worldPt.z = THREE.MathUtils.clamp(worldPt.z, rb.minZ + extraRadius, rb.maxZ - extraRadius);
+    const boxes = getAllStaticBoxes();
+    for (let i = 0; i < boxes.length; i++) {
+      const T = boxes[i];
+      const minX = T.minX - extraRadius, maxX = T.maxX + extraRadius;
+      const minZ = T.minZ - extraRadius, maxZ = T.maxZ + extraRadius;
+      const minY = (T.bottomY ?? 0) - extraRadius, maxY = (T.topY ?? 1.5) + extraRadius;
+      if (worldPt.x > minX && worldPt.x < maxX && worldPt.z > minZ && worldPt.z < maxZ && worldPt.y > minY && worldPt.y < maxY) {
+        const dTop = maxY - worldPt.y, dBot = worldPt.y - minY;
+        const dL = worldPt.x - minX, dR = maxX - worldPt.x;
+        const dB = worldPt.z - minZ, dF = maxZ - worldPt.z;
+        const m = Math.min(dTop, dBot, dL, dR, dB, dF);
+        if (m === dTop) worldPt.y = maxY;
+        else if (m === dBot) worldPt.y = minY;
+        else if (m === dL) worldPt.x = minX;
+        else if (m === dR) worldPt.x = maxX;
+        else if (m === dB) worldPt.z = minZ;
+        else worldPt.z = maxZ;
+      }
     }
   }
 
@@ -701,7 +740,6 @@
     return 'relaxed';
   }
 
-  // Sweeps each phalanx from open -> maxAng against BVH triangles (never ghosts through object!)
   function fitPerPhalanxToBVH(side, targetEnt, startMatrix = null) {
     const out = [[0.65,0.78,0.84],[0.95,1.10,0.85],[0.95,1.10,0.85],[0.95,1.10,0.85],[0.95,1.10,0.85]];
     if (!APP.bvh || !targetEnt) return out;
@@ -738,7 +776,6 @@
     return out;
   }
 
-  // Real-time finger collision solver (like hand.txt solveAllFingersPass) for Xbot's live fingers!
   function solveRobotFingersBVHCollision(side, targetAngleMatrix, curAngleMatrix, excludeEnt, dt) {
     if (!APP.bvh) return;
     const fMap = robot.fingerBones[side];
@@ -757,7 +794,7 @@
     }
 
     const pA = new THREE.Vector3(), pB = new THREE.Vector3(), segDir = new THREE.Vector3();
-    const fingerSmooth = 1 - Math.exp(-22 * dt);
+    const fingerSmooth = 1 - Math.exp(-26 * dt);
 
     for (let f = 0; f < FINGER_NAMES.length; f++) {
       const list = fMap[FINGER_NAMES[f]]; if (!list) continue;
@@ -777,7 +814,6 @@
           continue;
         }
 
-        // Sweep from curA toward desiredA and stop at the BVH surface!
         let nextA = THREE.MathUtils.lerp(curA, desiredA, fingerSmooth);
         if (nextA > curA + 0.004) {
           const steps = Math.max(1, Math.ceil((nextA - curA) / 0.05));
@@ -845,7 +881,6 @@
       { off: fwdW.clone().multiplyScalar(pFwd * 1.05).addScaledVector(across, -0.028), r: 0.013, isForearm: false },
       { off: fwdW.clone().multiplyScalar(tipL * 0.90), r: 0.011, isForearm: false }
     ];
-    // Add live finger pad probes so Xbot's fingers collide with objects & table just like hand.txt!
     const fMap = robot.fingerBones[side];
     if (wristW && fMap) {
       const pTmp = new THREE.Vector3();
@@ -872,7 +907,7 @@
     const contacts = APP.bvh.resolveProbeSetAgainstEntities(prevW, handW, probes, probes, candidates, allEnts, handVel, handDelta, dt, gentleGrab, false);
     if (contacts && contacts.size > 0) {
       for (const [ent] of contacts.entries()) {
-        if (ent.id && ent.id !== 'table') {
+        if (ent.id && ent.id !== 'table' && !ent.id.startsWith('wall_')) {
           robot.tactile.lastObjectTouched = ent.id;
           robot.tactile.lastTouchSide = side;
           robot.tactile.lastTouchMs = performance.now();
@@ -908,7 +943,7 @@
   }
 
   /* =========================================================================
-     5. COORDINATE HELPERS, DIRECTION-SAFE ARM TARGETS & REAL FLOOR SQUAT
+     5. COORDINATE HELPERS, OBSTACLE PATHFINDING & FLOOR SQUAT REACH
      ========================================================================= */
   function robotLocalToWorld(lx, ly, lz, outVec) {
     const s = Math.sin(robot.bodyYaw), c = Math.cos(robot.bodyYaw);
@@ -962,6 +997,12 @@
     if (key.includes('table')) return outVec.set(APP.TABLE.x, APP.TABLE.topY + 0.04, APP.TABLE.z);
     const obj = (APP.rigidObjects || []).find((o) => key.includes(o.id) || key.includes(o.id.replace('_', ' ')) || o.id.includes(key));
     if (obj) return outVec.copy(obj.mesh.position);
+    const stEnt = findSceneEntityByName(key);
+    if (stEnt) {
+      const b = APP.bvh?.getEntityBoundsWorld?.(stEnt);
+      if (b) return outVec.set(b.center[0], b.maxY, b.center[2]);
+      return outVec.copy(stEnt.group.position);
+    }
     return null;
   }
 
@@ -1032,7 +1073,6 @@
     return outVec.set(s * 0.24, 0.94, 0.14);
   }
 
-  // Forward-kinematic deep squat + torso hinge solver: reaches cleanly down to y = 0.03m!
   const _reachS = new THREE.Vector3(), _reachL = new THREE.Vector3();
   function reachBodyAssist(side, targetLocal, tgtState) {
     const s = side === 'left' ? 1 : -1;
@@ -1058,7 +1098,6 @@
     const addLean = THREE.MathUtils.clamp(fwdNeeded * 0.85 + over * 0.85 + lowDrop * (isFloorReach ? 0.95 : 0.72), 0, 1.18);
     tgtState.leanX = Math.max(tgtState.leanX, addLean);
 
-    // Keep hips balanced without pulling shoulders away from floor targets!
     tgtState.hipFore = isFloorReach
       ? THREE.MathUtils.clamp(targetLocal.z - 0.34, -0.06, 0.06)
       : (addCrouch > 0.16 ? -0.07 * (addCrouch / 0.62) : THREE.MathUtils.clamp(fwdNeeded * 0.25, 0, 0.08));
@@ -1067,26 +1106,58 @@
     return over;
   }
 
-  function clampOutsideTable(x, z) {
-    const T = APP.TABLE, minX = T.minX - 0.26, maxX = T.maxX + 0.26, minZ = T.minZ - 0.26, maxZ = T.maxZ + 0.26;
-    if (x > minX && x < maxX && z > minZ && z < maxZ) {
-      const dL = Math.abs(x - minX), dR = Math.abs(maxX - x), dB = Math.abs(z - minZ), dF = Math.abs(maxZ - z);
-      const m = Math.min(dL, dR, dB, dF);
-      if (m === dL) return [minX - 0.04, z];
-      if (m === dR) return [maxX + 0.04, z];
-      if (m === dB) return [x, minZ - 0.04];
-      return [x, maxZ + 0.04];
+  function clampOutsideObstacles(x, z, pad = 0.26) {
+    const rb = getRoomBounds();
+    let cx = THREE.MathUtils.clamp(x, rb.minX + pad, rb.maxX - pad);
+    let cz = THREE.MathUtils.clamp(z, rb.minZ + pad, rb.maxZ - pad);
+    const obs = getWalkObstacles();
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < obs.length; i++) {
+        const T = obs[i];
+        const minX = T.minX - pad, maxX = T.maxX + pad, minZ = T.minZ - pad, maxZ = T.maxZ + pad;
+        if (cx > minX && cx < maxX && cz > minZ && cz < maxZ) {
+          const dL = Math.abs(cx - minX), dR = Math.abs(maxX - cx), dB = Math.abs(cz - minZ), dF = Math.abs(maxZ - cz);
+          const m = Math.min(dL, dR, dB, dF);
+          if (m === dL) cx = minX - 0.03;
+          else if (m === dR) cx = maxX + 0.03;
+          else if (m === dB) cz = minZ - 0.03;
+          else cz = maxZ + 0.03;
+        }
+      }
+      cx = THREE.MathUtils.clamp(cx, rb.minX + pad, rb.maxX - pad);
+      cz = THREE.MathUtils.clamp(cz, rb.minZ + pad, rb.maxZ - pad);
     }
-    return [x, z];
+    return [cx, cz];
   }
 
-  function segmentHitsTable(x1, z1, x2, z2) {
-    const T = APP.TABLE, minX = T.minX - 0.24, maxX = T.maxX + 0.24, minZ = T.minZ - 0.24, maxZ = T.maxZ + 0.24;
-    for (let s = 0.1; s <= 0.9; s += 0.1) {
+  function findFirstHitObstacle(x1, z1, x2, z2, pad = 0.24) {
+    const obs = getWalkObstacles();
+    for (let s = 0.08; s <= 0.92; s += 0.06) {
       const x = x1 + (x2 - x1) * s, z = z1 + (z2 - z1) * s;
-      if (x > minX && x < maxX && z > minZ && z < maxZ) return true;
+      for (let i = 0; i < obs.length; i++) {
+        const T = obs[i];
+        if (x > T.minX - pad && x < T.maxX + pad && z > T.minZ - pad && z < T.maxZ + pad) return T;
+      }
     }
-    return false;
+    return null;
+  }
+
+  function buildObstacleAwarePath(x1, z1, x2, z2) {
+    const hit = findFirstHitObstacle(x1, z1, x2, z2, 0.24);
+    if (!hit) return [{ x: x2, z: z2 }];
+    const margin = 0.36;
+    const candA = clampOutsideObstacles(hit.maxX + margin, hit.minZ - margin, 0.24);
+    const candB = clampOutsideObstacles(hit.maxX + margin, hit.maxZ + margin, 0.24);
+    const candC = clampOutsideObstacles(hit.minX - margin, hit.minZ - margin, 0.24);
+    const candD = clampOutsideObstacles(hit.minX - margin, hit.maxZ + margin, 0.24);
+    const goRight = (x1 + x2) * 0.5 >= (hit.minX + hit.maxX) * 0.5;
+    const p1 = goRight ? (z1 < hit.minZ ? candA : candB) : (z1 < hit.minZ ? candC : candD);
+    const p2 = goRight ? (z2 < hit.minZ ? candA : candB) : (z2 < hit.minZ ? candC : candD);
+    const out = [];
+    out.push({ x: p1[0], z: p1[1] });
+    if (Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) > 0.15) out.push({ x: p2[0], z: p2[1] });
+    out.push({ x: x2, z: z2 });
+    return out;
   }
 
   function turnInPlace(targetYaw, onArrive = null) {
@@ -1095,6 +1166,7 @@
     robot.walkTarget.x = robot.worldPos.x; robot.walkTarget.z = robot.worldPos.z;
     robot.walkTarget.faceYaw = normalizeAngle(targetYaw);
     robot.walkTarget.onArrive = onArrive;
+    robot.walkTarget.stuckTimer = 0;
     robot.improvHoldingFinal = false;
     return { status: 'ok', turning_to_deg: Math.round(THREE.MathUtils.radToDeg(robot.walkTarget.faceYaw)) };
   }
@@ -1103,7 +1175,7 @@
     const TABLE = APP.TABLE;
     if (robot.posture && robot.posture !== 'standing') { robot.posture = 'standing'; robot.improvHoldingFinal = false; if (robot.mode === 'improvise') robot.mode = 'idle'; }
     if (typeof targetOrX === 'number' && !(typeof optZ === 'number' && Number.isFinite(optZ))) {
-      return { status: 'error', error: 'walk_to needs both x and z, or a target name (teacher, home, table, pointed_spot, an object id).' };
+      return { status: 'error', error: 'walk_to needs both x and z, or a target name (teacher, home, table, big_box_left, big_box_right, bar_high, pointed_spot, an object id).' };
     }
     if (typeof targetOrX !== 'number' && typeof targetOrX !== 'string') targetOrX = 'teacher';
     let _resolved = typeof targetOrX === 'number';
@@ -1118,28 +1190,35 @@
 
     let tx = 0, tz = -1.5, faceAfter = null;
     if (typeof targetOrX === 'number' && optZ !== null) {
-      tx = THREE.MathUtils.clamp(targetOrX, -2.8, 2.8); tz = THREE.MathUtils.clamp(optZ, -3.0, 1.5);
+      tx = targetOrX; tz = optZ;
     } else {
-      const key = String(targetOrX || 'teacher').toLowerCase();
+      const key = String(targetOrX || 'teacher').toLowerCase().trim();
       _resolved = true;
       if (key.includes('pointed_spot') || key === 'there' || key === 'spot') {
         const sp = APP.getLastPointedSpot?.();
         if (sp) { tx = sp[0]; tz = sp[2]; faceAfter = Math.atan2(sp[0] - robot.worldPos.x, sp[2] - robot.worldPos.z); }
         else _resolved = false;
       } else if (key.includes('teacher') || key.includes('user') || key.includes('me') || key.includes('closer') || key.includes('here')) {
-        const sideX = APP.headPos.x >= 0 ? -0.85 : 0.85;
-        tx = THREE.MathUtils.clamp(APP.headPos.x + sideX * 0.45, -2.2, 2.2);
-        tz = THREE.MathUtils.clamp(APP.headPos.z - 0.72, -2.5, 0.8);
-        if (tx > TABLE.minX - 0.26 && tx < TABLE.maxX + 0.26 && tz > TABLE.minZ - 0.26 && tz < TABLE.maxZ + 0.26) {
-          tx = APP.headPos.x >= 0 ? TABLE.maxX + 0.36 : TABLE.minX - 0.36;
-          tz = THREE.MathUtils.clamp(APP.headPos.z - 0.35, -0.8, 0.6);
-        }
-      } else if (key === 'home' || key === 'start' || key === 'back') { tx = 0; tz = -1.5; faceAfter = 0; }
-      else if (key.includes('table_left') || key === 'left') { tx = TABLE.maxX + 0.34; tz = TABLE.z; faceAfter = Math.atan2(TABLE.x - tx, TABLE.z - tz); }
-      else if (key.includes('table_right') || key === 'right') { tx = TABLE.minX - 0.34; tz = TABLE.z; faceAfter = Math.atan2(TABLE.x - tx, TABLE.z - tz); }
-      else if (key.includes('table')) { tx = 0; tz = TABLE.minZ - 0.30; faceAfter = Math.atan2(TABLE.x - tx, TABLE.z - tz); }
-      else {
+        // Aim ~0.85m in front of teacher's gaze, clamped cleanly outside table/boxes/walls
+        const hFwd = APP.headFwd || new THREE.Vector3(0, 0, -1);
+        const fLen = Math.hypot(hFwd.x, hFwd.z) || 1;
+        const ux = hFwd.x / fLen, uz = hFwd.z / fLen;
+        tx = APP.headPos.x + ux * 0.90;
+        tz = APP.headPos.z + uz * 0.90;
+        [tx, tz] = clampOutsideObstacles(tx, tz, 0.28);
+        faceAfter = Math.atan2(APP.headPos.x - tx, APP.headPos.z - tz);
+      } else if (key === 'home' || key === 'start' || key === 'back') {
+        tx = 0; tz = -1.5; faceAfter = 0;
+      } else if (key.includes('table_left') || key === 'left') {
+        tx = TABLE.maxX + 0.34; tz = TABLE.z; faceAfter = Math.atan2(TABLE.x - tx, TABLE.z - tz);
+      } else if (key.includes('table_right') || key === 'right') {
+        tx = TABLE.minX - 0.34; tz = TABLE.z; faceAfter = Math.atan2(TABLE.x - tx, TABLE.z - tz);
+      } else if (key.includes('table')) {
+        tx = 0; tz = robot.worldPos.z > TABLE.z ? (TABLE.maxZ + 0.32) : (TABLE.minZ - 0.30);
+        faceAfter = Math.atan2(TABLE.x - tx, TABLE.z - tz);
+      } else {
         const obj = APP.rigidObjects.find((o) => key.includes(o.id) || o.id.includes(key));
+        const stEnt = obj ? null : findSceneEntityByName(key);
         const p = obj ? obj.mesh.position : (key.includes('rope') ? APP.rope.pos[7] : null);
         if (p) {
           if (p.x >= TABLE.minX - 0.05 && p.x <= TABLE.maxX + 0.05 && p.z >= TABLE.minZ - 0.05 && p.z <= TABLE.maxZ + 0.05 && p.y >= TABLE.bottomY) {
@@ -1147,45 +1226,55 @@
             tx = THREE.MathUtils.clamp(p.x, TABLE.minX - 0.15, TABLE.maxX + 0.15);
             tz = preferFront ? (TABLE.maxZ + 0.30) : (TABLE.minZ - 0.30);
           } else {
-            // Stand closer (0.28m) for floor objects so squat pickup easily reaches!
             const standDist = p.y < 0.35 ? 0.28 : 0.38;
             const dx = robot.worldPos.x - p.x, dz = robot.worldPos.z - p.z, len = Math.max(0.05, Math.hypot(dx, dz));
             tx = p.x + (dx / len) * standDist; tz = p.z + (dz / len) * standDist;
           }
           faceAfter = Math.atan2(p.x - tx, p.z - tz);
+        } else if (stEnt) {
+          const b = APP.bvh?.getEntityBoundsWorld?.(stEnt);
+          const cx = b ? b.center[0] : stEnt.group.position.x;
+          const cz = b ? b.center[2] : stEnt.group.position.z;
+          const rad = b ? Math.max(b.size[0], b.size[2]) * 0.5 : 0.4;
+          const dx = robot.worldPos.x - cx, dz = robot.worldPos.z - cz, len = Math.max(0.05, Math.hypot(dx, dz));
+          tx = cx + (dx / len) * (rad + 0.34);
+          tz = cz + (dz / len) * (rad + 0.34);
+          faceAfter = Math.atan2(cx - tx, cz - tz);
         } else _resolved = false;
       }
     }
     if (!_resolved) return { status: 'error', error: `Unknown walk target "${targetOrX}".` };
     if (faceYawOverride !== null && Number.isFinite(faceYawOverride)) faceAfter = faceYawOverride;
 
-    [tx, tz] = clampOutsideTable(tx, tz);
+    [tx, tz] = clampOutsideObstacles(tx, tz, 0.26);
     if (faceAfter === null) faceAfter = Math.atan2(APP.headPos.x - tx, APP.headPos.z - tz);
 
     clearHandleOverrides();
     if (robot.mode === 'fbx_inspired' || robot.mode === 'improvise') robot.mode = 'idle';
-    robot.walkQueue = [];
-    if (segmentHitsTable(robot.worldPos.x, robot.worldPos.z, tx, tz)) {
-      const sideSign = (robot.worldPos.x + tx) >= 0 ? 1 : -1;
-      const sideX = sideSign * (TABLE.width * 0.5 + 0.38);
-      robot.walkQueue.push({ x: sideX, z: robot.worldPos.z < TABLE.z ? TABLE.minZ - 0.32 : TABLE.maxZ + 0.32 });
-      robot.walkQueue.push({ x: sideX, z: tz < TABLE.z ? TABLE.minZ - 0.28 : TABLE.maxZ + 0.28 });
-    }
-    robot.walkQueue.push({ x: tx, z: tz, final: true, faceYaw: faceAfter, onArrive });
+
+    const waypoints = buildObstacleAwarePath(robot.worldPos.x, robot.worldPos.z, tx, tz);
+    robot.walkQueue = waypoints.map((wp, idx) => ({
+      x: wp.x, z: wp.z,
+      final: idx === waypoints.length - 1,
+      faceYaw: idx === waypoints.length - 1 ? faceAfter : undefined,
+      onArrive: idx === waypoints.length - 1 ? onArrive : null
+    }));
 
     const first = robot.walkQueue.shift();
     robot.walkTarget.active = true;
     robot.walkTarget.x = first.x; robot.walkTarget.z = first.z;
     robot.walkTarget.faceYaw = first.final ? first.faceYaw : Math.atan2(first.x - robot.worldPos.x, first.z - robot.worldPos.z);
     robot.walkTarget.onArrive = first.final ? first.onArrive : null;
+    robot.walkTarget.stuckTimer = 0;
+    robot.walkTarget.lastCheckPos.copy(robot.worldPos);
     robot.improvHoldingFinal = false;
 
     const distGoal = Math.hypot(tx - robot.worldPos.x, tz - robot.worldPos.z);
-    if (distGoal < 0.10 && !robot.walkQueue.length) {
+    if (distGoal < 0.12 && !robot.walkQueue.length) {
       if (Math.abs(normalizeAngle(faceAfter - robot.bodyYaw)) > 0.14) return turnInPlace(faceAfter, onArrive);
       robot.walkTarget.active = false;
       if (onArrive) onArrive();
-      return { status: 'ok', walking: false, note: 'already at that spot', x: Number(tx.toFixed(2)), z: Number(tz.toFixed(2)) };
+      return { status: 'ok', walking: false, arrived: true, note: 'already at target', x: Number(tx.toFixed(2)), z: Number(tz.toFixed(2)) };
     }
     return { status: 'ok', walking: true, distance_m: Number(distGoal.toFixed(2)), x: Number(tx.toFixed(2)), z: Number(tz.toFixed(2)) };
   }
@@ -1200,7 +1289,7 @@
     else if (d.includes('left')) { vx = leftX; vz = leftZ; }
     else if (d.includes('right')) { vx = -leftX; vz = -leftZ; }
     else if (!(d.includes('forward') || d.includes('ahead') || d.includes('front'))) return { status: 'error', error: 'direction must be forward, back, left or right' };
-    const tx = THREE.MathUtils.clamp(robot.worldPos.x + vx * dist, -2.8, 2.8), tz = THREE.MathUtils.clamp(robot.worldPos.z + vz * dist, -3.0, 1.5);
+    const tx = robot.worldPos.x + vx * dist, tz = robot.worldPos.z + vz * dist;
     const keepFacing = (d.includes('left') || d.includes('right') || d.includes('back')) ? robot.bodyYaw : Math.atan2(vx, vz);
     return walkTo(tx, tz, null, keepFacing);
   }
@@ -1212,15 +1301,15 @@
     let kfs, label;
     if (p.includes('sit') || p.includes('seat')) {
       label = 'sitting';
-      kfs = [{ duration: 1.0, crouch: 0.46, lean_forward: 0.14, hip_shift: [0, -0.15], head: { look_at: 'teacher' },
+      kfs = [{ duration: 0.75, crouch: 0.46, lean_forward: 0.14, hip_shift: [0, -0.15], head: { look_at: 'teacher' },
         left_arm: { forward: 0.30, side: 0.20, up: 0.62, palm: 'down', fingers: 'relaxed' }, right_arm: { forward: 0.30, side: 0.20, up: 0.62, palm: 'down', fingers: 'relaxed' } }];
     } else if (p.includes('kneel')) {
       label = 'kneeling';
-      kfs = [{ duration: 1.0, crouch: 0.48, lean_forward: 0.06, hip_shift: [0, -0.05], head: { look_at: 'teacher' },
+      kfs = [{ duration: 0.75, crouch: 0.48, lean_forward: 0.06, hip_shift: [0, -0.05], head: { look_at: 'teacher' },
         left_arm: { forward: 0.30, side: 0.20, up: 0.70, palm: 'down', fingers: 'relaxed' }, right_arm: { forward: 0.30, side: 0.20, up: 0.70, palm: 'down', fingers: 'relaxed' } }];
     } else {
       label = 'crouching';
-      kfs = [{ duration: 0.85, crouch: 0.48, lean_forward: 0.30, hip_shift: [0, -0.06], head: { look_at: 'teacher' },
+      kfs = [{ duration: 0.65, crouch: 0.48, lean_forward: 0.30, hip_shift: [0, -0.06], head: { look_at: 'teacher' },
         left_arm: { forward: 0.30, side: 0.24, up: 0.68, palm: 'inward', fingers: 'relaxed' }, right_arm: { forward: 0.30, side: 0.24, up: 0.68, palm: 'inward', fingers: 'relaxed' } }];
     }
     const res = improviseMotion(label, kfs, false, true);
@@ -1229,7 +1318,7 @@
   }
 
   /* =========================================================================
-     6. DUAL-HAND REALISTIC BVH GRASPING, SURFACE TOUCH, HANDOVER, SWAP, CLAP & KICK
+     6. DUAL-HAND REALISTIC BVH GRASPING, SURFACE TOUCH, BOXES, BARS & WALLS
      ========================================================================= */
   function releaseSide(side, applyMomentum = true) {
     const slot = robot.held[side];
@@ -1406,7 +1495,7 @@
     robot.mode = 'idle';
   }
 
-  function pointAt(target = 'table', targetPos = null, hand = 'auto', duration = 2.6) {
+  function pointAt(target = 'table', targetPos = null, hand = 'auto', duration = 2.0) {
     clearHandleOverrides();
     const wp = new THREE.Vector3();
     if (Array.isArray(targetPos) && targetPos.length >= 3) {
@@ -1424,17 +1513,17 @@
 
     const armKey = side === 'left' ? 'left_arm' : 'right_arm';
     const kf = {
-      duration: 0.60,
+      duration: 0.45,
       head: { look_at_pos: [wp.x, wp.y, wp.z] },
       [armKey]: { target_pos: [reachPt.x, reachPt.y, reachPt.z], palm: 'down', fingers: 'point' }
     };
     const res = improviseMotion(`point_at_${target || 'spot'}`, [kf], false, true);
-    const ms = THREE.MathUtils.clamp((Number(duration) || 2.6) * 1000, 600, 8000);
+    const ms = THREE.MathUtils.clamp((Number(duration) || 2.0) * 1000, 500, 6000);
     setTimeout(() => { if (robot.mode === 'improvise' && robot.improvHoldingFinal) relaxPose(); }, ms);
     return Object.assign({}, res, { hand: side, pointing_world: [Number(wp.x.toFixed(2)), Number(wp.y.toFixed(2)), Number(wp.z.toFixed(2))] });
   }
 
-  function interactPhysics(action, objectId, target, speed = 4.5, hand = 'auto', targetPos = null) {
+  function interactPhysics(action, objectId, target, speed = 5.5, hand = 'auto', targetPos = null) {
     clearHandleOverrides();
     const act = String(action || 'pick_up').toLowerCase().trim();
 
@@ -1494,9 +1583,15 @@
         if (sp) targetWorld = new THREE.Vector3(sp[0], sp[1], sp[2]);
       } else if (id.includes('rope')) {
         targetRopeIdx = 7; targetWorld = APP.rope.pos[7];
-      } else if (act === 'touch' && id === 'table') {
-        targetObj = APP.entities?.find((e) => e.id === 'table') || null;
-        targetWorld = new THREE.Vector3(APP.TABLE.x, APP.TABLE.topY, APP.TABLE.z);
+      } else if (act === 'touch' && id) {
+        const rigHit = APP.rigidObjects.find((o) => o.id === id || o.id.includes(id));
+        const stHit = rigHit ? null : findSceneEntityByName(id);
+        targetObj = rigHit || stHit;
+        if (rigHit) targetWorld = rigHit.mesh.position;
+        else if (stHit) {
+          const b = APP.bvh?.getEntityBoundsWorld?.(stHit);
+          targetWorld = b ? new THREE.Vector3(b.center[0], Math.min(1.45, Math.max(0.25, b.maxY)), b.center[2]) : stHit.group.position.clone();
+        }
       } else {
         targetObj = APP.rigidObjects.find((o) => o.id === id || o.id.includes(id)) || APP.rigidObjects[0];
         if (!targetObj) return { status: 'error', error: 'Object not found' };
@@ -1508,8 +1603,7 @@
       if ((act === 'pick_up' || act === 'grab') && (robot.held[chosenSide].obj || robot.held[chosenSide].ropeIdx !== -1)) releaseSide(chosenSide, false);
 
       const dist = Math.hypot(targetWorld.x - robot.worldPos.x, targetWorld.z - robot.worldPos.z);
-      // Floor objects need a close squat stance (<= 0.40m); table/mid objects <= 0.58m!
-      const maxDistNoWalk = targetWorld.y < 0.35 ? 0.40 : 0.58;
+      const maxDistNoWalk = targetWorld.y < 0.35 ? 0.40 : 0.62;
 
       const beginReach = () => {
         robot.handTasks[chosenSide] = {
@@ -1522,7 +1616,7 @@
           ropeIdx: targetRopeIdx,
           touchPointW: targetWorld.clone(),
           approachLocal: new THREE.Vector3(),
-          speed: THREE.MathUtils.clamp(Number(speed) || 4.5, 2.0, 8.0)
+          speed: THREE.MathUtils.clamp(Number(speed) || 5.5, 2.0, 9.0)
         };
         robot.mode = 'physics_action';
         if (targetObj?.id) robot.lookTargetName = targetObj.id;
@@ -1531,8 +1625,8 @@
       };
 
       if (dist > maxDistNoWalk) {
-        if (targetObj && targetObj.id !== 'table') walkTo(targetObj.id, null, beginReach);
-        else walkTo(targetWorld.x, targetWorld.z > APP.TABLE.z ? APP.TABLE.maxZ + 0.30 : APP.TABLE.minZ - 0.30, beginReach, Math.atan2(targetWorld.x - robot.worldPos.x, targetWorld.z - robot.worldPos.z));
+        if (targetObj && targetObj.id !== 'table' && !targetObj.meta?.isStatic) walkTo(targetObj.id, null, beginReach);
+        else walkTo(targetObj?.id || targetWorld.x, targetObj?.id ? null : targetWorld.z, beginReach);
         return { status: 'ok', walking_to: id || 'target', hand: chosenSide };
       }
       beginReach();
@@ -1554,7 +1648,7 @@
           const s = getAnyHeldSide(hand, objectId);
           if (s) { clearInterval(wait); robot.handTasks[s] = { action: 'shake', phase: 'shake', timer: 0, phaseTimer: 0 }; robot.mode = 'physics_action'; }
           else if (robot.mode === 'idle' && !robot.walkTarget.active) clearInterval(wait);
-        }, 120);
+        }, 100);
         return { status: 'ok', action: 'pick_up_then_shake' };
       }
       if (!sides.length) return { status: 'error', error: 'Not holding anything to shake' };
@@ -1567,6 +1661,7 @@
     if (!heldSide) return { status: 'error', error: 'Not holding any object in that hand. Call pick_up first.' };
 
     const destPos = new THREE.Vector3();
+    let walkApproachId = null;
     if (act === 'place_at_pos' || (Array.isArray(targetPos) && targetPos.length >= 3) || String(target || '').toLowerCase().includes('pointed_spot')) {
       const sp = Array.isArray(targetPos) && targetPos.length >= 3 ? targetPos : APP.getLastPointedSpot?.();
       if (!sp) return { status: 'error', error: 'No target_pos or pointed_spot available.' };
@@ -1574,10 +1669,20 @@
       destPos.set(Number(sp[0]) || 0, (Number(sp[1]) || APP.TABLE.topY) + half, Number(sp[2]) || APP.TABLE.z);
     } else if (act === 'place_on_object' && target) {
       const dstObj = APP.rigidObjects.find((o) => o.id === target || o.id.includes(target));
+      const dstStatic = dstObj ? null : findSceneEntityByName(target);
       if (dstObj) destPos.copy(dstObj.mesh.position).add(_v1.set(0, dstObj.halfExtent * 2 + 0.015, 0));
-      else destPos.set(0, APP.TABLE.topY + 0.05, APP.TABLE.z);
+      else if (dstStatic) {
+        const b = APP.bvh?.getEntityBoundsWorld?.(dstStatic);
+        const half = robot.held[heldSide].obj?.halfExtent || 0.045;
+        if (b) { destPos.set(b.center[0], b.maxY + half, b.center[2]); walkApproachId = dstStatic.id; }
+        else destPos.set(0, APP.TABLE.topY + 0.05, APP.TABLE.z);
+      } else destPos.set(0, APP.TABLE.topY + 0.05, APP.TABLE.z);
     } else if (act === 'place_on_table') {
       destPos.set(heldSide === 'left' ? 0.18 : -0.18, APP.TABLE.topY + (robot.held[heldSide].obj?.halfExtent || 0.05), -0.72);
+    } else if (act === 'throw_at' && target) {
+      const pTarget = resolveNamedWorldPoint(target, _v1);
+      if (pTarget) destPos.copy(pTarget);
+      else destPos.set(0, 1.0, -2.5);
     } else if (act === 'toss_to_teacher' || act === 'hand_to_teacher') {
       const wantSide = String(target || '').toLowerCase().includes('left') ? 'left' : String(target || '').toLowerCase().includes('right') ? 'right' : null;
       const hR = APP.getHandStateBySide?.('right'), hL = APP.getHandStateBySide?.('left');
@@ -1589,15 +1694,16 @@
 
     const startTask = () => {
       robot.handTasks[heldSide] = {
-        action: (act === 'place_at_pos') ? 'place_on_table' : act,
-        phase: 'windup', timer: 0, phaseTimer: 0, destPos: destPos.clone(), speed: THREE.MathUtils.clamp(Number(speed) || 4.5, 2.0, 8.0)
+        action: (act === 'place_at_pos') ? 'place_on_table' : (act === 'throw_at' ? 'toss_to_teacher' : act),
+        phase: 'windup', timer: 0, phaseTimer: 0, destPos: destPos.clone(), speed: THREE.MathUtils.clamp(Number(speed) || 5.5, 2.0, 9.0)
       };
       robot.mode = 'physics_action';
     };
 
     if ((act === 'place_on_table' || act === 'place_on_object' || act === 'place_at_pos') &&
-        Math.hypot(destPos.x - robot.worldPos.x, destPos.z - robot.worldPos.z) > 0.58) {
-      walkTo(destPos.x, destPos.z > APP.TABLE.z ? APP.TABLE.maxZ + 0.30 : APP.TABLE.minZ - 0.30, startTask, Math.atan2(destPos.x - robot.worldPos.x, destPos.z - robot.worldPos.z));
+        Math.hypot(destPos.x - robot.worldPos.x, destPos.z - robot.worldPos.z) > 0.62) {
+      if (walkApproachId) walkTo(walkApproachId, null, startTask);
+      else walkTo(destPos.x, destPos.z > APP.TABLE.z ? APP.TABLE.maxZ + 0.30 : APP.TABLE.minZ - 0.30, startTask, Math.atan2(destPos.x - robot.worldPos.x, destPos.z - robot.worldPos.z));
       return { status: 'ok', walking_to_place: true, hand: heldSide };
     }
     startTask();
@@ -1695,7 +1801,7 @@
       const waitHold = setInterval(() => {
         if (getAnyHeldSide('auto', reqObj)) { clearInterval(waitHold); runNow(); }
         else if (robot.mode === 'idle' && !robot.walkTarget.active) { clearInterval(waitHold); runNow(); }
-      }, 120);
+      }, 100);
       return { status: 'ok', name };
     }
     runNow();
@@ -1703,7 +1809,7 @@
   }
 
   /* =========================================================================
-     8. MAIN PER-FRAME SOLVER & REALISTIC BVH HAND TASK EXECUTION
+     8. MAIN PER-FRAME SOLVER & FAST BVH HAND TASK EXECUTION
      ========================================================================= */
   function setLookTarget(t, forced = true) {
     robot.lookUserForced = !!forced;
@@ -1732,16 +1838,24 @@
       if (h?.isTracked) robot.lookTargetPos.copy(h.activePinchPos); else robot.lookTargetPos.copy(APP.headPos);
     } else {
       const obj = APP.rigidObjects.find((o) => o.id === t || o.id.includes(t));
-      if (obj) robot.lookTargetPos.copy(obj.mesh.position); else robot.lookTargetPos.copy(APP.headPos);
+      if (obj) robot.lookTargetPos.copy(obj.mesh.position);
+      else {
+        const st = findSceneEntityByName(t);
+        if (st) {
+          const b = APP.bvh?.getEntityBoundsWorld?.(st);
+          if (b) robot.lookTargetPos.set(b.center[0], Math.min(1.8, b.maxY), b.center[2]);
+          else robot.lookTargetPos.copy(APP.headPos);
+        } else robot.lookTargetPos.copy(APP.headPos);
+      }
     }
   }
 
   function updateWalkingAndFeet(dt, moveSpeed, moveDirX, moveDirZ, yawDelta, customLFoot, customRFoot) {
-    const fL = robot.feet.left, fR = robot.feet.right, strideLead = THREE.MathUtils.clamp(moveSpeed * 0.24, 0, 0.22);
-    if (ikHandles.left_foot.overrideActive) { fL.cur.lerp(ikHandles.left_foot.worldPos, 1 - Math.exp(-14 * dt)); fL.yaw = robot.bodyYaw; fL.stepping = false; }
-    else if (customLFoot) { robotLocalToWorld(customLFoot[0], robot.ankleRestY + (customLFoot[1] || 0), customLFoot[2], _tgtFootL); fL.cur.lerp(_tgtFootL, 1 - Math.exp(-14 * dt)); fL.yaw = robot.bodyYaw; fL.stepping = false; }
-    if (ikHandles.right_foot.overrideActive) { fR.cur.lerp(ikHandles.right_foot.worldPos, 1 - Math.exp(-14 * dt)); fR.yaw = robot.bodyYaw; fR.stepping = false; }
-    else if (customRFoot) { robotLocalToWorld(customRFoot[0], robot.ankleRestY + (customRFoot[1] || 0), customRFoot[2], _tgtFootR); fR.cur.lerp(_tgtFootR, 1 - Math.exp(-14 * dt)); fR.yaw = robot.bodyYaw; fR.stepping = false; }
+    const fL = robot.feet.left, fR = robot.feet.right, strideLead = THREE.MathUtils.clamp(moveSpeed * 0.22, 0, 0.26);
+    if (ikHandles.left_foot.overrideActive) { fL.cur.lerp(ikHandles.left_foot.worldPos, 1 - Math.exp(-16 * dt)); fL.yaw = robot.bodyYaw; fL.stepping = false; }
+    else if (customLFoot) { robotLocalToWorld(customLFoot[0], robot.ankleRestY + (customLFoot[1] || 0), customLFoot[2], _tgtFootL); fL.cur.lerp(_tgtFootL, 1 - Math.exp(-16 * dt)); fL.yaw = robot.bodyYaw; fL.stepping = false; }
+    if (ikHandles.right_foot.overrideActive) { fR.cur.lerp(ikHandles.right_foot.worldPos, 1 - Math.exp(-16 * dt)); fR.yaw = robot.bodyYaw; fR.stepping = false; }
+    else if (customRFoot) { robotLocalToWorld(customRFoot[0], robot.ankleRestY + (customRFoot[1] || 0), customRFoot[2], _tgtFootR); fR.cur.lerp(_tgtFootR, 1 - Math.exp(-16 * dt)); fR.yaw = robot.bodyYaw; fR.stepping = false; }
     if (ikHandles.left_foot.overrideActive || ikHandles.right_foot.overrideActive || customLFoot || customRFoot) return;
 
     robotLocalToWorld(0.125, robot.ankleRestY, 0, _tgtFootL); _tgtFootL.x += moveDirX * strideLead; _tgtFootL.z += moveDirZ * strideLead;
@@ -1751,19 +1865,19 @@
     const yawErrL = Math.abs(normalizeAngle(robot.bodyYaw - fL.yaw));
     const yawErrR = Math.abs(normalizeAngle(robot.bodyYaw - fR.yaw));
 
-    const isTurning = Math.abs(yawDelta) > 0.06 || yawErrL > 0.16 || yawErrR > 0.16;
-    const trig = moveSpeed > 0.05 ? 0.12 : (isTurning ? 0.04 : 0.15);
+    const isTurning = Math.abs(yawDelta) > 0.06 || yawErrL > 0.14 || yawErrR > 0.14;
+    const trig = moveSpeed > 0.05 ? 0.11 : (isTurning ? 0.04 : 0.14);
 
     if (!fL.stepping && !fR.stepping) {
-      if ((dL > trig || yawErrL > 0.18) && (robot.feet.lastMoved === 'right' || dL >= dR)) {
+      if ((dL > trig || yawErrL > 0.16) && (robot.feet.lastMoved === 'right' || dL >= dR)) {
         fL.stepping = true; fL.t = 0; fL.start.copy(fL.cur); fL.target.copy(_tgtFootL);
         fL.startYaw = fL.yaw; fL.targetYaw = robot.bodyYaw; robot.feet.lastMoved = 'left';
-      } else if (dR > trig || yawErrR > 0.18) {
+      } else if (dR > trig || yawErrR > 0.16) {
         fR.stepping = true; fR.t = 0; fR.start.copy(fR.cur); fR.target.copy(_tgtFootR);
         fR.startYaw = fR.yaw; fR.targetYaw = robot.bodyYaw; robot.feet.lastMoved = 'right';
       }
     }
-    const stepDur = moveSpeed > 0.2 ? 0.24 : (isTurning ? 0.18 : 0.28);
+    const stepDur = moveSpeed > 0.2 ? 0.19 : (isTurning ? 0.14 : 0.24);
     [fL, fR].forEach((f) => {
       if (f.stepping) {
         f.t += dt / stepDur;
@@ -1799,12 +1913,12 @@
     task.phaseTimer = (task.phaseTimer || 0) + dt;
 
     if (act === 'touch') {
-      const rawPtW = task.targetObj ? task.targetObj.mesh.position : (task.ropeIdx !== -1 ? APP.rope.pos[task.ropeIdx] : task.touchPointW);
+      const rawPtW = task.targetObj ? (task.targetObj.mesh ? task.targetObj.mesh.position : task.touchPointW) : (task.ropeIdx !== -1 ? APP.rope.pos[task.ropeIdx] : task.touchPointW);
       const surfPtW = _taskV1.copy(rawPtW);
       if (task.targetObj && APP.bvh?.getClosestSurfacePoint) {
         const s = isLeft ? 1 : -1;
         robotLocalToWorld(s * 0.18, 1.38 - robot.curHipCrouch, 0.04, _taskV2);
-        if (APP.bvh.getClosestSurfacePoint(_taskV2, 1.6, task.targetObj, _robHit)) surfPtW.copy(_robHit.point);
+        if (APP.bvh.getClosestSurfacePoint(_taskV2, 1.8, task.targetObj, _robHit)) surfPtW.copy(_robHit.point);
       } else if (task.targetObj?.radius) {
         const s = isLeft ? 1 : -1;
         robotLocalToWorld(s * 0.18, 1.38 - robot.curHipCrouch, 0.04, _taskV2);
@@ -1821,9 +1935,9 @@
       _reachFinal.copy(_taskV4).addScaledVector(fingerDirLocal, -(tipOffset - 0.002));
       reachBodyAssist(side, _reachFinal, tgtState);
 
-      task.reach = Math.min(1, task.reach + dt * 2.2);
+      task.reach = Math.min(1, task.reach + dt * 3.2);
       const ease = task.reach * task.reach * (3 - 2 * task.reach);
-      _reachPre.copy(_reachFinal).addScaledVector(fingerDirLocal, -0.10);
+      _reachPre.copy(_reachFinal).addScaledVector(fingerDirLocal, -0.09);
       armTarget.lerpVectors(_reachPre, _reachFinal, ease);
 
       handFwdLocal.copy(fingerDirLocal);
@@ -1831,7 +1945,7 @@
       if (handPalmLocal.lengthSq() < 1e-4) handPalmLocal.set(-s, 0, 0);
       parseFingerShapeToTargets('point', side);
 
-      if (task.timer > 3.2) robot.handTasks[side] = null;
+      if (task.timer > 1.8) robot.handTasks[side] = null;
       return;
     }
 
@@ -1845,7 +1959,6 @@
       const isFloor = objWorld.y < 0.30 && !task.targetObj?.isHeld;
       const isLowTable = !isFloor && objWorld.y < 0.74 && !task.targetObj?.isHeld;
 
-      // Choose anatomical grasp orientation based on height (floor vs table vs mid-air)
       if (isFloor) {
         handFwdLocal.set(0, -0.68, 0.73).normalize();
         handPalmLocal.set(0, -0.73, -0.68).normalize();
@@ -1858,8 +1971,7 @@
       }
 
       if (task.phase === 'pregrasp' || task.phase === 'approach') {
-        // Hover cleanly outside object with fingers open & ready to cup
-        const hoverClear = act === 'pick_up' ? 0.040 : 0.065;
+        const hoverClear = act === 'pick_up' ? 0.038 : 0.060;
         if (isFloor) {
           _reachFinal.copy(_taskV4)
             .addScaledVector(handFwdLocal, -(palmOffset * 0.75))
@@ -1880,24 +1992,16 @@
         else parseFingerShapeToTargets('open', side);
 
         const armNow = isLeft ? robot.curLArmLocal : robot.curRArmLocal;
-        const crouchReady = Math.abs(tgtState.crouch - robot.curHipCrouch) < 0.12;
-        const wristNearPre = armNow.distanceTo(_reachFinal) < 0.075;
+        const crouchReady = Math.abs(tgtState.crouch - robot.curHipCrouch) < 0.14;
+        const wristNearPre = armNow.distanceTo(_reachFinal) < 0.085;
 
-        if (act === 'pick_up') {
-          if (crouchReady && (wristNearPre || task.phaseTimer > 1.35)) {
-            task.phase = 'close'; task.phaseTimer = 0; task.reach = 0;
-          }
-        } else {
-          // Push / Poke strike
-          if (crouchReady && (wristNearPre || task.phaseTimer > 0.95)) {
-            task.phase = 'close'; task.phaseTimer = 0;
-          }
+        if (crouchReady && (wristNearPre || task.phaseTimer > 0.75)) {
+          task.phase = 'close'; task.phaseTimer = 0; task.reach = 0;
         }
         return;
       }
 
       if (task.phase === 'close') {
-        // Move palm pad directly onto object's BVH surface (NO ghosting — BVH collision stays ON with gentleGrab=true!)
         const closePad = act === 'pick_up' ? 0.008 : -0.012;
         if (isFloor || isLowTable) {
           _reachFinal.copy(_taskV4)
@@ -1909,7 +2013,7 @@
         }
 
         reachBodyAssist(side, _reachFinal, tgtState);
-        task.reach = Math.min(1, task.reach + dt * 2.8);
+        task.reach = Math.min(1, task.reach + dt * 3.8);
         armTarget.copy(_reachFinal);
 
         if (act === 'poke') parseFingerShapeToTargets('point', side);
@@ -1921,29 +2025,26 @@
 
         let palmSurfDist = _taskV3.distanceTo(objWorld) - objRadius;
         if (task.targetObj && APP.bvh?.getClosestSurfacePoint) {
-          if (APP.bvh.getClosestSurfacePoint(_taskV3, 0.25, task.targetObj, _robHit)) {
-            palmSurfDist = _robHit.dist;
-          }
+          if (APP.bvh.getClosestSurfacePoint(_taskV3, 0.25, task.targetObj, _robHit)) palmSurfDist = _robHit.dist;
         }
 
         if (act === 'pick_up') {
-          if (palmSurfDist < 0.032 && task.phaseTimer > 0.14) {
+          if (palmSurfDist < 0.032 && task.phaseTimer > 0.10) {
             task.phase = 'wrap'; task.phaseTimer = 0;
             const armNow = isLeft ? robot.curLArmLocal : robot.curRArmLocal;
             task.approachLocal.copy(armNow);
             task.wrapGoal = task.targetObj ? fitPerPhalanxToBVH(side, task.targetObj, robot.curFingerAngles[side])
               : [[0.75,0.85,0.85],[1.05,1.15,0.85],[1.05,1.15,0.85],[1.05,1.15,0.85],[1.05,1.15,0.85]];
-          } else if (task.timer > 4.5) {
+          } else if (task.timer > 3.2) {
             robot.handTasks[side] = null;
             robot.tactile.lastFailNote = `Could not bring ${side} palm onto ${task.targetObj?.id || 'object'} (dist=${palmSurfDist.toFixed(2)}m)`;
             APP.notifyWorldEvent?.(`Your ${side} hand could not reach close enough to grasp ${task.targetObj?.id || 'object'}.`);
           }
         } else {
-          // Push / poke impulse on contact
-          if (palmSurfDist < 0.035 || task.phaseTimer > 0.55) {
+          if (palmSurfDist < 0.035 || task.phaseTimer > 0.42) {
             if (task.targetObj?.physics) {
-              const pMul = act === 'poke' ? 0.90 : 2.1;
-              task.targetObj.physics.vel.set(_bodyFwd.x * pMul, 0.15, _bodyFwd.z * pMul);
+              const pMul = act === 'poke' ? 0.95 : 2.3;
+              task.targetObj.physics.vel.set(_bodyFwd.x * pMul, 0.16, _bodyFwd.z * pMul);
             }
             task.phase = 'lift'; task.phaseTimer = 0;
           }
@@ -1952,7 +2053,6 @@
       }
 
       if (task.phase === 'wrap') {
-        // Keep hand gently cradling the object while fingers wrap around BVH triangles!
         if (isFloor || isLowTable) {
           _reachFinal.copy(_taskV4)
             .addScaledVector(handFwdLocal, -(palmOffset * 0.72))
@@ -1964,7 +2064,7 @@
         reachBodyAssist(side, _reachFinal, tgtState);
         armTarget.lerpVectors(task.approachLocal, _reachFinal, 0.35);
 
-        const wrapT = Math.min(1, task.phaseTimer / 0.24);
+        const wrapT = Math.min(1, task.phaseTimer / 0.16);
         if (task.wrapGoal) {
           const dst = robot.targetFingerAngles[side];
           for (let f = 0; f < 5; f++) {
@@ -1972,13 +2072,12 @@
           }
         }
 
-        // Verify real BVH opposing finger/palm contact just like hand.txt!
         robotDirToWorld(handFwdLocal.x, handFwdLocal.y, handFwdLocal.z, _taskV1);
         robotDirToWorld(-handPalmLocal.x, -handPalmLocal.y, -handPalmLocal.z, _taskV2);
         getRobotPalmWorldCenter(side, _taskV1, _taskV2, _taskV3);
 
         let graspReady = wrapT >= 1.0;
-        if (!graspReady && wrapT >= 0.45 && task.targetObj && APP.bvh?.testRobotHandContact) {
+        if (!graspReady && wrapT >= 0.40 && task.targetObj && APP.bvh?.testRobotHandContact) {
           const tips = getRobotFingerTipWorldPoints(side);
           const contactRes = APP.bvh.testRobotHandContact(_taskV3, tips.thumb, [tips.index, tips.middle, tips.ring, tips.pinky], task.targetObj);
           if (contactRes.canGrasp) graspReady = true;
@@ -1992,21 +2091,20 @@
         return;
       }
 
-      // Lift smoothly without snapping
       if (act === 'pick_up') {
         armTarget.set(isLeft ? 0.21 : -0.21, 1.08, 0.34);
         applyPalmPresetLocal('inward', side, handFwdLocal, handPalmLocal);
       }
-      if (task.phaseTimer > 0.65) robot.handTasks[side] = null;
+      if (task.phaseTimer > 0.36) robot.handTasks[side] = null;
       return;
     }
 
     if (act === 'shake') {
-      const waveY = Math.sin(task.timer * 13.0) * 0.16, waveX = Math.cos(task.timer * 6.5) * 0.08;
+      const waveY = Math.sin(task.timer * 14.0) * 0.16, waveX = Math.cos(task.timer * 7.0) * 0.08;
       armTarget.set((isLeft ? 0.24 : -0.24) + waveX, 1.18 + waveY, 0.42);
       applyPalmPresetLocal(waveY > 0 ? 'up' : 'down', side, handFwdLocal, handPalmLocal);
       tgtState.leanZ = waveX * 0.35; tgtState.crouch = Math.max(tgtState.crouch, 0.04 + Math.abs(waveY) * 0.14);
-      if (task.timer > 2.2) robot.handTasks[side] = null;
+      if (task.timer > 1.6) robot.handTasks[side] = null;
       return;
     }
 
@@ -2016,10 +2114,10 @@
       reachBodyAssist(side, armTarget, tgtState);
       applyPalmPresetLocal('down', side, handFwdLocal, handPalmLocal);
       const armNow = isLeft ? robot.curLArmLocal : robot.curRArmLocal;
-      if ((armNow.distanceTo(armTarget) < 0.08 && task.timer >= 0.45) || task.timer >= 1.1) {
+      if ((armNow.distanceTo(armTarget) < 0.08 && task.timer >= 0.32) || task.timer >= 0.85) {
         parseFingerShapeToTargets('open', side);
         releaseSide(side, false);
-        if (task.timer > 1.35) robot.handTasks[side] = null;
+        if (task.timer > 1.0) robot.handTasks[side] = null;
       }
       return;
     }
@@ -2034,7 +2132,7 @@
       const heldObj = robot.held[side].obj;
       if (tH && tH.isPinching && heldObj && tH.activePinchPos.distanceTo(heldObj.mesh.position) < 0.18) {
         releaseSide(side, false); robot.handTasks[side] = null;
-      } else if (task.timer > 6.0) robot.handTasks[side] = null;
+      } else if (task.timer > 3.5) robot.handTasks[side] = null;
       return;
     }
 
@@ -2042,16 +2140,16 @@
       if (task.phase === 'windup') {
         tgtState.crouch = Math.max(tgtState.crouch, 0.14); tgtState.leanYaw = isLeft ? 0.42 : -0.42; tgtState.leanX = -0.12;
         armTarget.set(isLeft ? 0.36 : -0.36, 1.38, -0.24);
-        if (task.timer > 0.38) { task.phase = 'throw'; task.timer = 0; }
+        if (task.timer > 0.25) { task.phase = 'throw'; task.timer = 0; }
       } else if (task.phase === 'throw') {
         tgtState.crouch = Math.max(tgtState.crouch, 0.04); tgtState.leanYaw = isLeft ? -0.25 : 0.25; tgtState.leanX = 0.20;
         armTarget.set(isLeft ? 0.18 : -0.18, 1.48, 0.50);
         applyPalmPresetLocal('forward', side, handFwdLocal, handPalmLocal);
         const slot = robot.held[side];
-        if (task.timer > 0.16 && (slot.obj || slot.ropeIdx !== -1)) {
+        if (task.timer > 0.12 && (slot.obj || slot.ropeIdx !== -1)) {
           if (slot.obj) {
             const obj = slot.obj, p0 = obj.mesh.position, pt = task.destPos;
-            const flightT = THREE.MathUtils.clamp(p0.distanceTo(pt) / task.speed, 0.42, 0.90);
+            const flightT = THREE.MathUtils.clamp(p0.distanceTo(pt) / task.speed, 0.36, 0.80);
             obj.physics.enabled = true; obj.physics.gravity = true;
             obj.physics.vel.set((pt.x - p0.x) / flightT, (pt.y - p0.y + 0.5 * 9.81 * flightT * flightT) / flightT, (pt.z - p0.z) / flightT);
             obj.isHeld = false; obj.heldBy = null; slot.obj = null;
@@ -2066,7 +2164,7 @@
         }
       } else {
         tgtState.leanX = 0.14; armTarget.set(isLeft ? 0.16 : -0.16, 1.15, 0.46);
-        if (task.timer > 0.42) robot.handTasks[side] = null;
+        if (task.timer > 0.28) robot.handTasks[side] = null;
       }
     }
   }
@@ -2083,22 +2181,40 @@
         moveDirX = dx / dist; moveDirZ = dz / dist;
         const dYaw = normalizeAngle(Math.atan2(moveDirX, moveDirZ) - robot.bodyYaw);
         turnDelta = dYaw;
-        robot.bodyYaw = normalizeAngle(robot.bodyYaw + dYaw * Math.min(1, dt * 6.5));
-        moveSpeed = Math.min(1.05, Math.max(0.45, dist * 2.4));
-        const nx = robot.worldPos.x + moveDirX * moveSpeed * dt, nz = robot.worldPos.z + moveDirZ * moveSpeed * dt;
-        const [sx, sz] = clampOutsideTable(nx, nz);
+        robot.bodyYaw = normalizeAngle(robot.bodyYaw + dYaw * Math.min(1, dt * 8.5));
+        moveSpeed = Math.min(1.55, Math.max(0.60, dist * 3.0));
+        const prevX = robot.worldPos.x, prevZ = robot.worldPos.z;
+        const nx = prevX + moveDirX * moveSpeed * dt, nz = prevZ + moveDirZ * moveSpeed * dt;
+        const [sx, sz] = clampOutsideObstacles(nx, nz, 0.25);
         robot.worldPos.x = sx; robot.worldPos.z = sz;
+
+        if (Math.hypot(sx - prevX, sz - prevZ) < moveSpeed * dt * 0.22) {
+          robot.walkTarget.stuckTimer += dt;
+          if (robot.walkTarget.stuckTimer > 0.45) {
+            robot.walkTarget.stuckTimer = 0;
+            if (robot.walkQueue.length > 0) {
+              const nextWp = robot.walkQueue.shift();
+              robot.walkTarget.x = nextWp.x; robot.walkTarget.z = nextWp.z;
+              robot.walkTarget.faceYaw = nextWp.final ? nextWp.faceYaw : Math.atan2(nextWp.x - sx, nextWp.z - sz);
+              robot.walkTarget.onArrive = nextWp.final ? nextWp.onArrive : null;
+            } else {
+              robot.walkTarget.active = false;
+              const cb = robot.walkTarget.onArrive; robot.walkTarget.onArrive = null; if (cb) cb();
+            }
+          }
+        } else robot.walkTarget.stuckTimer = 0;
       } else if (robot.walkQueue.length > 0) {
         const nextWp = robot.walkQueue.shift();
         robot.walkTarget.x = nextWp.x; robot.walkTarget.z = nextWp.z;
         robot.walkTarget.faceYaw = nextWp.final ? nextWp.faceYaw : Math.atan2(nextWp.x - robot.worldPos.x, nextWp.z - robot.worldPos.z);
         robot.walkTarget.onArrive = nextWp.final ? nextWp.onArrive : null;
+        robot.walkTarget.stuckTimer = 0;
       } else {
         const dYaw = normalizeAngle(robot.walkTarget.faceYaw - robot.bodyYaw);
         turnDelta = dYaw;
         const avgFootYaw = normalizeAngle(robot.feet.left.yaw + normalizeAngle(robot.feet.right.yaw - robot.feet.left.yaw) * 0.5);
         const leadErr = normalizeAngle(robot.bodyYaw - avgFootYaw);
-        const maxRate = Math.abs(leadErr) > 0.30 ? 1.2 : 3.2;
+        const maxRate = Math.abs(leadErr) > 0.30 ? 2.2 : 5.5;
         const stepTurn = Math.sign(dYaw) * Math.min(Math.abs(dYaw), dt * maxRate);
         robot.bodyYaw = normalizeAngle(robot.bodyYaw + stepTurn);
         if (Math.abs(dYaw) < 0.05 && !robot.feet.left.stepping && !robot.feet.right.stepping) {
@@ -2111,39 +2227,39 @@
     _bodyFwd.set(Math.sin(robot.bodyYaw), 0, Math.cos(robot.bodyYaw));
     _bodyRight.set(Math.cos(robot.bodyYaw), 0, -Math.sin(robot.bodyYaw));
 
-    const idleShift = (robot.mode === 'idle' && moveSpeed < 0.05) ? Math.sin(elapsedSec * 0.55) * 0.020 : 0;
+    const idleShift = (robot.mode === 'idle' && moveSpeed < 0.05) ? Math.sin(elapsedSec * 0.72) * 0.028 : 0;
     const tgtState = {
-      crouch: moveSpeed > 0.05 ? 0.03 + Math.abs(Math.sin(elapsedSec * 7.5)) * 0.025 : 0.018,
-      hipLat: robot.feet.left.stepping ? -0.03 : robot.feet.right.stepping ? 0.03 : idleShift,
-      hipFore: moveSpeed * 0.04,
-      leanX: moveSpeed * 0.10 + Math.sin(elapsedSec * 1.4) * 0.018,
-      leanYaw: robot.feet.left.stepping ? -0.05 : robot.feet.right.stepping ? 0.05 : Math.sin(elapsedSec * 0.42) * 0.025,
-      leanZ: -idleShift * 0.35
+      crouch: moveSpeed > 0.05 ? 0.03 + Math.abs(Math.sin(elapsedSec * 9.5)) * 0.030 : 0.018 + Math.sin(elapsedSec * 1.1) * 0.006,
+      hipLat: robot.feet.left.stepping ? -0.035 : robot.feet.right.stepping ? 0.035 : idleShift,
+      hipFore: moveSpeed * 0.05,
+      leanX: moveSpeed * 0.12 + Math.sin(elapsedSec * 1.5) * 0.022,
+      leanYaw: robot.feet.left.stepping ? -0.07 : robot.feet.right.stepping ? 0.07 : Math.sin(elapsedSec * 0.52) * 0.038,
+      leanZ: -idleShift * 0.45
     };
 
     if (robot.mode === 'idle' && !robot.lookUserForced) {
       robot.idleGlanceTimer -= dt;
       if (robot.idleGlanceTimer <= 0) {
-        robot.idleGlanceTimer = 3.0 + Math.random() * 3.0;
+        robot.idleGlanceTimer = 1.8 + Math.random() * 2.2;
         const hR = APP.getHandStateBySide?.('right'), hL = APP.getHandStateBySide?.('left');
         if ((hR?.isTracked && hR.smoothVel.length() > 0.25) || (hL?.isTracked && hL.smoothVel.length() > 0.25)) robot.lookTargetName = 'teacher_hand';
         else {
           const r = Math.random();
-          if (r < 0.55) robot.lookTargetName = 'teacher';
-          else if (r < 0.85 && APP.rigidObjects?.length) robot.lookTargetName = APP.rigidObjects[Math.floor(Math.random() * APP.rigidObjects.length)].id;
-          else robot.lookTargetName = 'table';
+          if (r < 0.50) robot.lookTargetName = 'teacher';
+          else if (r < 0.82 && APP.rigidObjects?.length) robot.lookTargetName = APP.rigidObjects[Math.floor(Math.random() * APP.rigidObjects.length)].id;
+          else robot.lookTargetName = Math.random() < 0.5 ? 'big_box_left' : 'table';
         }
       }
     }
 
     const talkAmt = robot.isSpeaking ? (0.04 + robot.audioLevel * 0.12) : 0;
-    const walkSwing = moveSpeed * 0.18 * (robot.feet.left.stepping ? 1 : robot.feet.right.stepping ? -1 : 0);
-    _tgtArmL.set(0.24, 0.94 + Math.sin(elapsedSec * 2.2) * (0.008 + talkAmt * 0.4), 0.15 - walkSwing + talkAmt * 0.3);
-    _tgtArmR.set(-0.24, 0.94 + Math.cos(elapsedSec * 1.9) * (0.008 + talkAmt * 0.4), 0.15 + walkSwing + talkAmt * 0.3);
+    const walkSwing = moveSpeed * 0.22 * (robot.feet.left.stepping ? 1 : robot.feet.right.stepping ? -1 : 0);
+    _tgtArmL.set(0.24, 0.94 + Math.sin(elapsedSec * 2.4) * (0.012 + talkAmt * 0.4), 0.15 - walkSwing + talkAmt * 0.3);
+    _tgtArmR.set(-0.24, 0.94 + Math.cos(elapsedSec * 2.1) * (0.012 + talkAmt * 0.4), 0.15 + walkSwing + talkAmt * 0.3);
     applyPalmPresetLocal('inward', 'left', _hLFwd, _hLPalm); applyPalmPresetLocal('inward', 'right', _hRFwd, _hRPalm);
 
     if (robot.mode === 'idle') {
-      for (let f = 0; f < 5; f++) _tempCurls[f] = 0.28 + Math.sin(elapsedSec * (robot.isSpeaking ? 3.0 : 1.2) + f * 0.4) * (robot.isSpeaking ? 0.10 : 0.03);
+      for (let f = 0; f < 5; f++) _tempCurls[f] = 0.26 + Math.sin(elapsedSec * (robot.isSpeaking ? 3.2 : 1.4) + f * 0.45) * (robot.isSpeaking ? 0.12 : 0.04);
       setFingerTargetsFromUniform('left', _tempCurls); setFingerTargetsFromUniform('right', _tempCurls);
     }
 
@@ -2167,7 +2283,7 @@
       const frames = robot.fbxTracks.frames, dur = robot.fbxTracks.duration || 1;
       if (robot.fbxTime >= dur && robot.fbxLoop) robot.fbxTime %= dur;
       const prog = Math.min(1, robot.fbxTime / dur), amp = robot.fbxAmp || 1;
-      const blendIn = Math.min(1, robot.fbxTime / 0.22);
+      const blendIn = Math.min(1, robot.fbxTime / 0.18);
       const mir = robot.fbxMirror ? -1 : 1;
 
       if (prog >= 1 && !robot.fbxLoop) robot.mode = 'idle';
@@ -2221,7 +2337,6 @@
             reachBodyAssist(side, armLocal, tgtState);
             parseFingerShapeToTargets('claw', side);
             if (prog >= 0.42 && goal.targetObj && APP.bvh) {
-              robotDirToWorld(_hLFwd.x, _hLFwd.y, _hLFwd.z, _v1);
               getRobotPalmWorldCenter(side, side === 'left' ? _hLFwd : _hRFwd, _up, _v2);
               if (APP.bvh.testMeshContactFast(_v2, 0.036, goal.targetObj, _robHit, true)) {
                 robot.fbxGrabbedAtPeak = true;
@@ -2233,7 +2348,7 @@
       }
     } else if (robot.mode === 'improvise' && robot.improvKeyframes.length > 0) {
       const idx = Math.min(robot.improvIdx, robot.improvKeyframes.length - 1), kf = robot.improvKeyframes[idx], prev = robot.improvPrev;
-      const dur = Math.max(0.35, Number(kf.duration) || 0.75);
+      const dur = Math.max(0.28, Number(kf.duration) || 0.55);
       if (!robot.improvHoldingFinal) robot.improvElapsed += dt;
       else robot.improvHoldTimer += dt;
       const ease = robot.improvHoldingFinal ? 1 : (() => { const t = Math.min(1, robot.improvElapsed / dur); return t * t * (3 - 2 * t); })();
@@ -2282,7 +2397,7 @@
           handleKeyframeTurn(robot.improvKeyframes[robot.improvIdx]);
         } else if (robot.improvLoop) { robot.improvPrev = snapshotImprovPose(); robot.improvIdx = 0; robot.improvElapsed = 0; }
         else { robot.improvHoldingFinal = true; robot.improvHoldTimer = 0; }
-      } else if (robot.improvHoldingFinal && !robot.improvHold && robot.improvHoldTimer > 1.2) {
+      } else if (robot.improvHoldingFinal && !robot.improvHold && robot.improvHoldTimer > 0.9) {
         robot.improvHoldingFinal = false; robot.elbowOutHint.left = 0; robot.elbowOutHint.right = 0; robot.mode = 'idle';
       }
     } else if (robot.mode === 'physics_action') {
@@ -2297,7 +2412,7 @@
             applyPalmPresetLocal('inward', from, from === 'left' ? _hLFwd : _hRFwd, from === 'left' ? _hLPalm : _hRPalm);
             applyPalmPresetLocal('inward', to, to === 'left' ? _hLFwd : _hRFwd, to === 'left' ? _hLPalm : _hRPalm);
             parseFingerShapeToTargets('open', to);
-            if (dtTask.timer > 0.55) {
+            if (dtTask.timer > 0.42) {
               const obj = robot.held[from].obj, rIdx = robot.held[from].ropeIdx;
               const wrap = obj ? fitPerPhalanxToBVH(to, obj, robot.curFingerAngles[to]) : null;
               releaseSide(from, false);
@@ -2308,14 +2423,14 @@
           } else {
             fromArm.set(from === 'left' ? 0.24 : -0.24, 1.02, 0.20);
             toArm.set(to === 'left' ? 0.21 : -0.21, 1.08, 0.34);
-            if (dtTask.timer > 0.45) { robot.dualTask = null; robot.mode = 'idle'; }
+            if (dtTask.timer > 0.32) { robot.dualTask = null; robot.mode = 'idle'; }
           }
         } else if (dtTask.type === 'clap_objects') {
-          const sep = dtTask.phase === 'approach' ? Math.max(0.055, 0.22 - dtTask.timer * 0.45) : 0.055 + (dtTask.timer * 0.45);
+          const sep = dtTask.phase === 'approach' ? Math.max(0.055, 0.22 - dtTask.timer * 0.55) : 0.055 + (dtTask.timer * 0.55);
           _tgtArmL.set(sep, 1.18, 0.36); _tgtArmR.set(-sep, 1.18, 0.36);
           applyPalmPresetLocal('inward', 'left', _hLFwd, _hLPalm); applyPalmPresetLocal('inward', 'right', _hRFwd, _hRPalm);
           if (dtTask.phase === 'approach' && sep <= 0.06) { dtTask.phase = 'rebound'; dtTask.timer = 0; dtTask.count++; }
-          else if (dtTask.phase === 'rebound' && dtTask.timer > 0.32) {
+          else if (dtTask.phase === 'rebound' && dtTask.timer > 0.25) {
             if (dtTask.count < 2) { dtTask.phase = 'approach'; dtTask.timer = 0; }
             else { robot.dualTask = null; robot.mode = 'idle'; }
           }
@@ -2327,20 +2442,20 @@
         if (kt.phase === 'windup') {
           tgtState.hipLat = -s * 0.08; tgtState.leanX = -0.10;
           if (kt.leg === 'left') customLFoot = [0.14, 0.14, -0.26]; else customRFoot = [-0.14, 0.14, -0.26];
-          if (kt.timer > 0.34) { kt.phase = 'strike'; kt.timer = 0; }
+          if (kt.timer > 0.24) { kt.phase = 'strike'; kt.timer = 0; }
         } else if (kt.phase === 'strike') {
           tgtState.hipLat = -s * 0.06; tgtState.leanX = 0.08;
           const fTarget = [THREE.MathUtils.clamp(_v4.x, -0.26, 0.26), Math.max(0, _v4.y - robot.ankleRestY), THREE.MathUtils.clamp(_v4.z + 0.12, 0.15, 0.58)];
           if (kt.leg === 'left') customLFoot = fTarget; else customRFoot = fTarget;
-          if (!kt.struck && kt.timer > 0.12) {
+          if (!kt.struck && kt.timer > 0.10) {
             kt.struck = true;
             const kickDir = _v1.subVectors(kt.obj.mesh.position, robot.worldPos).setY(0).normalize();
-            kt.obj.physics.vel.set(kickDir.x * 3.6, 1.4, kickDir.z * 3.6);
+            kt.obj.physics.vel.set(kickDir.x * 4.0, 1.5, kickDir.z * 4.0);
             APP.bvh?.addEntitySpin?.(kt.obj, kt.obj.mesh.position, kt.obj.physics.vel);
           }
-          if (kt.timer > 0.36) { kt.phase = 'recover'; kt.timer = 0; }
+          if (kt.timer > 0.28) { kt.phase = 'recover'; kt.timer = 0; }
         } else {
-          if (kt.timer > 0.30) { robot.kickTask = null; robot.mode = 'idle'; }
+          if (kt.timer > 0.22) { robot.kickTask = null; robot.mode = 'idle'; }
         }
       } else {
         if (robot.handTasks.left) stepSingleHandTask('left', robot.handTasks.left, dt, tgtState);
@@ -2429,7 +2544,7 @@
 
     ['left', 'right'].forEach((side) => {
       const t = robot.handTasks[side];
-      const releasing = t && (t.action === 'place_on_table' || t.action === 'place_on_object') && (t.timer >= 0.45);
+      const releasing = t && (t.action === 'place_on_table' || t.action === 'place_on_object') && (t.timer >= 0.32);
       if ((robot.held[side].obj || robot.held[side].ropeIdx !== -1) && !releasing) {
         const src = robot.held[side].fingerAngles, dst = robot.targetFingerAngles[side];
         for (let f = 0; f < 5; f++) for (let j = 0; j < 3; j++) dst[f][j] = src[f][j];
@@ -2437,21 +2552,21 @@
     });
 
     const sp = robot.spring;
-    const spStiff = 55.0, spDamp = 10.5;
+    const spStiff = 72.0, spDamp = 12.0;
     sp.torsoVel.x += ((tgtState.leanX - robot.curTorsoLean.x) * spStiff - sp.torsoVel.x * spDamp) * dt;
     sp.torsoVel.y += ((tgtState.leanYaw - robot.curTorsoLean.y) * spStiff - sp.torsoVel.y * spDamp) * dt;
     sp.torsoVel.z += ((tgtState.leanZ - robot.curTorsoLean.z) * spStiff - sp.torsoVel.z * spDamp) * dt;
     robot.curTorsoLean.addScaledVector(sp.torsoVel, dt);
 
-    sp.headVel.x += ((tgtYaw - robot.curYaw) * 70 - sp.headVel.x * 12) * dt;
-    sp.headVel.y += ((tgtPitch - robot.curPitch) * 70 - sp.headVel.y * 12) * dt;
-    sp.headVel.z += ((tgtRoll - robot.curRoll) * 70 - sp.headVel.z * 12) * dt;
+    sp.headVel.x += ((tgtYaw - robot.curYaw) * 85 - sp.headVel.x * 13) * dt;
+    sp.headVel.y += ((tgtPitch - robot.curPitch) * 85 - sp.headVel.y * 13) * dt;
+    sp.headVel.z += ((tgtRoll - robot.curRoll) * 85 - sp.headVel.z * 13) * dt;
     robot.curYaw += sp.headVel.x * dt; robot.curPitch += sp.headVel.y * dt; robot.curRoll += sp.headVel.z * dt;
-    sp.armImpL.multiplyScalar(Math.exp(-dt * 9.0)); sp.armImpR.multiplyScalar(Math.exp(-dt * 9.0));
+    sp.armImpL.multiplyScalar(Math.exp(-dt * 10.0)); sp.armImpR.multiplyScalar(Math.exp(-dt * 10.0));
 
     const inWrap = (robot.handTasks.left?.phase === 'wrap' || robot.handTasks.right?.phase === 'wrap');
     const inClose = (robot.handTasks.left?.phase === 'close' || robot.handTasks.right?.phase === 'close');
-    const smoothRate = (robot.mode === 'ik_edit' || inWrap) ? 20 : (inClose ? 14 : 12);
+    const smoothRate = (robot.mode === 'ik_edit' || inWrap) ? 24 : (inClose ? 18 : 16);
     const smooth = 1 - Math.exp(-smoothRate * dt);
 
     robot.curHipCrouch = THREE.MathUtils.lerp(robot.curHipCrouch, tgtState.crouch, smooth);
@@ -2480,7 +2595,7 @@
     if (b.hips && b.hips.parent) {
       b.hips.parent.updateMatrixWorld(true);
       robotLocalToWorld(robot.curHipLateral, hipY, robot.curHipFore, _tmpWorld);
-      pushPointOutsideTable(_tmpWorld, 0.16);
+      pushPointOutsideObstacles(_tmpWorld, 0.16);
       b.hips.parent.worldToLocal(_tmpWorld); b.hips.position.copy(_tmpWorld);
       _e1.set(robot.curTorsoLean.x * 0.36, robot.bodyYaw + robot.curTorsoLean.y * 0.25, robot.curTorsoLean.z * 0.22, 'YXZ'); _q1.setFromEuler(_e1);
       _v1.set(0, 1, 0).applyQuaternion(_q1); _v2.set(0, 0, 1).applyQuaternion(_q1);
@@ -2582,7 +2697,6 @@
       const otherKey = (side === 'left' ? 'right' : 'left') + 'Arm';
       if (!robot.dualTask) pushHandOutsideOtherArm(_armV1, _ikHandFwdW, _limbPts[otherKey], 0.042);
 
-      // IMPORTANT: NEVER exclude targetObj during pick_up! Real BVH contact prevents ghosting!
       const task = robot.handTasks[side];
       const heldEnt = robot.held[side].obj;
       const isTouchingSurface = task && task.action === 'touch';
@@ -2642,7 +2756,6 @@
         if (L.valid) L.tip.copy(_armV1).addScaledVector(_ikHandFwdW, robot.handGeom[side].indexTipLen);
       }
 
-      // Live BVH finger collision solver (like hand.txt!)
       solveRobotFingersBVHCollision(side, robot.targetFingerAngles[side], robot.curFingerAngles[side], heldEnt, dt);
     };
     solveArmWithBVHAndSelfCollision('left',  robot.curLArmLocal, robot.curLFwdLocal, robot.curLPalmLocal, _prevArmWL, _handVelL,  0.46);
@@ -2659,7 +2772,6 @@
         if (APP.bvh) {
           const envPush = APP.bvh.resolveEntityWorldCollisions(slot.obj, APP.bvh.getInteractiveEntities(), 0);
           if (envPush.lengthSq() > 1e-6) {
-            // Feed table/floor collision pushback into Xbot's wrist just like hand.txt!
             const clampedPush = envPush.clone().clampLength(0, 0.06);
             _v1.add(clampedPush);
             worldToRobotLocal(_v1.x, _v1.y, _v1.z, side === 'left' ? robot.curLArmLocal : robot.curRArmLocal);
@@ -2696,7 +2808,33 @@
     if (t.includes('table') && APP.TABLE) return turnInPlace(Math.atan2(APP.TABLE.x - robot.worldPos.x, APP.TABLE.z - robot.worldPos.z));
     const obj = (APP.rigidObjects || []).find((o) => o.id === t || o.id.includes(t));
     if (obj) { const p = obj.mesh.position; return turnInPlace(Math.atan2(p.x - robot.worldPos.x, p.z - robot.worldPos.z)); }
+    const st = findSceneEntityByName(t);
+    if (st) {
+      const b = APP.bvh?.getEntityBoundsWorld?.(st);
+      const cx = b ? b.center[0] : st.group.position.x, cz = b ? b.center[2] : st.group.position.z;
+      return turnInPlace(Math.atan2(cx - robot.worldPos.x, cz - robot.worldPos.z));
+    }
     return { status: 'error', error: `Unknown turn target "${target}"` };
+  }
+
+  function isActionBusy() {
+    return !!(robot.walkTarget.active || robot.handTasks.left || robot.handTasks.right || robot.dualTask || robot.kickTask);
+  }
+
+  function waitUntilIdle(maxWaitMs = 4200) {
+    if (!isActionBusy()) return Promise.resolve({ completed: true });
+    return new Promise((resolve) => {
+      const start = performance.now();
+      const timer = setInterval(() => {
+        if (!isActionBusy()) {
+          clearInterval(timer);
+          resolve({ completed: true, elapsed_ms: Math.round(performance.now() - start) });
+        } else if (performance.now() - start >= maxWaitMs) {
+          clearInterval(timer);
+          resolve({ completed: false, still_moving: true, elapsed_ms: maxWaitMs });
+        }
+      }, 65);
+    });
   }
 
   function getBodyPartsWorld() {
@@ -2725,6 +2863,22 @@
     };
   }
 
+  function computeLocationContext(distToTeacher) {
+    if (distToTeacher < 1.15) return 'standing_near_teacher';
+    const T = APP.TABLE;
+    if (T) {
+      if (robot.worldPos.z < T.minZ && Math.abs(robot.worldPos.x - T.x) < 0.8) return 'behind_table_facing_teacher';
+      if (robot.worldPos.z > T.maxZ && Math.abs(robot.worldPos.x - T.x) < 0.8) return 'in_front_of_table';
+    }
+    const obs = getWalkObstacles();
+    for (const o of obs) {
+      if (o.id === 'table') continue;
+      const cx = (o.minX + o.maxX) * 0.5, cz = (o.minZ + o.maxZ) * 0.5;
+      if (Math.hypot(robot.worldPos.x - cx, robot.worldPos.z - cz) < 1.0) return `near_${o.id}`;
+    }
+    return 'open_studio_floor';
+  }
+
   APP.ik = {
     initRobot, getRobotPos: () => robot.worldPos, getBodyPartsWorld, getRobotBodyCapsules,
     worldToLocal: (wx, wy, wz) => {
@@ -2739,33 +2893,42 @@
     },
     setLookTarget,
     setSpeaking: (sp, lvl) => { robot.isSpeaking = !!sp; robot.audioLevel = Number(lvl) || 0; },
-    releaseHeldEntity, collideVRHandWithRobot,
-    getStatus: () => ({
-      world_pos: [Number(robot.worldPos.x.toFixed(2)), 0, Number(robot.worldPos.z.toFixed(2))],
-      body_yaw_deg: Math.round(THREE.MathUtils.radToDeg(robot.bodyYaw)),
-      facing_world_dir: [Number(Math.sin(robot.bodyYaw).toFixed(2)), 0, Number(Math.cos(robot.bodyYaw).toFixed(2))],
-      arm_max_reach_m: Number((robot.lengths.rUpper + robot.lengths.rFore).toFixed(2)),
-      walking: robot.walkTarget.active,
-      posture: (robot.mode === 'improvise' && robot.posture && robot.posture !== 'standing') ? robot.posture : (robot.curHipCrouch > 0.30 ? 'squatting' : 'standing'),
-      crouch_m: Number(robot.curHipCrouch.toFixed(2)),
-      torso_lean_deg: Math.round(THREE.MathUtils.radToDeg(robot.curTorsoLean.x)),
-      mode: robot.mode,
-      active_fbx_guide: robot.mode === 'fbx_inspired' ? robot.fbxName : null,
-      left_fingers: describeFingerShape('left'),
-      right_fingers: describeFingerShape('right'),
-      holding_left: robot.held.left.obj?.id || (robot.held.left.ropeIdx !== -1 ? 'rope' : null),
-      holding_right: robot.held.right.obj?.id || (robot.held.right.ropeIdx !== -1 ? 'rope' : null),
-      holding_object: robot.held.left.obj?.id || robot.held.right.obj?.id || (robot.held.left.ropeIdx !== -1 || robot.held.right.ropeIdx !== -1 ? 'rope' : null),
-      looking_at: robot.lookTargetName,
-      tactile_memory: {
-        last_object_touched: (performance.now() - robot.tactile.lastTouchMs < 15000) ? robot.tactile.lastObjectTouched : null,
-        last_body_touch_from_teacher: (performance.now() - robot.tactile.lastBodyTouchMs < 15000) ? robot.tactile.lastBodyPartTouched : null,
-        last_fail_note: robot.tactile.lastFailNote || null
-      },
-      handles_visible: handlesGroup.visible,
-      body_parts: getBodyPartsWorld(),
-      learned_pose_hints: robot.learnedPoseHints
-    }),
+    releaseHeldEntity, collideVRHandWithRobot, waitUntilIdle, isActionBusy,
+    getStatus: () => {
+      const tDx = APP.headPos.x - robot.worldPos.x, tDz = APP.headPos.z - robot.worldPos.z;
+      const distToTeacher = Number(Math.hypot(tDx, tDz).toFixed(2));
+      const teacherAngleOffset = Math.round(THREE.MathUtils.radToDeg(normalizeAngle(Math.atan2(tDx, tDz) - robot.bodyYaw)));
+      return {
+        world_pos: [Number(robot.worldPos.x.toFixed(2)), 0, Number(robot.worldPos.z.toFixed(2))],
+        body_yaw_deg: Math.round(THREE.MathUtils.radToDeg(robot.bodyYaw)),
+        facing_world_dir: [Number(Math.sin(robot.bodyYaw).toFixed(2)), 0, Number(Math.cos(robot.bodyYaw).toFixed(2))],
+        dist_to_teacher_m: distToTeacher,
+        facing_teacher: Math.abs(teacherAngleOffset) <= 28,
+        teacher_angle_offset_deg: teacherAngleOffset,
+        location_context: computeLocationContext(distToTeacher),
+        arm_max_reach_m: Number((robot.lengths.rUpper + robot.lengths.rFore).toFixed(2)),
+        walking: robot.walkTarget.active,
+        posture: (robot.mode === 'improvise' && robot.posture && robot.posture !== 'standing') ? robot.posture : (robot.curHipCrouch > 0.30 ? 'squatting' : 'standing'),
+        crouch_m: Number(robot.curHipCrouch.toFixed(2)),
+        torso_lean_deg: Math.round(THREE.MathUtils.radToDeg(robot.curTorsoLean.x)),
+        mode: robot.mode,
+        active_fbx_guide: robot.mode === 'fbx_inspired' ? robot.fbxName : null,
+        left_fingers: describeFingerShape('left'),
+        right_fingers: describeFingerShape('right'),
+        holding_left: robot.held.left.obj?.id || (robot.held.left.ropeIdx !== -1 ? 'rope' : null),
+        holding_right: robot.held.right.obj?.id || (robot.held.right.ropeIdx !== -1 ? 'rope' : null),
+        holding_object: robot.held.left.obj?.id || robot.held.right.obj?.id || (robot.held.left.ropeIdx !== -1 || robot.held.right.ropeIdx !== -1 ? 'rope' : null),
+        looking_at: robot.lookTargetName,
+        tactile_memory: {
+          last_object_touched: (performance.now() - robot.tactile.lastTouchMs < 15000) ? robot.tactile.lastObjectTouched : null,
+          last_body_touch_from_teacher: (performance.now() - robot.tactile.lastBodyTouchMs < 15000) ? robot.tactile.lastBodyPartTouched : null,
+          last_fail_note: robot.tactile.lastFailNote || null
+        },
+        handles_visible: handlesGroup.visible,
+        body_parts: getBodyPartsWorld(),
+        learned_pose_hints: robot.learnedPoseHints
+      };
+    },
     walkTo, walkRelative, setPosture, turnInPlace, turnTo,
     improviseMotion, relaxPose, interactPhysics, pointAt,
     startImitation, stopImitation, captureCurrentPoseSkill, playClip, startInspiredAction,
@@ -2781,4 +2944,5 @@
 
   if (APP.robotModel) initRobot(APP.robotModel);
 })();
+
 
