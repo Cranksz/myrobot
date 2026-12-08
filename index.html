@@ -140,7 +140,7 @@
 
     const STORAGE_KEY = 'vr_robot_teacher_config_v1', LOCAL_TRAIN_KEY = 'vr_robot_teacher_train_backup_v1', LOCAL_CLIPS_KEY = 'vr_robot_teacher_clips_backup_v1';
     const DEFAULT_XBOT_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@master/examples/models/gltf/Xbot.glb';
-    const DEFAULT_PERSONALITY = 'You are a responsive embodied robot with spatial and body awareness. Use train.txt as learned guidance, reason from the current room and your reachable joints, and improvise purposeful continuous movement that directly fulfills the teacher’s command. FBX clips are optional references, never the default action. Be concise, varied, honest, and do not repeat a reply or action.';
+    const DEFAULT_PERSONALITY = 'You are an intelligent, lively, proactively aware embodied robot in a 14m VR studio. You deeply understand your own body, the room, the rope, cloths, and objects, and you naturally use FBX animations from assets as inspiration to improvise expressive motions matching the teacher\'s commands. Respond fast, stay honest about physical state, and engage naturally without stiff pauses.';
 
     const inputs = { geminiKey: document.getElementById('gemini-key'), geminiModel: document.getElementById('gemini-model'), ghToken: document.getElementById('gh-token'), ghRepo: document.getElementById('gh-repo'), robotUrl: document.getElementById('robot-model-url') };
     const statusXrEl = document.getElementById('status-xr'), statusRobotEl = document.getElementById('status-robot'), statusHandFileEl = document.getElementById('status-handfile');
@@ -148,7 +148,7 @@
     const statusPersonalityEl = document.getElementById('status-personality'), statusExtEl = document.getElementById('status-ext'), statusTrainEl = document.getElementById('status-train');
     const statusGeminiEl = document.getElementById('status-gemini'), statusMsgEl = document.getElementById('status-msg'), desktopLogEl = document.getElementById('desktop-log');
 
-    const geminiState = { ws: null, connected: false, setupDone: false, micEnabled: true, micStream: null, micCtx: null, micNode: null, playCtx: null, nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false, lastEyeSentMs: 0, lastUserTurnMs: 0, toolQueue: Promise.resolve(), lastLoggedTurnText: '', lastLoggedTurnMs: 0 };
+    const geminiState = { ws: null, connected: false, setupDone: false, micEnabled: true, micStream: null, micCtx: null, micNode: null, playCtx: null, nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false, lastEyeSentMs: 0, lastUserTurnMs: 0 };
 
     function detectGitHubRepoSlug() {
       if (location.hostname.endsWith('.github.io')) { const owner = location.hostname.split('.')[0], seg = location.pathname.split('/').filter(Boolean)[0]; return (!seg || /\.html?$/i.test(seg)) ? `${owner}/${owner}.github.io` : `${owner}/${seg}`; }
@@ -917,8 +917,18 @@
     }
 
     const worldQueue = { items: [], timer: null, lastSentMs: 0 };
+    // Event de-dup: the same kind of event (numbers stripped) is not sent to the model again within 30s.
+    const recentWorldEvents = new Map();
+    function worldEventRecentlySent(eventText) {
+      const key = String(eventText).toLowerCase().replace(/[\d.,-]+/g, '').replace(/\s+/g, ' ').slice(0, 48);
+      const now = performance.now(), last = recentWorldEvents.get(key) || 0;
+      if (now - last < 30000) return true;
+      recentWorldEvents.set(key, now);
+      return false;
+    }
     function notifyWorldEvent(eventText, immediate = false) {
       appendLog('System', eventText);
+      if (worldEventRecentlySent(eventText)) return;
       if (!(geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN)) return;
       if (immediate) {
         try { geminiState.ws.send(JSON.stringify({ realtimeInput: { text: '[WORLD_EVENT] ' + eventText } })); } catch (_) {}
@@ -949,11 +959,11 @@
       { name: 'use_object', description: 'Hold and use/play an object (play_guitar, sing_mic, drink, read_object, swing_tool) OR mount/ride furniture/animals.', parameters: { type: 'OBJECT', properties: { object_id: { type: 'STRING' }, action: { type: 'STRING' } } } },
       { name: 'hang_on_bar', description: 'Walk under bar_high, lock both hands onto the bar, and lift feet off the floor.', parameters: { type: 'OBJECT', properties: { bar_id: { type: 'STRING' }, style: { type: 'STRING' } } } },
       { name: 'turn_to', description: 'Pivot robot body and feet: "around", "back", "left", "right", "teacher", "table", "home", "pointed_spot", an object id, or angle_deg.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, angle_deg: { type: 'NUMBER' }, relative: { type: 'BOOLEAN' } } } },
-      { name: 'walk_to', description: 'Use for a movement-only request. For any command that involves touching, grasping, using, placing, or manipulating an object, call interact_physics instead; it handles approach and continues the action automatically. Walk anywhere using responsive obstacle-aware footsteps: target (teacher, home, table, edge/corner/middle of table, big_box_left, bar_high, rope, cloth, pointed_spot, object id, or "forward"/"back"/"left"/"right"), OR x and z, OR direction + distance_m. Optional style from FBX library ("normal", "zombie", "sneak", "march", "swagger", "happy", "run").', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' }, style: { type: 'STRING' } } } },
+      { name: 'walk_to', description: 'Walk anywhere using A* footsteps: target (teacher, home, table, edge/corner/middle of table, big_box_left, bar_high, rope, cloth, pointed_spot, object id, or "forward"/"back"/"left"/"right"), OR x and z, OR direction + distance_m. Optional style from FBX library ("normal", "zombie", "sneak", "march", "swagger", "happy", "run").', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' }, style: { type: 'STRING' } } } },
       { name: 'set_posture', description: 'Change posture: sit, crouch, kneel, or stand.', parameters: { type: 'OBJECT', properties: { posture: { type: 'STRING' } }, required: ['posture'] } },
       { name: 'copy_teacher', description: 'Copy what the teacher is doing or just did WITH FULL AWARENESS. mode="once" | "live" | "stop".', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING' }, include_objects: { type: 'BOOLEAN' } }, required: ['mode'] } },
-      { name: 'fbx_inspired_action', description: 'Optional FBX motion-matching reference only when it materially helps the requested motion; adapt/retarget it to the command and keep procedural IK and improvisation in control. Do not use it instead of a requested object interaction or as the default for ordinary movement. Supports target/target_object orientation, speed, amplitude, mirror, loop, upper_body_only.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target: { type: 'STRING' }, target_object: { type: 'STRING' }, hand: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, mirror: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, upper_body_only: { type: 'BOOLEAN' } }, required: ['intent'] } },
-      { name: 'improvise_motion', description: 'Create an original, continuous multi-phase full-body action informed by train.txt and current body/world state. Include anticipation, purposeful reach/contact, follow-through, and recovery; use IK to stay reachable. Optional base_fbx is only a reference to adapt, never a replacement for your choreography. Supports self-body targets (self_head_top, self_forehead, self_chin, self_chest, self_heart, self_hips, cross) or {forward, side, up/height, palm, fingers, elbow_out}.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, base_fbx: { type: 'STRING' }, hold: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, keyframes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { duration: { type: 'NUMBER' }, body_yaw_deg: { type: 'NUMBER' }, turn_deg: { type: 'NUMBER' }, crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' }, hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } }, head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, look_at_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } }, left_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, right_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, left_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }, right_foot: { type: 'ARRAY', items: { type: 'NUMBER' } } } } } }, required: ['intent', 'keyframes'] } },
+      { name: 'fbx_inspired_action', description: 'Play/use an FBX animation from your assets as an authentic motion guide matching the command (waves, dances, bows, cheers, jumps, style walks, thinking, etc.). Supports target/target_object orientation, speed, amplitude, mirror, loop, upper_body_only.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target: { type: 'STRING' }, target_object: { type: 'STRING' }, hand: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, mirror: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, upper_body_only: { type: 'BOOLEAN' } }, required: ['intent'] } },
+      { name: 'improvise_motion', description: 'Expressive custom body & arm choreography! Optionally pass base_fbx (an FBX name/path from assets) to layer custom arm/head/crouch adjustments ON TOP of a real FBX animation. Supports self-body targets (self_head_top, self_forehead, self_chin, self_chest, self_heart, self_hips, cross) or {forward, side, up/height, palm, fingers, elbow_out}.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, base_fbx: { type: 'STRING' }, hold: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, keyframes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { duration: { type: 'NUMBER' }, body_yaw_deg: { type: 'NUMBER' }, turn_deg: { type: 'NUMBER' }, crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' }, hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } }, head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, look_at_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } }, left_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, right_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, left_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }, right_foot: { type: 'ARRAY', items: { type: 'NUMBER' } } } } } }, required: ['intent', 'keyframes'] } },
       { name: 'spawn_fbx', description: 'Spawn an .fbx character/prop file into the room.', parameters: { type: 'OBJECT', properties: { filename: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['filename'] } },
       { name: 'set_ik_handles', description: 'Show or hide 3D IK handles.', parameters: { type: 'OBJECT', properties: { visible: { type: 'BOOLEAN' } }, required: ['visible'] } },
       { name: 'relax_pose', description: 'Smoothly transition back to your natural idle asset pose (dismounts, drops from bar, stops copying, resets walk style).' },
@@ -961,7 +971,7 @@
       { name: 'point_at', description: 'Point index finger toward ANY world target, surface edge/corner, object, rope, or self body part.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, hand: { type: 'STRING' }, duration: { type: 'NUMBER' } } } },
       { name: 'look_at', description: 'Turn head/neck toward a target or [x,y,z].', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } } } } },
       { name: 'learn_skill', description: 'Save a semantic skill or pose to memory (clips.json + train.txt).', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, description: { type: 'STRING' }, duration: { type: 'NUMBER' } }, required: ['name', 'description'] } },
-      { name: 'play_clip', description: 'Execute a deliberately learned skill from clips.json when it matches the request; adapt with improvised motion rather than replaying a mismatched pattern.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, joint_offsets: { type: 'STRING' } }, required: ['name'] } },
+      { name: 'play_clip', description: 'Execute a saved skill from clips.json.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, joint_offsets: { type: 'STRING' } }, required: ['name'] } },
       { name: 'save_lesson', description: 'Save a rule or lesson to train.txt.', parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } },
       { name: 'reset_studio', description: 'Reset the studio objects, spawned props, cloths, rope, and robot back to the clean idle state.' }
     ];
@@ -978,27 +988,17 @@
         'Structures & Landmarks: table (y=0.55), big_box_left (y=0.62), big_box_step (y=0.34), big_box_right (y=0.82), bar_high (y=1.72), bar_low (y=0.64). Surface regions: middle, edge, front_edge, back_edge, left_edge, right_edge, corners (e.g. front_left_corner of table).',
         'Self-Body Landmarks: self_head_top, self_forehead, self_chin, self_neck, self_chest, self_heart, self_belly, self_hips, self_left_shoulder, self_right_shoulder, self_left_elbow, self_right_elbow, self_left_knee, self_right_knee, cross.',
         `FBX Motion Library (${APP.fbx?.listAnimations?.().length || 0} files): ${fbxList || 'none scanned yet'}`,
-        '1. TRAINING + IMPROVISATION FIRST: Treat the recent train.txt lessons and saved skills as the robot’s learned experience. Adapt them to this exact command and current scene; do not replay a canned pattern blindly. Build natural multi-phase movement with anticipation, coordinated torso/head/arms/hands/legs, contact, follow-through, and recovery. Use improvise_motion and IK/body awareness for original motion. FBX is only an optional motion-matching reference: use it only when it genuinely helps, and modify/retarget it to the command; never let an FBX clip replace the requested interaction or make you wait for an animation.',
-        '2. COMPLETE INTERACTIONS AUTONOMOUSLY: When asked to interact, take, hold, hand over, touch, use, move, or manipulate a visible object, call interact_physics with the actual requested action immediately. That tool approaches, turns, reaches, grasps, and continues the interaction; do not merely walk to the object, stop, or ask the teacher to repeat. For a requested sequence, continue the next safe step after the previous tool result confirms success. If a tool returns started, allow that single task to finish; do not issue duplicate commands while it is in progress.',
-        '3. BODY & CONTACT AWARENESS: Use live body_local joints, foot-step state, posture, occupied hands, reach limit, contact state, and target-relative distance. left_m is lateral, height_m vertical, forward_m forward. Select a free hand, face the target, crouch for low objects, keep limbs within range, and verify the actual hold/release state. React to pushes and contact using the physical interaction tools and momentum, not a canned reaction clip.',
-        '4. CONTINUOUS, RESPONSIVE MOVEMENT: Begin promptly, use purposeful full-body motion rather than tiny gestures, and blend transitions without freezing between phases. Walk with the footstep controller; turn and approach as part of the requested action. If blocked or out of reach, adapt the path/stance once using the live scene instead of repeating the same failed action.',
-        '5. CONCISE & HONEST: You already receive [LIVE_WORLD] context and current world state in tool responses—do not waste time with repeated perception calls. Vary short replies, never repeat a whole phrase, and claim success only when the action result or holding state confirms it.',
-        '6. MOUNTING & PROPS: Spawn a missing .glb prop only when needed; mount_on is for explicitly requested riding, sitting, or climbing.',
-        '--- RECENT train.txt EXPERIENCE (authoritative learned guidance) ---', (repoState.trainText || '(empty)').split('\n').map((l) => l.trim()).filter(Boolean).slice(-40).join('\n').slice(-9000), '--- END RECENT TRAINING ---',
+        '1. RELY ON FBX + IMPROVISE SPECIFICALLY: When the teacher asks for a gesture, dance, emote, salute, bow, cheer, jump, or styled walk, check your FBX Motion Library first! Use fbx_inspired_action (with target/speed/loop) OR combine an FBX foundation with custom arm/head keyframes using improvise_motion(base_fbx="...", keyframes=[...]) so the motion matches the command specifically. If no FBX fits, improvise rich multi-keyframe motion directly via improvise_motion.',
+        '2. INTERACT WITH EVERYTHING: You can pick_up, pull, stretch (both ends), whip, shake, touch, push, hit, kick, toss, or hand over objects, rope, cloths, and static structures. For taking an object the teacher holds close, call interact_physics(action="pick_up", object_id=...).',
+        '3. COMPLETE THE REQUEST: For an object interaction, call the interaction tool directly. It walks into reach and continues into grasp/use/place; do not substitute walk_to or wait for the teacher to repeat the request. Continue any clearly requested sequence after each completed action.',
+         '4. BODY AWARENESS: Use live body_local joint coordinates, foot-step state, gait speed, posture, hand occupancy, reach limit, and target-relative distances before reaching. Coordinates are robot-relative; left_m is lateral, height_m is vertical, and forward_m is forward. Choose the nearest free hand, turn your chest toward the target, crouch for low cloth/floor items, and keep wrists/fingers inside a physically reachable range; verify the actual hold state instead of assuming.',
+        '5. SPEED & HONESTY: You already receive [LIVE_WORLD] context on commands and `world` in every tool response—act immediately without wasting extra perceive_world calls unless needed. Keep wording varied, never repeat a whole reply or narrate tiny movements, and do not claim completion before [ACTION_DONE] or world.holding_left/right confirms it.',
+        '6. MOUNTING & PROPS: Spawn missing .glb props via spawn_object first. Use mount_on to ride/sit/stand ON TOP of horses, chairs, boxes, etc.',
+        '--- BEGIN train.txt ---', repoState.trainText || '(empty)', '--- END train.txt ---',
         `Saved skills: ${clipList}`, `GLB props: ${glbDetails || 'none'}`
       ].join('\n');
     }
 
-    function mergeTranscriptDelta(current, incoming) {
-      const next = String(incoming || ''); if (!next) return current || ''; if (!current) return next;
-      const a = String(current), lowerA = a.toLowerCase(), lowerB = next.toLowerCase();
-      if (lowerA.endsWith(lowerB)) return a;
-      if (lowerB.startsWith(lowerA)) return next;
-      const maxOverlap = Math.min(a.length, next.length, 240);
-      for (let n = maxOverlap; n > 0; n--) if (lowerA.slice(-n) === lowerB.slice(0, n)) return a + next.slice(n);
-      const spacer = /[\s.,!?]$/.test(a) || /^[\s.,!?]/.test(next) ? '' : ' ';
-      return a + spacer + next;
-    }
     function ensureAudioPlaybackCtx() { if (!geminiState.playCtx) { const AC = window.AudioContext || window.webkitAudioContext; geminiState.playCtx = new AC({ sampleRate: 24000 }); } if (geminiState.playCtx.state === 'suspended') geminiState.playCtx.resume(); }
     function stopAllOutputAudio() { for (let i = 0; i < geminiState.activeSources.length; i++) try { geminiState.activeSources[i].stop(); } catch (_) {} geminiState.activeSources.length = 0; if (geminiState.playCtx) geminiState.nextPlayTime = geminiState.playCtx.currentTime; APP.ik?.setSpeaking?.(false, 0); }
     function playPcm24kBase64(b64) {
@@ -1037,14 +1037,13 @@
       } catch (err) { appendLog('System', `Mic warning (${err.message}) — text input still works.`); return false; }
     }
 
-    function handleGeminiToolCall(toolCall) {
-      const prior = geminiState.toolQueue || Promise.resolve();
-      geminiState.toolQueue = prior.then(() => handleGeminiToolCallCore(toolCall)).catch((err) => {
+    async function handleGeminiToolCall(toolCall) {
+      try { await handleGeminiToolCallCore(toolCall); }
+      catch (err) {
         appendLog('System', `Tool error: ${err.message}`);
         const fr = (toolCall.functionCalls || []).map((c) => ({ id: c.id, name: c.name, response: { status: 'error', error: err.message } }));
         if (geminiState.ws?.readyState === WebSocket.OPEN) geminiState.ws.send(JSON.stringify({ toolResponse: { functionResponses: fr } }));
-      });
-      return geminiState.toolQueue;
+      }
     }
     async function handleGeminiToolCallCore(toolCall) {
       const calls = toolCall.functionCalls || [], functionResponses = [];
@@ -1177,12 +1176,12 @@
           if (sc) {
             if (sc.interrupted) { stopAllOutputAudio(); geminiState.clearSubtitleOnNext = true; }
             if (sc.inputTranscription?.text?.trim()) { appendLog('You', sc.inputTranscription.text.trim()); geminiState.lastUserTurnMs = performance.now(); }
-            if (sc.outputTranscription?.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf = mergeTranscriptDelta(geminiState.subtitleBuf, sc.outputTranscription.text); drawSubtitleBanner(geminiState.subtitleBuf, 'Robot (Gemini Live)', '#38bdf8'); }
+            if (sc.outputTranscription?.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += sc.outputTranscription.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Robot (Gemini Live)', '#38bdf8'); }
             if (sc.modelTurn?.parts) for (const p of sc.modelTurn.parts) {
               if (p.inlineData?.data && (!p.inlineData.mimeType || p.inlineData.mimeType.startsWith('audio/pcm'))) playPcm24kBase64(p.inlineData.data);
-              else if (p.text && !sc.outputTranscription?.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf = mergeTranscriptDelta(geminiState.subtitleBuf, p.text); drawSubtitleBanner(geminiState.subtitleBuf, 'Robot (Gemini Live)', '#38bdf8'); }
+              else if (p.text && !sc.outputTranscription?.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += p.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Robot (Gemini Live)', '#38bdf8'); }
             }
-            if (sc.turnComplete) { const finalText = geminiState.subtitleBuf.trim(), now = performance.now(); if (finalText && (finalText !== geminiState.lastLoggedTurnText || now - geminiState.lastLoggedTurnMs > 900)) { appendLog('Robot', finalText); geminiState.lastLoggedTurnText = finalText; geminiState.lastLoggedTurnMs = now; } geminiState.clearSubtitleOnNext = true; }
+            if (sc.turnComplete) { if (geminiState.subtitleBuf.trim()) appendLog('Robot', geminiState.subtitleBuf.trim()); geminiState.clearSubtitleOnNext = true; }
           }
         };
         ws.onerror = () => { statusGeminiEl.textContent = 'WebSocket error'; statusGeminiEl.className = 'err'; statusMsgEl.style.color = '#f87171'; statusMsgEl.textContent = 'WebSocket error — check API key or model.'; if (!settled) { settled = true; resolve(false); } };
