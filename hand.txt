@@ -2,7 +2,7 @@
 
 /* ======================================================================
  * hand.txt — Realistic BVH Hand/Finger Physics, ./assets/arms.glb Driver,
- *   & Shared BVH Surface/Handover Bridge for Xbot
+ *   & Shared BVH Surface/Contact/Handover Bridge for Xbot
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -27,7 +27,6 @@
     bodyYaw: 0,
     yawInit: false,
     loggedErr: false,
-    anyMesh: false,
     trackWatch: {
       left:  { lastPos: new THREE.Vector3(), lastQuat: new THREE.Quaternion(), staleFrames: 0, lostFrames: 0 },
       right: { lastPos: new THREE.Vector3(), lastQuat: new THREE.Quaternion(), staleFrames: 0, lostFrames: 0 }
@@ -65,6 +64,12 @@
     squeezedEnts: new Map(),
     spinningEnts: new Set()
   };
+
+  function isHeldByRobot(ent) {
+    if (!ent) return false;
+    if (APP.isHeldByRobot) return APP.isHeldByRobot(ent);
+    return ent.heldBy === 'robot' || ent.heldBy === 'robot_left' || ent.heldBy === 'robot_right';
+  }
 
   // ====================================================================
   // 1. SIDE & BONE ROLE MAPPER
@@ -911,13 +916,54 @@
     ent.heldBy = null;
   };
 
-  // Expose BVH engine for Xbot's realistic finger-wrapping & table collision
+  // Shared swept-probe BVH resolver usable by BOTH VR hands and Xbot's hands/limbs
+  function resolveProbeSetAgainstEntities(prevOriginW, originW, probesPrev, probesCurr, candidates, allInteractive, vHand, handDelta, dt, gentleGrab = false, allowPushHeld = false) {
+    const probeW = new THREE.Vector3(), prevProbeW = new THREE.Vector3(), contacts = new Map();
+    for (let iter = 0; iter < 2; iter++) {
+      for (let pi = 0; pi < probesCurr.length; pi++) {
+        probeW.copy(originW).add(probesCurr[pi].off);
+        if (probeW.y < probesCurr[pi].r) originW.y += probesCurr[pi].r - probeW.y;
+      }
+      for (let ei = 0; ei < candidates.length; ei++) {
+        const ent = candidates[ei], col = getEntityCollider(ent); if (!col.parts.length) continue;
+        ent.group.getWorldPosition(cWPos); const maxReach = col.broadR + 0.30;
+        if (originW.distanceToSquared(cWPos) > maxReach * maxReach) continue;
+        const isMovable = ent.grabbable !== false && !ent.meta?.isStatic && (!ent.isHeld || allowPushHeld);
+        const compliance = isMovable ? THREE.MathUtils.clamp(1.6 / (1.6 + col.mass), 0.08, 0.92) : 0.0;
+        for (let pi = 0; pi < probesCurr.length; pi++) {
+          const hp = probesCurr[pi];
+          probeW.copy(originW).add(hp.off);
+          prevProbeW.copy(prevOriginW).add((probesPrev[pi] || hp).off);
+          if (testMeshContactFast(probeW, hp.r, ent, hitTmp, true, prevProbeW)) {
+            if (!hp.isForearm) {
+              const prev = contacts.get(ent);
+              if (!prev || hitTmp.pen > prev.pen) contacts.set(ent, { point: hitTmp.point.clone(), normal: hitTmp.normal.clone(), pen: hitTmp.pen });
+            }
+            if (isMovable) {
+              const stepDelta = iter === 0 ? handDelta : zeroVecTmp;
+              const backToHand = applyContactPhysics(ent, hitTmp, vHand, stepDelta, compliance, allInteractive, dt, gentleGrab);
+              originW.addScaledVector(hitTmp.normal, Math.min(0.04, backToHand + 0.0002));
+            } else {
+              originW.addScaledVector(hitTmp.normal, Math.min(0.04, hitTmp.pen + 0.0002));
+            }
+          }
+        }
+      }
+    }
+    return contacts;
+  }
+
+  // Expose full BVH & contact engine for Xbot's realistic hands, feet & limbs
   APP.bvh = {
     testMeshContactFast,
     getEntityCollider,
+    getEntityWorldCenter,
+    getEntityMinY,
     resolveEntityWorldCollisions,
     getInteractiveEntities,
-    addEntitySpin
+    addEntitySpin,
+    applyContactPhysics,
+    resolveProbeSetAgainstEntities
   };
 
   // ====================================================================
@@ -943,31 +989,7 @@
 
   function resolveSweptHandObstacles(side, prevVW, vW, prevQW, qW, candidates, guards, vHand, handDelta, allInteractive, subDt, gentleGrab) {
     const probesPrev = buildHandProbeSet(prevQW, guards), probesCurr = buildHandProbeSet(qW, guards);
-    const probeW = new THREE.Vector3(), prevProbeW = new THREE.Vector3(), contacts = new Map();
-    for (let iter = 0; iter < 2; iter++) {
-      for (let pi = 0; pi < probesCurr.length; pi++) { probeW.copy(vW).add(probesCurr[pi].off); if (probeW.y < probesCurr[pi].r) vW.y += probesCurr[pi].r - probeW.y; }
-      for (let ei = 0; ei < candidates.length; ei++) {
-        const ent = candidates[ei], col = getEntityCollider(ent); if (!col.parts.length) continue;
-        ent.group.getWorldPosition(cWPos); const maxReach = col.broadR + 0.30; if (vW.distanceToSquared(cWPos) > maxReach * maxReach) continue;
-        const isMovable = ent.grabbable !== false && !ent.meta?.isStatic && !ent.isHeld;
-        const compliance = isMovable ? THREE.MathUtils.clamp(1.6 / (1.6 + col.mass), 0.08, 0.92) : 0.0;
-        for (let pi = 0; pi < probesCurr.length; pi++) {
-          const hp = probesCurr[pi]; probeW.copy(vW).add(hp.off); prevProbeW.copy(prevVW).add(probesPrev[pi].off);
-          if (testMeshContactFast(probeW, hp.r, ent, hitTmp, true, prevProbeW)) {
-            if (!hp.isForearm) {
-              const prev = contacts.get(ent);
-              if (!prev || hitTmp.pen > prev.pen) contacts.set(ent, { point: hitTmp.point.clone(), normal: hitTmp.normal.clone(), pen: hitTmp.pen });
-            }
-            if (isMovable) {
-              const stepDelta = iter === 0 ? handDelta : zeroVecTmp;
-              const backToHand = applyContactPhysics(ent, hitTmp, vHand, stepDelta, compliance, allInteractive, subDt, gentleGrab);
-              vW.addScaledVector(hitTmp.normal, Math.min(0.04, backToHand + 0.0002));
-            } else vW.addScaledVector(hitTmp.normal, Math.min(0.04, hitTmp.pen + 0.0002));
-          }
-        }
-      }
-    }
-    return contacts;
+    return resolveProbeSetAgainstEntities(prevVW, vW, probesPrev, probesCurr, candidates, allInteractive, vHand, handDelta, subDt, gentleGrab, false);
   }
 
   function findClosestHandToEntityHit(vW, qW, guards, ent, extraRadius) {
@@ -1042,7 +1064,7 @@
     for (const side of ['left', 'right']) {
       const g = armState.curlGrab[side], rp = realPose[side];
       if (!g.ent) continue;
-      if (!rp || !g.ent.group?.parent || !entsList.includes(g.ent) || g.ent.heldBy === 'robot') { g.ent = null; g.history.length = 0; g.releaseFrames = 0; continue; }
+      if (!rp || !g.ent.group?.parent || !entsList.includes(g.ent) || isHeldByRobot(g.ent)) { g.ent = null; g.history.length = 0; g.releaseFrames = 0; continue; }
       const slot = side === 'left' ? leftSlot : rightSlot, isPinching = !!slot.pinching || rp.thumbIndexDist < 0.036;
       let shouldRelease = false;
       if (g.mode === 'pinch') {
@@ -1190,7 +1212,7 @@
       }
     }
 
-    // 5. Procedural Surface-Wrapping / Precision Pinch Grab (One-Hand)
+    // 5. Procedural Surface-Wrapping / Precision Pinch Grab (One-Hand) — includes taking from Xbot!
     const now = performance.now();
     for (const side of ['left', 'right']) {
       const rp = realPose[side]; if (!rp || armState.curlGrab[side].ent) continue;
@@ -1213,8 +1235,10 @@
         if (ent.grabbable === false || ent.meta?.isStatic) continue;
         if (g.lastReleasedEnt === ent && now - g.lastReleasedTime < 450) continue;
         const heldByOtherArm = ent.isHeld && ent.heldBy === ('vr_arm_' + otherSide);
-        if (ent.isHeld && ent.heldBy !== 'vr_arm_squeeze' && !heldByOtherArm) continue;
+        const heldByRob = isHeldByRobot(ent);
+        if (ent.isHeld && ent.heldBy !== 'vr_arm_squeeze' && !heldByOtherArm && !heldByRob) continue;
         if (heldByOtherArm) { if (now - armState.curlGrab[otherSide].grabTime < 350 || (rp.curl < 0.28 && !isPinchPose)) continue; }
+        if (heldByRob && rp.curl < 0.28 && !isPinchPose) continue;
         if (ent.heldBy === 'vr_arm_squeeze') { const sRec = armState.squeezedEnts.get(ent); if (sRec && now - sRec.grabTime < 350) continue; }
         const col = getEntityCollider(ent); if (!col.parts.length || col.broadR > 2.2) continue;
         ent.group.getWorldPosition(cWPos); if (rp.palmCenter.distanceToSquared(cWPos) > (col.broadR + 0.18) ** 2) continue;
@@ -1240,6 +1264,7 @@
         }
       }
       if (bestGrab) {
+        if (isHeldByRobot(bestGrab)) APP.ik?.releaseHeldEntity?.(bestGrab);
         if (bestGrab.heldBy === ('vr_arm_' + otherSide)) releaseCurlGrab(otherSide, false);
         if (armState.squeezedEnts.has(bestGrab)) releaseSqueezedEntity(bestGrab, false);
         if (bestGrab.group.userData?._handRotState) bestGrab.group.userData._handRotState.angVel.set(0, 0, 0);
@@ -1659,7 +1684,12 @@
   function setDefaultHandModelVisible(slot, visible) {
     const xrHand = slot?.xrHand; if (!xrHand) return;
     const jointSet = new Set(Object.values(xrHand.joints || {}));
-    for (const child of xrHand.children) if (!jointSet.has(child)) child.visible = visible;
+    for (const child of xrHand.children) {
+      if (!jointSet.has(child)) {
+        child.visible = visible;
+        child.traverse?.((c) => { if (c.isMesh) c.visible = visible; });
+      }
+    }
   }
 
   // ====================================================================
@@ -1699,9 +1729,11 @@
     releaseCurlGrab('left', false); releaseCurlGrab('right', false);
     for (const ent of Array.from(armState.squeezedEnts.keys())) releaseSqueezedEntity(ent, false);
     armState.spinningEnts.clear();
+    APP.setDefaultHandVisible?.('left', true);
+    APP.setDefaultHandVisible?.('right', true);
     setDefaultHandModelVisible(APP.hands?.left, true); setDefaultHandModelVisible(APP.hands?.right, true);
     if (armState.root) { if (armState.root.parent) armState.root.parent.remove(armState.root); APP.disposeObject3D?.(armState.root); }
-    armState.root = null; armState.loaded = false; armState.hasConnectedTorso = false; armState.anyMesh = false;
+    armState.root = null; armState.loaded = false; armState.hasConnectedTorso = false;
     armState.sideMeshes = { left: [], right: [] }; armState.rigs = { left: null, right: null };
     armState.fingerGuards = { left: [], right: [] }; armState.guardTTL = { left: 0, right: 0 };
     armState.fingerAngles = { left: {}, right: {} }; armState.localPads = { left: null, right: null };
@@ -1724,7 +1756,7 @@
       const allBones = [], sideMeshes = { left: [], right: [] };
       root.traverse((c) => {
         if (c.isBone) allBones.push(c);
-        if (c.isMesh || c.isSkinnedMesh) { armState.anyMesh = true; c.castShadow = true; c.receiveShadow = true; c.frustumCulled = false; const mSide = detectSide(c.name); if (mSide) sideMeshes[mSide].push(c); }
+        if (c.isMesh || c.isSkinnedMesh) { c.castShadow = true; c.receiveShadow = true; c.frustumCulled = false; const mSide = detectSide(c.name); if (mSide) sideMeshes[mSide].push(c); }
       });
       APP.scene.add(root); armState.root = root; armState.loaded = true; armState.sourceName = found.name; armState.sideMeshes = sideMeshes;
       const rigL = mapSideRig(allBones, 'left'), rigR = mapSideRig(allBones, 'right');
@@ -1737,19 +1769,18 @@
         rigL.upperArm.getWorldPosition(pL); rigR.upperArm.getWorldPosition(pR);
         armState.torsoShoulderLocalMid.copy(pL).add(pR).multiplyScalar(0.5); root.worldToLocal(armState.torsoShoulderLocalMid);
       }
+      // Hide default grey WebXR hand meshes immediately so only arms.glb renders
+      APP.setDefaultHandVisible?.('left', false);
+      APP.setDefaultHandVisible?.('right', false);
+      setDefaultHandModelVisible(APP.hands?.left, false);
+      setDefaultHandModelVisible(APP.hands?.right, false);
+
       armState.inspectReport = `Loaded "${found.name}" (${allBones.length} bones, ${scaleInfo})`;
       APP.ui?.toast?.(`Equipped ${found.name} (${scaleInfo})`);
     }, undefined, (err) => {
       armState.loading = false;
       console.warn('[hand.txt] Failed to load arms.glb:', err);
     });
-  }
-
-  // Hide the grey default hand whenever arms.glb is actually drawing that side (named per-side meshes, or one shared arms mesh)
-  function hideGreyHand(side, sideVisible) {
-    if (!armState.enabled || !sideVisible) return false;
-    if (armState.sideMeshes[side].length) return true;
-    return !armState.sideMeshes.left.length && !armState.sideMeshes.right.length && armState.anyMesh;
   }
 
   function updateVRArms(rawDt) {
@@ -1765,9 +1796,14 @@
 
       if (armState.root) {
         const leftVis = hasLeftRig && leftPhysicsActive, rightVis = hasRightRig && rightPhysicsActive;
-        armState.root.visible = leftVis || rightVis;
-        setDefaultHandModelVisible(leftSlot, !hideGreyHand('left', leftVis));
-        setDefaultHandModelVisible(rightSlot, !hideGreyHand('right', rightVis));
+        armState.root.visible = armState.enabled && (leftVis || rightVis);
+        // Never show the grey Quest hand meshes whenever arms.glb is loaded & enabled
+        const showDefaultL = !(armState.enabled && armState.loaded && hasLeftRig);
+        const showDefaultR = !(armState.enabled && armState.loaded && hasRightRig);
+        APP.setDefaultHandVisible?.('left', showDefaultL);
+        APP.setDefaultHandVisible?.('right', showDefaultR);
+        setDefaultHandModelVisible(leftSlot, showDefaultL);
+        setDefaultHandModelVisible(rightSlot, showDefaultR);
         armState.sideMeshes.left.forEach((m) => { m.visible = leftVis; });
         armState.sideMeshes.right.forEach((m) => { m.visible = rightVis; });
       }
@@ -1810,7 +1846,12 @@
     load: loadRiggedArms, unload: unloadArms,
     setEnabled: (v) => {
       armState.enabled = !!v;
-      if (!armState.enabled) { releaseCurlGrab('left', false); releaseCurlGrab('right', false); for (const ent of Array.from(armState.squeezedEnts.keys())) releaseSqueezedEntity(ent, false); }
+      if (!armState.enabled) {
+        releaseCurlGrab('left', false); releaseCurlGrab('right', false);
+        for (const ent of Array.from(armState.squeezedEnts.keys())) releaseSqueezedEntity(ent, false);
+        APP.setDefaultHandVisible?.('left', true);
+        APP.setDefaultHandVisible?.('right', true);
+      }
     },
     isEnabled: () => armState.enabled, hasLoadedArms: () => armState.loaded, inspect: () => armState.inspectReport
   };
@@ -1825,3 +1866,5 @@
 
   loadRiggedArms();
 })();
+
+

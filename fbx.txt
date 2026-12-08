@@ -1,7 +1,7 @@
 /* ======================================================================
  * fbx.txt — Robust GitHub & Quest-Browser *.fbx Discovery (Tree API +
- *   Contents API + Manifest + Fallback Probe), Facing-Aligned Retargeting,
- *   & Goal-Blended Inspiration
+ *   Contents API + Manifest + Fallback Probe), Full-Angle Retargeting,
+ *   & Goal-Blended Creative Inspiration
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -10,7 +10,7 @@
 
   const fbxState = {
     catalog: [],          // [{ name, path, url, rawUrl, tags }]
-    clipCache: new Map(), // path -> { duration, frames }
+    clipCache: new Map(), // path -> { duration, frames, summary }
     spawned: [],
     scanned: false,
     scanning: false,
@@ -18,19 +18,20 @@
   };
 
   const INTENT_SYNONYMS = {
-    grab:  ['grab', 'grabbing', 'pickup', 'pick', 'picking', 'take', 'taking', 'grasp', 'reach', 'reaching', 'catch', 'hold', 'lift', 'lifting'],
-    wave:  ['wave', 'waving', 'hello', 'hi', 'greet', 'greeting', 'salute'],
-    walk:  ['walk', 'walking', 'step', 'stroll', 'march', 'run', 'running', 'jog', 'stride'],
-    kick:  ['kick', 'kicking', 'foot', 'punt'],
-    dance: ['dance', 'dancing', 'boogie', 'groove', 'party', 'salsa', 'hiphop', 'macarena', 'gangnam', 'flair', 'twist'],
-    jump:  ['jump', 'jumping', 'cheer', 'cheering', 'celebrate', 'victory', 'happy', 'excited', 'joy'],
-    bow:   ['bow', 'bowing', 'nod', 'agree', 'polite', 'thank', 'thanks'],
-    throw: ['throw', 'throwing', 'toss', 'tossing', 'pitch', 'fling'],
-    push:  ['push', 'pushing', 'shove', 'poke', 'hit', 'punch', 'tap'],
-    sit:   ['sit', 'sitting', 'crouch', 'crouching', 'squat', 'kneel'],
-    point: ['point', 'pointing', 'show', 'indicate'],
-    idle:  ['idle', 'stand', 'standing', 'breathing', 'look', 'looking', 'think', 'thinking'],
-    turn:  ['turn', 'turning', 'spin']
+    grab:    ['grab', 'grabbing', 'pickup', 'pick', 'picking', 'take', 'taking', 'grasp', 'reach', 'reaching', 'catch', 'hold', 'lift', 'lifting'],
+    wave:    ['wave', 'waving', 'hello', 'hi', 'greet', 'greeting', 'salute', 'bye', 'goodbye'],
+    walk:    ['walk', 'walking', 'step', 'stroll', 'march', 'run', 'running', 'jog', 'stride'],
+    kick:    ['kick', 'kicking', 'foot', 'punt', 'soccer'],
+    dance:   ['dance', 'dancing', 'boogie', 'groove', 'party', 'salsa', 'hiphop', 'macarena', 'gangnam', 'flair', 'twist', 'samba'],
+    jump:    ['jump', 'jumping', 'cheer', 'cheering', 'celebrate', 'victory', 'happy', 'excited', 'joy', 'clap', 'clapping'],
+    bow:     ['bow', 'bowing', 'nod', 'agree', 'polite', 'thank', 'thanks'],
+    throw:   ['throw', 'throwing', 'toss', 'tossing', 'pitch', 'fling'],
+    push:    ['push', 'pushing', 'shove', 'poke', 'hit', 'punch', 'tap'],
+    sit:     ['sit', 'sitting', 'crouch', 'crouching', 'squat', 'kneel'],
+    point:   ['point', 'pointing', 'show', 'indicate'],
+    stretch: ['stretch', 'stretching', 'yawn', 'warmup', 'shrug', 'think', 'thinking'],
+    idle:    ['idle', 'stand', 'standing', 'breathing', 'look', 'looking'],
+    turn:    ['turn', 'turning', 'spin']
   };
 
   function inferTags(filename) {
@@ -156,7 +157,7 @@
       'walk.fbx', 'Walking.fbx', 'dance.fbx', 'Dancing.fbx', 'Hip Hop Dancing.fbx',
       'kick.fbx', 'Kicking.fbx', 'jump.fbx', 'Jumping.fbx', 'bow.fbx', 'Bowing.fbx',
       'idle.fbx', 'Idle.fbx', 'throw.fbx', 'Throw.fbx', 'punch.fbx', 'Punching.fbx',
-      'point.fbx', 'Pointing.fbx', 'sit.fbx', 'Sitting.fbx', 'turn.fbx'
+      'point.fbx', 'Pointing.fbx', 'sit.fbx', 'Sitting.fbx', 'turn.fbx', 'clap.fbx', 'Clapping.fbx'
     ];
     const checks = [];
     for (const d of dirs) {
@@ -297,14 +298,24 @@
     fbxObj.position.y -= minY * scale;
     fbxObj.updateMatrixWorld(true);
 
-    // Check facing direction at t=0 using Left vs Right shoulder or upper arm so -Z facing FBX aligns to +Z
+    // Align ANY starting FBX facing direction (+Z, -Z, +X, -X, diagonal) cleanly onto Xbot's +Z forward frame
     const vLSh = new THREE.Vector3(), vRSh = new THREE.Vector3();
-    let flipZ = 1;
-    if ((bones.leftarm || bones.leftshoulder) && (bones.rightarm || bones.rightshoulder)) {
-      (bones.leftarm || bones.leftshoulder).getWorldPosition(vLSh);
-      (bones.rightarm || bones.rightshoulder).getWorldPosition(vRSh);
-      if (vLSh.x < vRSh.x) flipZ = -1; // Facing -Z instead of +Z
+    let rotSin = 0, rotCos = 1;
+    const bLSh = bones.leftarm || bones.leftshoulder;
+    const bRSh = bones.rightarm || bones.rightshoulder;
+    if (bLSh && bRSh) {
+      bLSh.getWorldPosition(vLSh);
+      bRSh.getWorldPosition(vRSh);
+      const sx = vLSh.x - vRSh.x, sz = vLSh.z - vRSh.z;
+      const len = Math.hypot(sx, sz);
+      if (len > 0.04) {
+        // Rotate horizontal vector (sx, sz) onto (+1, 0) -> cos = sx/len, sin = sz/len
+        rotCos = sx / len;
+        rotSin = sz / len;
+      }
     }
+    const rotX = (dx, dz) => dx * rotCos + dz * rotSin;
+    const rotZ = (dx, dz) => -dx * rotSin + dz * rotCos;
 
     const duration = Math.max(0.2, Math.min(8.0, clip.duration || 1.5));
     const step = 0.05;
@@ -312,48 +323,53 @@
     const vHips = new THREE.Vector3(), vSpine = new THREE.Vector3();
     const vLHand = new THREE.Vector3(), vRHand = new THREE.Vector3();
     const vLFoot = new THREE.Vector3(), vRFoot = new THREE.Vector3();
-    let restHipsY = 0.94, originHipsX = 0, originHipsZ = 0;
+    let restHipsY = 0.94, restFootY = 0.08, originHipsX = 0, originHipsZ = 0;
+    let peakHandY = 0, maxCrouch = 0;
 
     for (let t = 0; t <= duration + 1e-4; t += step) {
       mixer.setTime(Math.min(t, duration));
       fbxObj.updateMatrixWorld(true);
 
       if (bones.hips) bones.hips.getWorldPosition(vHips); else vHips.set(0, 0.94, 0);
-      if (t === 0) {
-        restHipsY = Math.max(0.5, vHips.y);
-        originHipsX = vHips.x;
-        originHipsZ = vHips.z;
-      }
       if (bones.spine2 || bones.spine1 || bones.spine) (bones.spine2 || bones.spine1 || bones.spine).getWorldPosition(vSpine);
       else vSpine.set(vHips.x, vHips.y + 0.41, vHips.z);
 
-      if (bones.lefthand) bones.lefthand.getWorldPosition(vLHand); else vLHand.set(vHips.x + 0.24 * flipZ, 0.94, vHips.z + 0.12 * flipZ);
-      if (bones.righthand) bones.righthand.getWorldPosition(vRHand); else vRHand.set(vHips.x - 0.24 * flipZ, 0.94, vHips.z + 0.12 * flipZ);
-      if (bones.leftfoot) bones.leftfoot.getWorldPosition(vLFoot); else vLFoot.set(vHips.x + 0.11 * flipZ, 0.08, vHips.z);
-      if (bones.rightfoot) bones.rightfoot.getWorldPosition(vRFoot); else vRFoot.set(vHips.x - 0.11 * flipZ, 0.08, vHips.z);
+      if (bones.lefthand) bones.lefthand.getWorldPosition(vLHand); else vLHand.set(vHips.x + 0.24, 0.94, vHips.z + 0.12);
+      if (bones.righthand) bones.righthand.getWorldPosition(vRHand); else vRHand.set(vHips.x - 0.24, 0.94, vHips.z + 0.12);
+      if (bones.leftfoot) bones.leftfoot.getWorldPosition(vLFoot); else vLFoot.set(vHips.x + 0.11, 0.08, vHips.z);
+      if (bones.rightfoot) bones.rightfoot.getWorldPosition(vRFoot); else vRFoot.set(vHips.x - 0.11, 0.08, vHips.z);
 
-      // Keep local limbs relative to hips horizontal travel so root motion doesn't rip arms off body
-      const rawHipDX = (vHips.x - originHipsX) * flipZ;
-      const rawHipDZ = (vHips.z - originHipsZ) * flipZ;
+      if (t === 0) {
+        restHipsY = Math.max(0.5, vHips.y);
+        restFootY = THREE.MathUtils.clamp(Math.min(vLFoot.y, vRFoot.y), 0.02, 0.14);
+        originHipsX = vHips.x;
+        originHipsZ = vHips.z;
+      }
+
+      const rawHipDX = rotX(vHips.x - originHipsX, vHips.z - originHipsZ);
+      const rawHipDZ = rotZ(vHips.x - originHipsX, vHips.z - originHipsZ);
       const clampedHipX = THREE.MathUtils.clamp(rawHipDX, -0.25, 0.25);
       const clampedHipZ = THREE.MathUtils.clamp(rawHipDZ, -0.22, 0.30);
 
-      const sdx = (vSpine.x - vHips.x) * flipZ;
+      const sdx = rotX(vSpine.x - vHips.x, vSpine.z - vHips.z);
       const sdy = Math.max(0.15, vSpine.y - vHips.y);
-      const sdz = (vSpine.z - vHips.z) * flipZ;
+      const sdz = rotZ(vSpine.x - vHips.x, vSpine.z - vHips.z);
       const leanF = THREE.MathUtils.clamp(Math.atan2(sdz, sdy), -0.35, 0.60);
       const leanS = THREE.MathUtils.clamp(-Math.atan2(sdx, sdy), -0.35, 0.35);
       const crouch = THREE.MathUtils.clamp(restHipsY - vHips.y, -0.04, 0.42);
+      if (crouch > maxCrouch) maxCrouch = crouch;
 
-      const toLocal = (v) => [
-        Number(((v.x - vHips.x) * flipZ + clampedHipX).toFixed(3)),
-        Number(THREE.MathUtils.clamp(v.y, 0.08, 2.05).toFixed(3)),
-        Number(((v.z - vHips.z) * flipZ + clampedHipZ).toFixed(3))
-      ];
+      const toLocal = (v) => {
+        const lx = THREE.MathUtils.clamp(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX, -0.62, 0.62);
+        const ly = THREE.MathUtils.clamp(v.y, 0.08, 2.05);
+        const lz = THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.42, 0.65);
+        if (ly > peakHandY) peakHandY = ly;
+        return [Number(lx.toFixed(3)), Number(ly.toFixed(3)), Number(lz.toFixed(3))];
+      };
       const toFoot = (v) => [
-        Number(((v.x - vHips.x) * flipZ + clampedHipX).toFixed(3)),
-        Number(Math.max(0, v.y - 0.08).toFixed(3)),
-        Number(((v.z - vHips.z) * flipZ + clampedHipZ).toFixed(3))
+        Number(THREE.MathUtils.clamp(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX, -0.45, 0.45).toFixed(3)),
+        Number(Math.max(0, v.y - restFootY).toFixed(3)),
+        Number(THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.48, 0.55).toFixed(3))
       ];
 
       frames.push({
@@ -371,7 +387,11 @@
     }
 
     APP.disposeObject3D?.(fbxObj);
-    return { duration, frames };
+    return {
+      duration,
+      frames,
+      summary: { peak_hand_y: Number(peakHandY.toFixed(2)), max_crouch: Number(maxCrouch.toFixed(2)) }
+    };
   }
 
   async function loadFbxWithFallback(urls) {
@@ -406,7 +426,7 @@
       return {
         found: false,
         available: fbxState.catalog.map((c) => c.path),
-        instruction: 'No matching .fbx found. Improvise this movement directly using improvise_motion and interact_physics!'
+        instruction: 'No matching .fbx found. Improvise creatively with improvise_motion and real physics!'
       };
     }
 
@@ -414,7 +434,15 @@
       const tracks = await loadAnimationEntry(match);
       if (APP.ik?.startInspiredAction) APP.ik.startInspiredAction(match.name, tracks, goalSpec);
       APP.appendLog?.('System', `Using ${match.path} as inspiration -> goal: ${goalSpec.objectId || 'expressive'}`);
-      return { found: true, fbx_used: match.path, duration: Number(tracks.duration.toFixed(2)), blended_with_goal: goalSpec.objectId || 'none' };
+      return {
+        status: 'ok',
+        found: true,
+        fbx_used: match.path,
+        duration: Number(tracks.duration.toFixed(2)),
+        summary: tracks.summary,
+        blended_with_goal: goalSpec.objectId || 'none',
+        creative_tip: 'You can layer your own improvise_motion flourishes (head gaze, fingers, tempo) or interact_physics with this FBX guide.'
+      };
     } catch (err) {
       return { found: false, error: err.message, instruction: 'FBX failed to load; improvise directly using improvise_motion and interact_physics!' };
     }
@@ -450,7 +478,6 @@
     for (let i = 0; i < fbxState.spawned.length; i++) if (fbxState.spawned[i].mixer) fbxState.spawned[i].mixer.update(dt);
   });
 
-  // Re-scan automatically if the user updates Repo or Token in Setup (helpful in Meta Quest Browser)
   let rescanTimer = null;
   ['gh-repo', 'gh-token'].forEach((id) => {
     const el = document.getElementById(id);
