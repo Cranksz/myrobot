@@ -1,6 +1,6 @@
 /* ======================================================================
- * props.txt — GitHub *.glb / *.gltf Asset Discovery, Smart Centered BVH
- *   Prop Spawner & Semantic Affordance Analyzer (Guitar, Cup, Sword, etc.)
+ * props.txt — Real-World Scale GLB Spawner, Smart Table/Floor Placement,
+ *   Real-Time Verlet Cloth Physics & Procedural 3D Creation Engine
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -9,26 +9,69 @@
 
   const EXCLUDED_GLBS = new Set(['arms.glb', 'vr_arms.glb', 'hands.glb', 'xbot.glb']);
 
+  // Real-world longest dimension (meters) & semantic affordances
   const PROP_PRESETS = [
-    { match: /guitar|ukulele|banjo|bass|lute/i, kind: 'instrument_string', targetSize: 0.92, twoHanded: true, action: 'play_guitar', role: 'graspable' },
-    { match: /violin|cello/i, kind: 'instrument_bow', targetSize: 0.62, twoHanded: true, action: 'play_guitar', role: 'graspable' },
-    { match: /drum|bongo|tambourine/i, kind: 'instrument_percussion', targetSize: 0.36, twoHanded: true, action: 'play_drum', role: 'graspable' },
-    { match: /mic|microphone/i, kind: 'microphone', targetSize: 0.24, twoHanded: false, action: 'sing_mic', role: 'graspable' },
-    { match: /sword|katana|blade|lightsaber|bat|staff|wand|hammer|axe|wrench/i, kind: 'handheld_tool', targetSize: 0.82, twoHanded: false, action: 'swing_tool', role: 'graspable' },
-    { match: /cup|mug|glass|goblet|can|bottle|flask|coffee|tea/i, kind: 'drinkware', targetSize: 0.16, twoHanded: false, action: 'drink', role: 'graspable' },
-    { match: /book|notebook|journal|tablet|phone/i, kind: 'readable', targetSize: 0.26, twoHanded: true, action: 'read_object', role: 'graspable' },
-    { match: /chair|stool|bench|throne/i, kind: 'seat', targetSize: 0.86, twoHanded: false, action: 'sit_on', role: 'furniture' },
-    { match: /ball|basketball|soccer|football|tennis|apple|orange/i, kind: 'ball', targetSize: 0.16, twoHanded: false, action: 'bounce', role: 'graspable' },
-    { match: /box|crate|chest|cube/i, kind: 'box', targetSize: 0.32, twoHanded: false, action: 'stack', role: 'graspable' }
+    // Animals
+    { match: /kitten/i, kind: 'animal', targetSize: 0.28, action: 'pet', role: 'graspable' },
+    { match: /\bcat\b|feline|kitty/i, kind: 'animal', targetSize: 0.48, action: 'pet', role: 'graspable' },
+    { match: /puppy/i, kind: 'animal', targetSize: 0.40, action: 'pet', role: 'graspable' },
+    { match: /\bdog\b|hound|retriever|shepherd|bulldog/i, kind: 'animal', targetSize: 0.78, action: 'pet', role: 'furniture' },
+    { match: /horse|stallion|mare|mustang/i, kind: 'animal_large', targetSize: 2.25, action: 'pet', role: 'furniture' },
+    { match: /pony|foal|donkey/i, kind: 'animal_large', targetSize: 1.55, action: 'pet', role: 'furniture' },
+    { match: /cow|bull|ox|deer|elk|zebra|camel/i, kind: 'animal_large', targetSize: 2.15, action: 'pet', role: 'furniture' },
+    { match: /elephant|giraffe|rhino|hippo|dinosaur|trex/i, kind: 'animal_large', targetSize: 3.20, action: 'inspect', role: 'furniture' },
+    { match: /bear|lion|tiger|gorilla/i, kind: 'animal_large', targetSize: 1.85, action: 'inspect', role: 'furniture' },
+    { match: /wolf|fox|sheep|goat|pig/i, kind: 'animal', targetSize: 1.05, action: 'pet', role: 'furniture' },
+    { match: /rabbit|bunny|hare/i, kind: 'animal', targetSize: 0.32, action: 'pet', role: 'graspable' },
+    { match: /bird|parrot|eagle|owl|pigeon|duck|chicken/i, kind: 'animal', targetSize: 0.34, action: 'inspect', role: 'graspable' },
+    { match: /frog|mouse|rat|hamster/i, kind: 'animal', targetSize: 0.16, action: 'inspect', role: 'graspable' },
+
+    // Instruments
+    { match: /guitar|bass|banjo/i, kind: 'instrument_string', targetSize: 0.98, twoHanded: true, action: 'play_guitar', role: 'graspable' },
+    { match: /ukulele/i, kind: 'instrument_string', targetSize: 0.60, twoHanded: true, action: 'play_guitar', role: 'graspable' },
+    { match: /violin|viola/i, kind: 'instrument_bow', targetSize: 0.60, twoHanded: true, action: 'play_guitar', role: 'graspable' },
+    { match: /cello/i, kind: 'instrument_bow', targetSize: 1.22, twoHanded: true, action: 'play_guitar', role: 'graspable' },
+    { match: /piano|keyboard/i, kind: 'instrument_keys', targetSize: 1.40, twoHanded: true, action: 'inspect', role: 'furniture' },
+    { match: /drum|bongo|tambourine/i, kind: 'instrument_percussion', targetSize: 0.42, twoHanded: true, action: 'play_drum', role: 'graspable' },
+    { match: /mic|microphone/i, kind: 'microphone', targetSize: 0.23, twoHanded: false, action: 'sing_mic', role: 'graspable' },
+
+    // Tools / Weapons / Sports
+    { match: /sword|katana|blade|lightsaber|bat|staff|spear/i, kind: 'handheld_tool', targetSize: 0.90, action: 'swing_tool', role: 'graspable' },
+    { match: /wand|hammer|wrench|axe|mallet|racket/i, kind: 'handheld_tool', targetSize: 0.38, action: 'swing_tool', role: 'graspable' },
+    { match: /basketball|soccer|football|volleyball/i, kind: 'ball', targetSize: 0.24, action: 'bounce', role: 'graspable' },
+    { match: /tennis|baseball|apple|orange|lemon|ball/i, kind: 'ball', targetSize: 0.11, action: 'bounce', role: 'graspable' },
+
+    // Drinkware / Handhelds / Small Props
+    { match: /cup|mug|glass|goblet|teacup|coffee/i, kind: 'drinkware', targetSize: 0.11, action: 'drink', role: 'graspable' },
+    { match: /bottle|flask|thermos|can|wine/i, kind: 'drinkware', targetSize: 0.26, action: 'drink', role: 'graspable' },
+    { match: /book|notebook|journal|tablet/i, kind: 'readable', targetSize: 0.26, twoHanded: true, action: 'read_object', role: 'graspable' },
+    { match: /phone|smartphone/i, kind: 'readable', targetSize: 0.15, action: 'read_object', role: 'graspable' },
+    { match: /lamp|lantern/i, kind: 'prop', targetSize: 0.42, action: 'inspect', role: 'graspable' },
+    { match: /hat|cap|helmet|crown/i, kind: 'prop', targetSize: 0.28, action: 'inspect', role: 'graspable' },
+    { match: /box|crate|chest/i, kind: 'box', targetSize: 0.32, action: 'stack', role: 'graspable' },
+
+    // Furniture / Vehicles / Big Scene Items
+    { match: /chair|armchair|throne/i, kind: 'seat', targetSize: 0.90, action: 'sit_on', role: 'furniture' },
+    { match: /stool/i, kind: 'seat', targetSize: 0.56, action: 'sit_on', role: 'furniture' },
+    { match: /sofa|couch|bench/i, kind: 'seat', targetSize: 1.85, action: 'sit_on', role: 'furniture' },
+    { match: /table|desk/i, kind: 'furniture', targetSize: 1.35, action: 'inspect', role: 'furniture' },
+    { match: /bed/i, kind: 'furniture', targetSize: 2.05, action: 'inspect', role: 'furniture' },
+    { match: /car|truck|van|vehicle/i, kind: 'vehicle', targetSize: 3.40, action: 'inspect', role: 'furniture' },
+    { match: /bike|bicycle|motorcycle/i, kind: 'vehicle', targetSize: 1.75, action: 'inspect', role: 'furniture' },
+    { match: /tree/i, kind: 'plant', targetSize: 2.80, action: 'inspect', role: 'furniture' },
+    { match: /plant|flower|vase/i, kind: 'prop', targetSize: 0.42, action: 'inspect', role: 'graspable' },
+    { match: /person|human|man|woman|statue|robot/i, kind: 'figure', targetSize: 1.68, action: 'inspect', role: 'furniture' }
   ];
 
   const propState = {
-    catalog: [], // [{ name, path, url, rawUrl, kind, preset }]
+    catalog: [],
     spawnedCounts: {},
+    cloths: [],
     scanned: false,
     scanPromise: null,
     lastSource: 'none'
   };
+  APP.cloths = propState.cloths;
 
   function getBaseHref() {
     const href = location.href.split('#')[0].split('?')[0];
@@ -37,34 +80,24 @@
     if (lastSeg.includes('.')) return href.slice(0, href.lastIndexOf('/') + 1);
     return href + '/';
   }
-
   function encodeRelPath(relPath) {
     const clean = String(relPath).replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
     try { return new URL(clean, getBaseHref()).href; } catch (_) { return './' + clean; }
   }
-
   function resolveRepoSlug() {
     const cfg = APP.getConfig ? APP.getConfig() : {};
-    let repo = String(cfg.ghRepo || '')
-      .replace(/^https?:\/\/github\.com\//i, '')
-      .replace(/\.git$/i, '')
-      .replace(/\/+$/, '')
-      .trim();
+    let repo = String(cfg.ghRepo || '').replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '').trim();
     if (!repo && location.hostname.endsWith('.github.io')) {
-      const owner = location.hostname.split('.')[0];
-      const segs = location.pathname.split('/').filter(Boolean);
+      const owner = location.hostname.split('.')[0], segs = location.pathname.split('/').filter(Boolean);
       const first = segs[0] && !segs[0].includes('.') ? segs[0] : '';
-      if (owner && first) repo = `${owner}/${first}`;
-      else if (owner) repo = `${owner}/${owner}.github.io`;
+      repo = (owner && first) ? `${owner}/${first}` : (owner ? `${owner}/${owner}.github.io` : '');
     }
     return repo;
   }
 
   function inferPreset(name) {
-    for (const p of PROP_PRESETS) {
-      if (p.match.test(name)) return p;
-    }
-    return { kind: 'generic_prop', targetSize: 0.32, twoHanded: false, action: 'inspect', role: 'graspable' };
+    for (const p of PROP_PRESETS) if (p.match.test(name)) return p;
+    return { kind: 'generic_prop', targetSize: 0.30, twoHanded: false, action: 'inspect', role: 'graspable' };
   }
 
   function addEntry(found, path, repo, branch = 'HEAD') {
@@ -73,17 +106,9 @@
     const name = normPath.split('/').pop();
     if (EXCLUDED_GLBS.has(name.toLowerCase())) return;
     if (found.some((f) => f.path.toLowerCase() === normPath.toLowerCase())) return;
-    const encodedParts = normPath.split('/').map(encodeURIComponent).join('/');
-    const rawUrl = repo ? `https://raw.githubusercontent.com/${repo}/${branch}/${encodedParts}` : null;
+    const rawUrl = repo ? `https://raw.githubusercontent.com/${repo}/${branch}/${normPath.split('/').map(encodeURIComponent).join('/')}` : null;
     const preset = inferPreset(name);
-    found.push({
-      name,
-      path: normPath,
-      url: encodeRelPath(normPath),
-      rawUrl,
-      kind: preset.kind,
-      preset
-    });
+    found.push({ name, path: normPath, url: encodeRelPath(normPath), rawUrl, kind: preset.kind, preset });
   }
 
   async function scanViaGitTree(repo, headers, found) {
@@ -93,11 +118,7 @@
         if (!res.ok) continue;
         const data = await res.json();
         if (!Array.isArray(data?.tree)) continue;
-        for (const item of data.tree) {
-          if (item.type === 'blob' && /\.(glb|gltf)$/i.test(item.path)) {
-            addEntry(found, item.path, repo, ref === 'HEAD' ? 'main' : ref);
-          }
-        }
+        for (const item of data.tree) if (item.type === 'blob' && /\.(glb|gltf)$/i.test(item.path)) addEntry(found, item.path, repo, ref === 'HEAD' ? 'main' : ref);
         return true;
       } catch (_) {}
     }
@@ -107,19 +128,15 @@
   async function listGitHubDir(repo, dirPath, headers, found, depth = 0) {
     if (depth > 2) return;
     try {
-      const apiPath = dirPath ? `/${dirPath}` : '';
-      const res = await fetch(`https://api.github.com/repos/${repo}/contents${apiPath}`, { headers, cache: 'no-store' });
+      const res = await fetch(`https://api.github.com/repos/${repo}/contents${dirPath ? '/' + dirPath : ''}`, { headers, cache: 'no-store' });
       if (!res.ok) return;
       const items = await res.json();
       if (!Array.isArray(items)) return;
       for (const item of items) {
         if (item.type === 'file' && /\.(glb|gltf)$/i.test(item.name)) {
           addEntry(found, item.path, repo, 'HEAD');
-          const last = found[found.length - 1];
-          if (last && item.download_url) last.rawUrl = item.download_url;
-        } else if (item.type === 'dir' && depth < 2) {
-          await listGitHubDir(repo, item.path, headers, found, depth + 1);
-        }
+          if (item.download_url) found[found.length - 1].rawUrl = item.download_url;
+        } else if (item.type === 'dir' && depth < 2) await listGitHubDir(repo, item.path, headers, found, depth + 1);
       }
     } catch (_) {}
   }
@@ -127,42 +144,36 @@
   async function probeCommonProps(repo, found) {
     const dirs = ['assets', 'models', 'objects', 'props'];
     const names = [
-      'guitar.glb', 'Guitar.glb', 'cup.glb', 'mug.glb', 'sword.glb', 'chair.glb',
-      'bottle.glb', 'book.glb', 'mic.glb', 'microphone.glb', 'hammer.glb', 'ball.glb',
-      'apple.glb', 'violin.glb', 'drum.glb', 'phone.glb', 'hat.glb', 'table.glb'
+      'cat.glb', 'horse.glb', 'dog.glb', 'guitar.glb', 'cup.glb', 'mug.glb', 'sword.glb',
+      'chair.glb', 'bottle.glb', 'book.glb', 'mic.glb', 'hammer.glb', 'ball.glb', 'apple.glb',
+      'violin.glb', 'drum.glb', 'phone.glb', 'hat.glb', 'car.glb', 'table.glb', 'lamp.glb'
     ];
-    const checks = [];
-    for (const d of dirs) {
-      for (const n of names) {
-        const p = `${d}/${n}`;
-        checks.push(
-          fetch(encodeRelPath(p), { method: 'HEAD', cache: 'no-store' })
-            .then((r) => { if (r.ok) addEntry(found, p, repo); })
-            .catch(() => {})
-        );
-      }
+    await Promise.all(dirs.flatMap((d) => names.map((n) =>
+      fetch(encodeRelPath(`${d}/${n}`), { method: 'HEAD', cache: 'no-store' })
+        .then((r) => { if (r.ok) addEntry(found, `${d}/${n}`, repo); }).catch(() => {})
+    )));
+  }
+
+  function updatePropsStatusUI(count, src) {
+    const el = document.getElementById('status-propsfile');
+    if (el) {
+      el.textContent = `Loaded ./props.txt (${count} GLBs via ${src} + cloth/builder)`;
+      el.className = 'ok';
     }
-    await Promise.all(checks);
   }
 
   async function scanAssetsFolder(force = false) {
     if (propState.scanPromise) return propState.scanPromise;
     if (propState.scanned && !force && propState.catalog.length > 0) return propState.catalog;
-
     propState.scanPromise = (async () => {
-      const cfg = APP.getConfig ? APP.getConfig() : {};
-      const repo = resolveRepoSlug();
-      const found = [];
+      const cfg = APP.getConfig ? APP.getConfig() : {}, repo = resolveRepoSlug(), found = [];
       let sourceLabel = 'none';
-
       try {
         if (repo && repo.includes('/')) {
           const headers = { Accept: 'application/vnd.github+json' };
           if (cfg.ghToken) headers.Authorization = `Bearer ${cfg.ghToken}`;
-
           const treeOk = await scanViaGitTree(repo, headers, found);
           if (found.length) sourceLabel = 'GitHub Tree';
-
           if (!treeOk || !found.length) {
             for (const dir of ['assets', 'Assets', 'models', 'objects', 'props', '']) {
               await listGitHubDir(repo, dir, headers, found, 0);
@@ -171,21 +182,13 @@
             if (found.length && sourceLabel === 'none') sourceLabel = 'GitHub Contents';
           }
         }
-
-        if (!found.length) {
-          await probeCommonProps(repo, found);
-          if (found.length) sourceLabel = 'direct probe';
-        }
+        if (!found.length) { await probeCommonProps(repo, found); if (found.length) sourceLabel = 'direct probe'; }
       } finally {
-        propState.catalog = found;
-        propState.scanned = true;
-        propState.scanPromise = null;
-        propState.lastSource = sourceLabel;
-        console.log(`[props.txt] Repo="${repo}" source="${sourceLabel}" found ${found.length} GLBs:`, found.map((f) => f.path));
+        propState.catalog = found; propState.scanned = true; propState.scanPromise = null; propState.lastSource = sourceLabel;
+        updatePropsStatusUI(found.length, sourceLabel);
       }
       return found;
     })();
-
     return propState.scanPromise;
   }
 
@@ -199,9 +202,7 @@
       const base = entry.name.toLowerCase().replace(/\.(glb|gltf)$/i, '');
       if (q === entry.path.toLowerCase() || q === entry.name.toLowerCase() || q === base) score += 16;
       else if (q.includes(base) || base.includes(q)) score += 8;
-      for (const t of qTokens) {
-        if (t.length >= 2 && base.includes(t)) score += 3;
-      }
+      for (const t of qTokens) if (t.length >= 2 && base.includes(t)) score += 3;
       if (score > bestScore) { bestScore = score; best = entry; }
     }
     return bestScore >= 2 ? best : null;
@@ -211,117 +212,110 @@
     let lastErr = null;
     for (const url of urls) {
       if (!url) continue;
-      try {
-        return await new Promise((resolve, reject) => APP.gltfLoader.load(url, resolve, undefined, reject));
-      } catch (e) { lastErr = e; }
+      try { return await new Promise((resolve, reject) => APP.gltfLoader.load(url, resolve, undefined, reject)); }
+      catch (e) { lastErr = e; }
     }
     throw lastErr || new Error('Failed to load GLB/GLTF');
   }
 
-  function analyzeSpawnedProp(id, preset, sizeVec) {
-    const dims = [
-      { axis: 'x', val: sizeVec.x },
-      { axis: 'y', val: sizeVec.y },
-      { axis: 'z', val: sizeVec.z }
-    ].sort((a, b) => b.val - a.val);
-
-    return {
-      kind: preset.kind,
-      suggested_action: preset.action,
-      two_handed: preset.twoHanded,
-      role: preset.role,
-      long_axis: dims[0].axis,
-      size_m: [Number(sizeVec.x.toFixed(2)), Number(sizeVec.y.toFixed(2)), Number(sizeVec.z.toFixed(2))],
-      seat_y_offset: preset.kind === 'seat' ? Number((sizeVec.y * 0.52).toFixed(2)) : null
-    };
+  function nextUniqueId(rawBase) {
+    const base = String(rawBase || 'prop').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'prop';
+    propState.spawnedCounts[base] = (propState.spawnedCounts[base] || 0) + 1;
+    return propState.spawnedCounts[base] === 1 ? base : `${base}_${propState.spawnedCounts[base]}`;
   }
 
-  function resolveSpawnPosition(where, halfH, x, y, z) {
+  function findFreeTableSpot(radiusXZ) {
+    const T = APP.TABLE || { x: 0, z: -0.85, minX: -0.70, maxX: 0.70, minZ: -1.18, maxZ: -0.52, topY: 0.55 };
+    const pad = Math.min(0.14, Math.max(0.06, radiusXZ));
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const cx = THREE.MathUtils.lerp(T.minX + pad, T.maxX - pad, attempt === 0 ? 0.5 : Math.random());
+      const cz = THREE.MathUtils.lerp(T.minZ + pad, T.maxZ - pad, attempt === 0 ? 0.5 : Math.random());
+      const clear = !(APP.rigidObjects || []).some((o) => !o.isHeld && Math.hypot(o.mesh.position.x - cx, o.mesh.position.z - cz) < (o.halfExtent + radiusXZ + 0.04));
+      if (clear) return new THREE.Vector3(cx, T.topY, cz);
+    }
+    return new THREE.Vector3(T.x + (Math.random() - 0.5) * 0.6, T.topY, T.z);
+  }
+
+  function findFreeFloorSpot(radiusXZ) {
+    const rb = APP.ROOM_BOUNDS || { minX: -6.2, maxX: 6.2, minZ: -6.2, maxZ: 5.5 };
+    const rPos = APP.ik?.getRobotPos?.() || new THREE.Vector3(0, 0, -1.8);
+    const hPos = APP.headPos || new THREE.Vector3(0, 1.55, 0.75);
+    const rMin = Math.max(0.45, radiusXZ + 0.35);
+
+    const candidates = [
+      [1.4, -0.4], [-1.4, -0.4], [1.8, 0.8], [-1.8, 0.8],
+      [0.0, -2.8], [2.4, -2.5], [-2.4, -2.5], [0.0, 2.2]
+    ];
+    for (let i = 0; i < 12; i++) {
+      candidates.push([THREE.MathUtils.lerp(rb.minX + rMin, rb.maxX - rMin, Math.random()), THREE.MathUtils.lerp(rb.minZ + rMin, rb.maxZ - rMin, Math.random())]);
+    }
+    for (const [cx, cz] of candidates) {
+      if (cx < rb.minX + rMin || cx > rb.maxX - rMin || cz < rb.minZ + rMin || cz > rb.maxZ - rMin) continue;
+      if (Math.hypot(cx - rPos.x, cz - rPos.z) < rMin + 0.45) continue;
+      if (Math.hypot(cx - hPos.x, cz - hPos.z) < rMin + 0.45) continue;
+      const hitsObs = (APP.WORLD_OBSTACLES || []).some((o) =>
+        cx > o.minX - rMin && cx < o.maxX + rMin && cz > o.minZ - rMin && cz < o.maxZ + rMin
+      );
+      if (!hitsObs) return new THREE.Vector3(cx, 0, cz);
+    }
+    return new THREE.Vector3(1.5, 0, -0.2);
+  }
+
+  function resolveSpawnPosition(where, halfH, sizeVec, x, y, z) {
+    const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z);
+    const rXZ = Math.max(sizeVec.x, sizeVec.z) * 0.5;
     if (Number.isFinite(Number(x)) && Number.isFinite(Number(z))) {
       return new THREE.Vector3(Number(x), Number.isFinite(Number(y)) ? Number(y) : halfH, Number(z));
     }
-    const w = String(where || '').toLowerCase();
+    const w = String(where || 'auto').toLowerCase();
     if (w.includes('pointed_spot')) {
       const sp = APP.getLastPointedSpot?.();
       if (sp) return new THREE.Vector3(sp[0], sp[1] + halfH, sp[2]);
     }
     if (w.includes('teacher') || w.includes('front') || w.includes('me') || w.includes('here')) {
-      const hp = APP.headPos || new THREE.Vector3(0, 1.55, 0.72);
-      const hf = APP.headFwd || new THREE.Vector3(0, 0, -1);
-      const hLen = Math.hypot(hf.x, hf.z) || 1;
-      return new THREE.Vector3(hp.x + (hf.x / hLen) * 0.52, Math.max(halfH, hp.y - 0.38), hp.z + (hf.z / hLen) * 0.52);
-    }
-    if (w.includes('floor') || w.includes('ground')) {
-      const rPos = APP.ik?.getRobotPos?.() || new THREE.Vector3(0, 0, -1.5);
-      return new THREE.Vector3(rPos.x + 0.35, halfH, rPos.z + 0.45);
+      const hp = APP.headPos || new THREE.Vector3(0, 1.55, 0.75), hf = APP.headFwd || new THREE.Vector3(0, 0, -1);
+      const fLen = Math.hypot(hf.x, hf.z) || 1;
+      const distOut = maxDim > 0.7 ? 1.35 : 0.52;
+      const py = maxDim > 0.7 ? halfH : Math.max(halfH, hp.y - 0.35);
+      return new THREE.Vector3(hp.x + (hf.x / fLen) * distOut, py, hp.z + (hf.z / fLen) * distOut);
     }
     if (w.includes('box') && Array.isArray(APP.WORLD_OBSTACLES)) {
       const box = APP.WORLD_OBSTACLES.find((o) => o.kind === 'big_box' && (w.includes(o.id) || (w.includes('left') && o.id.includes('left')) || (w.includes('right') && o.id.includes('right'))));
       if (box) return new THREE.Vector3((box.minX + box.maxX) * 0.5, box.topY + halfH, (box.minZ + box.maxZ) * 0.5);
     }
-    // Default: on table
-    const T = APP.TABLE || { x: 0, z: -0.65, topY: 0.55 };
-    return new THREE.Vector3(T.x + (Math.random() - 0.5) * 0.36, T.topY + halfH, T.z + (Math.random() - 0.5) * 0.16);
+    if (w.includes('table') || (w === 'auto' && maxDim <= 0.42 && rXZ <= 0.25)) {
+      const pt = findFreeTableSpot(rXZ);
+      pt.y += halfH;
+      return pt;
+    }
+    const floorPt = findFreeFloorSpot(rXZ);
+    floorPt.y = halfH;
+    return floorPt;
   }
 
-  async function spawnObject(nameOrQuery, where = 'auto', x = null, y = null, z = null) {
-    await scanAssetsFolder();
-    const q = String(nameOrQuery || '').trim();
-    if (!q) return { status: 'error', error: 'Missing object/glb name', available: propState.catalog.map((c) => c.path) };
-
-    let match = findBestPropMatch(q);
-    if (!match && /\.(glb|gltf)$/i.test(q)) {
-      const cleanName = q.replace(/^.*[\\/]/, '');
-      const preset = inferPreset(cleanName);
-      match = { name: cleanName, path: `assets/${cleanName}`, url: encodeRelPath(`assets/${cleanName}`), rawUrl: null, kind: preset.kind, preset };
-    }
-    if (!match) {
-      return { status: 'error', error: `No .glb/.gltf asset matching "${q}"`, available: propState.catalog.map((c) => c.path) };
-    }
-
-    let gltf;
-    try {
-      gltf = await loadGltfWithFallback([match.url, match.rawUrl]);
-    } catch (err) {
-      return { status: 'error', error: `Failed to load ${match.path}: ${err.message}` };
-    }
-
-    const model = gltf.scene;
-    model.updateMatrixWorld(true);
-    const rawBox = new THREE.Box3().setFromObject(model);
-    const rawSize = new THREE.Vector3();
-    if (!rawBox.isEmpty()) rawBox.getSize(rawSize); else rawSize.set(0.25, 0.25, 0.25);
-
-    const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.001);
-    const desiredSize = match.preset.targetSize || 0.32;
-    const scaleFactor = THREE.MathUtils.clamp(desiredSize / maxDim, 0.002, 200);
-    model.scale.multiplyScalar(scaleFactor);
-    model.updateMatrixWorld(true);
-
-    // Wrap in centered group so ent.mesh.position is exact geometric center!
-    const scaledBox = new THREE.Box3().setFromObject(model);
-    const center = new THREE.Vector3(), size = new THREE.Vector3();
-    scaledBox.getCenter(center);
-    scaledBox.getSize(size);
-    model.position.sub(center);
-    model.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
-
-    const wrapper = new THREE.Group();
-    wrapper.add(model);
-
-    const baseId = match.name.toLowerCase().replace(/\.(glb|gltf)$/i, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'prop';
-    propState.spawnedCounts[baseId] = (propState.spawnedCounts[baseId] || 0) + 1;
-    const uniqueId = propState.spawnedCounts[baseId] === 1 ? baseId : `${baseId}_${propState.spawnedCounts[baseId]}`;
-
-    const halfH = Math.max(0.03, size.y * 0.5);
-    const autoWhere = where === 'auto' ? (match.preset.role === 'furniture' || size.y > 0.65 ? 'floor' : 'table') : where;
-    const spawnPos = resolveSpawnPosition(autoWhere, halfH, x, y, z);
+  function registerBuiltMeshEntity(uniqueId, wrapper, size, preset, where, x, y, z, targetSizeUsed) {
+    const halfH = Math.max(0.025, size.y * 0.5);
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const autoWhere = (!where || where === 'auto')
+      ? ((preset.role === 'furniture' || maxDim > 0.42) ? 'floor' : 'table')
+      : where;
+    const spawnPos = resolveSpawnPosition(autoWhere, halfH, size, x, y, z);
     wrapper.position.copy(spawnPos);
     APP.scene.add(wrapper);
 
-    const affordance = analyzeSpawnedProp(uniqueId, match.preset, size);
-    const isFurniture = match.preset.role === 'furniture';
-    const isBall = match.preset.kind === 'ball';
+    const dims = [{ axis: 'x', val: size.x }, { axis: 'y', val: size.y }, { axis: 'z', val: size.z }].sort((a, b) => b.val - a.val);
+    const isFurniture = preset.role === 'furniture' || maxDim > 0.95;
+    const isBall = preset.kind === 'ball';
+
+    const affordance = {
+      kind: preset.kind,
+      suggested_action: preset.action || 'inspect',
+      two_handed: !!preset.twoHanded,
+      role: isFurniture ? 'furniture' : 'graspable',
+      long_axis: dims[0].axis,
+      size_m: [Number(size.x.toFixed(2)), Number(size.y.toFixed(2)), Number(size.z.toFixed(2))],
+      seat_y_offset: preset.kind === 'seat' ? Number((size.y * 0.52).toFixed(2)) : null
+    };
 
     const ent = {
       id: uniqueId,
@@ -333,16 +327,14 @@
       halfExtent: halfH,
       grabbable: !isFurniture,
       meta: { isStatic: isFurniture },
-      isHeld: false,
-      heldBy: null,
-      grabbedByHand: false,
+      isHeld: false, heldBy: null, grabbedByHand: false,
       affordance,
       physics: {
         enabled: !isFurniture,
         gravity: !isFurniture,
         vel: new THREE.Vector3(),
         angVel: new THREE.Vector3(),
-        mass: isFurniture ? 80 : THREE.MathUtils.clamp(0.45 + size.x * size.y * size.z * 12, 0.35, 3.5)
+        mass: isFurniture ? 120 : THREE.MathUtils.clamp(0.45 + size.x * size.y * size.z * 14, 0.35, 6.0)
       }
     };
 
@@ -351,7 +343,7 @@
       APP.rigidObjects.push(ent);
     } else if (Array.isArray(APP.WORLD_OBSTACLES)) {
       APP.WORLD_OBSTACLES.push({
-        id: uniqueId, kind: 'furniture',
+        id: uniqueId, kind: preset.kind || 'furniture',
         minX: spawnPos.x - size.x * 0.5, maxX: spawnPos.x + size.x * 0.5,
         minZ: spawnPos.z - size.z * 0.5, maxZ: spawnPos.z + size.z * 0.5,
         topY: spawnPos.y + halfH, bottomY: 0, passUnder: false
@@ -359,33 +351,282 @@
     }
 
     APP.bvh?.getEntityCollider?.(ent);
-    APP.appendLog?.('System', `Spawned GLB "${uniqueId}" (${affordance.kind}, size=${affordance.size_m.join('x')}m)`);
+    APP.appendLog?.('System', `Spawned "${uniqueId}" (${affordance.kind}, ${affordance.size_m.join('x')}m) on ${autoWhere}`);
     return {
       status: 'ok',
       spawned_id: uniqueId,
-      asset: match.path,
+      placed_on: autoWhere,
       affordance,
       world_pos: [Number(spawnPos.x.toFixed(2)), Number(spawnPos.y.toFixed(2)), Number(spawnPos.z.toFixed(2))]
     };
   }
 
+  async function spawnObject(nameOrQuery, where = 'auto', targetSizeM = null, x = null, y = null, z = null) {
+    await scanAssetsFolder();
+    const q = String(nameOrQuery || '').trim();
+    if (!q) return { status: 'error', error: 'Missing object/glb name', available: propState.catalog.map((c) => c.path) };
+
+    let match = findBestPropMatch(q);
+    if (!match && /\.(glb|gltf)$/i.test(q)) {
+      const cleanName = q.replace(/^.*[\\/]/, '');
+      const preset = inferPreset(cleanName);
+      match = { name: cleanName, path: `assets/${cleanName}`, url: encodeRelPath(`assets/${cleanName}`), rawUrl: null, kind: preset.kind, preset };
+    }
+    if (!match) {
+      return {
+        status: 'error',
+        error: `No .glb asset matching "${q}". You can build it in real time with create_object!`,
+        available: propState.catalog.map((c) => c.path)
+      };
+    }
+
+    let gltf;
+    try { gltf = await loadGltfWithFallback([match.url, match.rawUrl]); }
+    catch (err) { return { status: 'error', error: `Failed to load ${match.path}: ${err.message}` }; }
+
+    const model = gltf.scene;
+    model.updateMatrixWorld(true);
+    const rawBox = new THREE.Box3().setFromObject(model), rawSize = new THREE.Vector3();
+    if (!rawBox.isEmpty()) rawBox.getSize(rawSize); else rawSize.set(0.3, 0.3, 0.3);
+
+    const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.001);
+    const reqSize = Number(targetSizeM);
+    const desiredSize = (Number.isFinite(reqSize) && reqSize > 0.04 && reqSize < 6.0)
+      ? reqSize
+      : (match.preset.targetSize || 0.30);
+
+    model.scale.multiplyScalar(THREE.MathUtils.clamp(desiredSize / maxDim, 0.001, 500));
+    model.updateMatrixWorld(true);
+
+    const scaledBox = new THREE.Box3().setFromObject(model), center = new THREE.Vector3(), size = new THREE.Vector3();
+    scaledBox.getCenter(center); scaledBox.getSize(size);
+    model.position.sub(center);
+    model.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+
+    const wrapper = new THREE.Group();
+    wrapper.add(model);
+    const uniqueId = nextUniqueId(match.name.replace(/\.(glb|gltf)$/i, ''));
+    const res = registerBuiltMeshEntity(uniqueId, wrapper, size, match.preset, where, x, y, z, desiredSize);
+    res.asset = match.path;
+    return res;
+  }
+
+  /* =========================================================================
+     REAL-TIME VERLET CLOTH PHYSICS ENGINE
+     ========================================================================= */
+  const _cV1 = new THREE.Vector3(), _cV2 = new THREE.Vector3(), _cV3 = new THREE.Vector3();
+  function spawnCloth(spec = {}) {
+    const id = nextUniqueId(spec.name || 'cloth');
+    const w = THREE.MathUtils.clamp(Number(spec.width) || 0.90, 0.25, 2.4);
+    const h = THREE.MathUtils.clamp(Number(spec.height) || 0.90, 0.25, 2.4);
+    const cols = 12, rows = 12, count = cols * rows;
+    const dx = w / (cols - 1), dz = h / (rows - 1), diag = Math.hypot(dx, dz);
+
+    const geo = new THREE.PlaneGeometry(w, h, cols - 1, rows - 1);
+    const color = spec.color || '#38bdf8';
+    const mat = new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.85, metalness: 0.05 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    APP.scene.add(mesh);
+
+    let cx = Number(spec.x), cz = Number(spec.z), cy = Number(spec.y);
+    const where = String(spec.where || 'auto').toLowerCase();
+    if (!Number.isFinite(cx) || !Number.isFinite(cz)) {
+      if (where.includes('table')) {
+        const T = APP.TABLE || { x: 0, z: -0.85, topY: 0.55 };
+        cx = T.x; cz = T.z; cy = Number.isFinite(cy) ? cy : T.topY + 0.12;
+      } else if (where.includes('box') && Array.isArray(APP.WORLD_OBSTACLES)) {
+        const b = APP.WORLD_OBSTACLES.find((o) => o.kind === 'big_box' && (where.includes(o.id) || where.includes('left')));
+        if (b) { cx = (b.minX + b.maxX) * 0.5; cz = (b.minZ + b.maxZ) * 0.5; cy = Number.isFinite(cy) ? cy : b.topY + 0.14; }
+      } else if (where.includes('teacher')) {
+        const hp = APP.headPos || new THREE.Vector3(0, 1.55, 0.75);
+        cx = hp.x; cz = hp.z - 0.55; cy = Number.isFinite(cy) ? cy : 1.25;
+      }
+      if (!Number.isFinite(cx)) {
+        const pt = findFreeFloorSpot(Math.max(w, h) * 0.5);
+        cx = pt.x; cz = pt.z; cy = Number.isFinite(cy) ? cy : 0.65;
+      }
+    }
+    if (!Number.isFinite(cy)) cy = 0.75;
+
+    const pinMode = String(spec.pinned || (where.includes('air') ? 'top_corners' : 'none')).toLowerCase();
+    const vertical = pinMode.includes('top') || pinMode.includes('hang');
+
+    const pos = [], prev = [], pinnedBy = new Array(count).fill(null);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const px = cx + (c - (cols - 1) * 0.5) * dx;
+        const py = vertical ? (cy + ((rows - 1) - r) * dz) : cy;
+        const pz = vertical ? cz : (cz + (r - (rows - 1) * 0.5) * dz);
+        const v = new THREE.Vector3(px, py, pz);
+        pos.push(v); prev.push(v.clone());
+      }
+    }
+    if (pinMode.includes('top_corners') || pinMode.includes('corners')) { pinnedBy[0] = 'fixed'; pinnedBy[cols - 1] = 'fixed'; }
+    else if (pinMode.includes('top_edge')) { for (let c = 0; c < cols; c++) pinnedBy[c] = 'fixed'; }
+    else if (pinMode.includes('one')) pinnedBy[0] = 'fixed';
+
+    const constraints = [];
+    const addC = (a, b, rest) => constraints.push([a, b, rest]);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        if (c + 1 < cols) addC(i, i + 1, dx);
+        if (r + 1 < rows) addC(i, i + cols, dz);
+        if (c + 1 < cols && r + 1 < rows) { addC(i, i + cols + 1, diag); addC(i + 1, i + cols, diag); }
+      }
+    }
+
+    const cloth = { id, cols, rows, dx, dz, pos, prev, pinnedBy, constraints, geo, mesh };
+    propState.cloths.push(cloth);
+    APP.appendLog?.('System', `Created cloth "${id}" (${w.toFixed(2)}x${h.toFixed(2)}m)`);
+    return { status: 'ok', created_id: id, kind: 'cloth', size_m: [w, h], pinned: pinMode, world_pos: [Number(cx.toFixed(2)), Number(cy.toFixed(2)), Number(cz.toFixed(2))] };
+  }
+
+  function stepCloths(dt, nowMs) {
+    if (!propState.cloths.length) return;
+    const tSec = nowMs * 0.001;
+    const subDt = Math.min(0.025, dt);
+    const gY = -9.81 * subDt * subDt;
+    const obs = APP.WORLD_OBSTACLES || [];
+    const rb = APP.ROOM_BOUNDS || { minX: -6.8, maxX: 6.8, minZ: -6.8, maxZ: 6.8 };
+    const robParts = APP.ik?.getBodyPartsWorld?.();
+    const robPts = [];
+    if (robParts) {
+      for (const k of ['head', 'chest', 'hips', 'left_hand', 'right_hand', 'left_knee', 'right_knee']) {
+        if (Array.isArray(robParts[k])) robPts.push({ p: new THREE.Vector3(robParts[k][0], robParts[k][1], robParts[k][2]), r: k === 'chest' || k === 'hips' ? 0.18 : 0.12 });
+      }
+    }
+
+    for (let ci = 0; ci < propState.cloths.length; ci++) {
+      const cl = propState.cloths[ci], pos = cl.pos, prev = cl.prev, pin = cl.pinnedBy;
+      for (let i = 0; i < pos.length; i++) {
+        if (pin[i]) { prev[i].copy(pos[i]); continue; }
+        const p = pos[i], pr = prev[i];
+        const vx = (p.x - pr.x) * 0.985, vy = (p.y - pr.y) * 0.985, vz = (p.z - pr.z) * 0.985;
+        pr.copy(p);
+        const breeze = Math.sin(tSec * 2.2 + i * 0.25) * 0.18 * subDt * subDt;
+        p.x += vx + breeze; p.y += vy + gY; p.z += vz + breeze * 0.5;
+      }
+
+      for (let it = 0; it < 4; it++) {
+        for (let k = 0; k < cl.constraints.length; k++) {
+          const [ia, ib, rest] = cl.constraints[k];
+          const pa = pos[ia], pb = pos[ib], pA = !!pin[ia], pB = !!pin[ib];
+          if (pA && pB) continue;
+          _cV1.subVectors(pb, pa); const d = _cV1.length(); if (d < 1e-6) continue;
+          const diff = (d - rest) / d;
+          if (!pA && !pB) { pa.addScaledVector(_cV1, diff * 0.5); pb.addScaledVector(_cV1, -diff * 0.5); }
+          else if (pA) pb.addScaledVector(_cV1, -diff); else pa.addScaledVector(_cV1, diff);
+        }
+
+        for (let i = 0; i < pos.length; i++) {
+          if (pin[i]) continue;
+          const p = pos[i];
+          if (p.y < 0.012) p.y = 0.012;
+          p.x = THREE.MathUtils.clamp(p.x, rb.minX + 0.02, rb.maxX - 0.02);
+          p.z = THREE.MathUtils.clamp(p.z, rb.minZ + 0.02, rb.maxZ - 0.02);
+          for (let oi = 0; oi < obs.length; oi++) {
+            const T = obs[oi];
+            if (p.x > T.minX - 0.015 && p.x < T.maxX + 0.015 && p.z > T.minZ - 0.015 && p.z < T.maxZ + 0.015 && p.y > (T.bottomY ?? 0) - 0.015 && p.y < T.topY + 0.015) {
+              const dTop = (T.topY + 0.015) - p.y, dL = p.x - (T.minX - 0.015), dR = (T.maxX + 0.015) - p.x, dB = p.z - (T.minZ - 0.015), dF = (T.maxZ + 0.015) - p.z;
+              const m = Math.min(dTop, dL, dR, dB, dF);
+              if (m === dTop) p.y = T.topY + 0.015;
+              else if (m === dL) p.x = T.minX - 0.015; else if (m === dR) p.x = T.maxX + 0.015;
+              else if (m === dB) p.z = T.minZ - 0.015; else p.z = T.maxZ + 0.015;
+            }
+          }
+          for (let ri = 0; ri < robPts.length; ri++) {
+            const rp = robPts[ri]; _cV2.subVectors(p, rp.p); const dSq = _cV2.lengthSq();
+            if (dSq < rp.r * rp.r && dSq > 1e-8) { const d = Math.sqrt(dSq); p.copy(rp.p).addScaledVector(_cV2, rp.r / d); }
+          }
+        }
+      }
+
+      const attr = cl.geo.attributes.position;
+      for (let i = 0; i < pos.length; i++) attr.setXYZ(i, pos[i].x, pos[i].y, pos[i].z);
+      attr.needsUpdate = true;
+      cl.geo.computeVertexNormals();
+    }
+  }
+
+  /* =========================================================================
+     REAL-TIME PROCEDURAL 3D OBJECT BUILDER (ANYTHING COMMANDED)
+     ========================================================================= */
+  function createProceduralObject(spec = {}) {
+    const kind = String(spec.kind || 'compound').toLowerCase();
+    if (kind === 'cloth') return spawnCloth(spec);
+
+    const parts = Array.isArray(spec.parts) && spec.parts.length ? spec.parts : [
+      { shape: 'box', pos: [0, 0, 0], size: [0.2, 0.2, 0.2], color: spec.color || '#38bdf8' }
+    ];
+
+    const root = new THREE.Group();
+    for (const pt of parts.slice(0, 24)) {
+      const sz = Array.isArray(pt.size) ? pt.size : [0.2, 0.2, 0.2];
+      const sx = Math.max(0.02, Number(sz[0]) || 0.2), sy = Math.max(0.02, Number(sz[1]) || sx), szZ = Math.max(0.02, Number(sz[2]) || sx);
+      const shp = String(pt.shape || 'box').toLowerCase();
+      let geo;
+      if (shp.includes('sphere') || shp.includes('ball')) geo = new THREE.SphereGeometry(sx * 0.5, 16, 12);
+      else if (shp.includes('cyl')) geo = new THREE.CylinderGeometry(sx * 0.5, sx * 0.5, sy, 14);
+      else if (shp.includes('cone')) geo = new THREE.ConeGeometry(sx * 0.5, sy, 14);
+      else if (shp.includes('torus') || shp.includes('ring')) geo = new THREE.TorusGeometry(sx * 0.4, Math.max(0.015, sy * 0.2), 10, 20);
+      else geo = new THREE.BoxGeometry(sx, sy, szZ);
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: pt.color || spec.color || '#38bdf8',
+        roughness: Number.isFinite(Number(pt.roughness)) ? Number(pt.roughness) : 0.5,
+        metalness: Number.isFinite(Number(pt.metalness)) ? Number(pt.metalness) : 0.15
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      if (Array.isArray(pt.pos)) mesh.position.set(Number(pt.pos[0]) || 0, Number(pt.pos[1]) || 0, Number(pt.pos[2]) || 0);
+      if (Array.isArray(pt.rot)) mesh.rotation.set(Number(pt.rot[0]) || 0, Number(pt.rot[1]) || 0, Number(pt.rot[2]) || 0);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      root.add(mesh);
+    }
+
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root), center = new THREE.Vector3(), size = new THREE.Vector3();
+    box.getCenter(center); box.getSize(size);
+
+    const reqSize = Number(spec.target_size_m);
+    const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+    if (Number.isFinite(reqSize) && reqSize > 0.04 && reqSize < 6.0) {
+      root.scale.multiplyScalar(reqSize / maxDim);
+      root.updateMatrixWorld(true);
+      box.setFromObject(root); box.getCenter(center); box.getSize(size);
+    }
+    root.position.sub(center);
+
+    const wrapper = new THREE.Group();
+    wrapper.add(root);
+    const uniqueId = nextUniqueId(spec.name || 'creation');
+    const isStatic = spec.is_static === true || Math.max(size.x, size.y, size.z) > 0.95;
+    const preset = {
+      kind: isStatic ? 'furniture' : 'custom_prop',
+      role: isStatic ? 'furniture' : 'graspable',
+      action: spec.suggested_action || 'inspect',
+      twoHanded: !!spec.two_handed
+    };
+    return registerBuiltMeshEntity(uniqueId, wrapper, size, preset, spec.where || 'auto', spec.x, spec.y, spec.z, reqSize);
+  }
+
+  APP.onUpdate((dt, nowMs) => stepCloths(dt, nowMs));
+
   let rescanTimer = null;
   ['gh-repo', 'gh-token'].forEach((id) => {
     const el = document.getElementById(id);
-    if (el) {
-      el.addEventListener('input', () => {
-        clearTimeout(rescanTimer);
-        rescanTimer = setTimeout(() => { propState.scanned = false; scanAssetsFolder(true); }, 550);
-      });
-    }
+    if (el) el.addEventListener('input', () => { clearTimeout(rescanTimer); rescanTimer = setTimeout(() => { propState.scanned = false; scanAssetsFolder(true); }, 550); });
   });
 
   APP.props = {
     scanAssetsFolder,
     listProps: () => propState.catalog.map((c) => c.path),
-    getCatalogDetails: () => propState.catalog.map((c) => ({ name: c.name, path: c.path, kind: c.kind, action: c.preset.action })),
+    getCatalogDetails: () => propState.catalog.map((c) => ({ name: c.name, path: c.path, kind: c.kind, target_size_m: c.preset.targetSize, action: c.preset.action })),
     getDiagnostics: () => ({ repo: resolveRepoSlug(), source: propState.lastSource, count: propState.catalog.length, files: propState.catalog.map((c) => c.path) }),
-    spawnObject
+    spawnObject,
+    spawnCloth,
+    createProceduralObject
   };
 
   scanAssetsFolder();

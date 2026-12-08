@@ -1,6 +1,6 @@
 /* ======================================================================
- * fbx.txt — GitHub & Quest-Browser *.fbx Discovery, Locomotion/Physics
- *   Rational-First Guard, Overlay Track Loader & Choreography Guide
+ * fbx.txt — Strict GitHub *.fbx Discovery, Rational-First Guard,
+ *   Non-Looping Default & Choreography Guide
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -8,30 +8,24 @@
   if (!THREE || !APP.fbxLoader) return;
 
   const fbxState = {
-    catalog: [],          // [{ name, path, url, rawUrl, tags }]
-    clipCache: new Map(), // path -> { duration, frames, summary, motion_guide }
+    catalog: [],
+    clipCache: new Map(),
     spawned: [],
     scanned: false,
     scanPromise: null,
     lastSource: 'none'
   };
 
-  // Note: 'walk' & 'turn' intentionally excluded so locomotion uses real walk_to / turn_to!
   const INTENT_SYNONYMS = {
-    grab:    ['grab', 'grabbing', 'pickup', 'pick', 'picking', 'take', 'taking', 'grasp', 'reach', 'reaching', 'catch', 'hold', 'lift', 'lifting'],
     wave:    ['wave', 'waving', 'hello', 'hi', 'greet', 'greeting', 'salute', 'bye', 'goodbye', 'welcome'],
-    kick:    ['kick', 'kicking', 'foot', 'punt', 'soccer', 'karate'],
+    kick:    ['kick', 'kicking', 'punt', 'soccer', 'karate'],
     dance:   ['dance', 'dancing', 'boogie', 'groove', 'party', 'salsa', 'hiphop', 'macarena', 'gangnam', 'flair', 'twist', 'samba', 'moonwalk', 'silly', 'breakdance', 'shuffle'],
-    jump:    ['jump', 'jumping', 'cheer', 'cheering', 'celebrate', 'victory', 'happy', 'excited', 'joy', 'clap', 'clapping', 'yay', 'win'],
-    bow:     ['bow', 'bowing', 'nod', 'agree', 'polite', 'thank', 'thanks', 'respect'],
-    throw:   ['throw', 'throwing', 'toss', 'tossing', 'pitch', 'fling'],
-    push:    ['push', 'pushing', 'shove', 'poke', 'hit', 'punch', 'punching', 'box', 'boxing', 'fight', 'tap'],
-    sit:     ['sit', 'sitting', 'crouch', 'crouching', 'squat', 'kneel'],
-    hang:    ['hang', 'hanging', 'swing', 'pullup', 'pull_up', 'chinup', 'bar'],
-    guitar:  ['guitar', 'play', 'strum', 'strumming', 'music', 'rock', 'band'],
-    point:   ['point', 'pointing', 'show', 'indicate'],
-    stretch: ['stretch', 'stretching', 'yawn', 'warmup', 'shrug', 'think', 'thinking', 'bored', 'look', 'inspect', 'flex'],
-    idle:    ['idle', 'stand', 'standing', 'breathing', 'look', 'looking', 'wait', 'waiting']
+    jump:    ['jump', 'jumping', 'cheer', 'cheering', 'celebrate', 'victory', 'happy', 'excited', 'joy', 'clap', 'clapping'],
+    bow:     ['bow', 'bowing', 'nod', 'polite', 'thank', 'thanks'],
+    push:    ['punch', 'punching', 'box', 'boxing', 'fight'],
+    hang:    ['hang', 'hanging', 'pullup', 'pull_up', 'chinup'],
+    guitar:  ['guitar', 'strum', 'strumming'],
+    stretch: ['stretch', 'stretching', 'yawn', 'warmup', 'shrug', 'flex']
   };
 
   function inferTags(filename) {
@@ -39,7 +33,7 @@
     const tokens = base.split(/[^a-z0-9]+/).filter(Boolean);
     const tags = new Set(tokens);
     for (const [group, words] of Object.entries(INTENT_SYNONYMS)) {
-      if (words.some((w) => base.includes(w))) {
+      if (tokens.some((t) => words.includes(t)) || words.some((w) => w.length >= 4 && base.includes(w))) {
         tags.add(group);
         words.forEach((w) => tags.add(w));
       }
@@ -51,29 +45,19 @@
     const href = location.href.split('#')[0].split('?')[0];
     if (href.endsWith('/')) return href;
     const lastSeg = href.slice(href.lastIndexOf('/') + 1);
-    if (lastSeg.includes('.')) return href.slice(0, href.lastIndexOf('/') + 1);
-    return href + '/';
+    return lastSeg.includes('.') ? href.slice(0, href.lastIndexOf('/') + 1) : href + '/';
   }
-
   function encodeRelPath(relPath) {
     const clean = String(relPath).replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
     try { return new URL(clean, getBaseHref()).href; } catch (_) { return './' + clean; }
   }
-
   function resolveRepoSlug() {
     const cfg = APP.getConfig ? APP.getConfig() : {};
-    let repo = String(cfg.ghRepo || '')
-      .replace(/^https?:\/\/github\.com\//i, '')
-      .replace(/\.git$/i, '')
-      .replace(/\/+$/, '')
-      .trim();
-
+    let repo = String(cfg.ghRepo || '').replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '').trim();
     if (!repo && location.hostname.endsWith('.github.io')) {
-      const owner = location.hostname.split('.')[0];
-      const segs = location.pathname.split('/').filter(Boolean);
+      const owner = location.hostname.split('.')[0], segs = location.pathname.split('/').filter(Boolean);
       const first = segs[0] && !segs[0].includes('.') ? segs[0] : '';
-      if (owner && first) repo = `${owner}/${first}`;
-      else if (owner) repo = `${owner}/${owner}.github.io`;
+      repo = (owner && first) ? `${owner}/${first}` : (owner ? `${owner}/${owner}.github.io` : '');
     }
     return repo;
   }
@@ -83,15 +67,8 @@
     if (!/\.fbx$/i.test(normPath)) return;
     if (found.some((f) => f.path.toLowerCase() === normPath.toLowerCase())) return;
     const name = normPath.split('/').pop();
-    const encodedParts = normPath.split('/').map(encodeURIComponent).join('/');
-    const rawUrl = repo ? `https://raw.githubusercontent.com/${repo}/${branch}/${encodedParts}` : null;
-    found.push({
-      name,
-      path: normPath,
-      url: encodeRelPath(normPath),
-      rawUrl,
-      tags: inferTags(name)
-    });
+    const rawUrl = repo ? `https://raw.githubusercontent.com/${repo}/${branch}/${normPath.split('/').map(encodeURIComponent).join('/')}` : null;
+    found.push({ name, path: normPath, url: encodeRelPath(normPath), rawUrl, tags: inferTags(name) });
   }
 
   async function scanViaGitTree(repo, headers, found) {
@@ -101,11 +78,7 @@
         if (!res.ok) continue;
         const data = await res.json();
         if (!Array.isArray(data?.tree)) continue;
-        for (const item of data.tree) {
-          if (item.type === 'blob' && /\.fbx$/i.test(item.path)) {
-            addEntry(found, item.path, repo, ref === 'HEAD' ? 'main' : ref);
-          }
-        }
+        for (const item of data.tree) if (item.type === 'blob' && /\.fbx$/i.test(item.path)) addEntry(found, item.path, repo, ref === 'HEAD' ? 'main' : ref);
         return true;
       } catch (_) {}
     }
@@ -115,26 +88,21 @@
   async function listGitHubDir(repo, dirPath, headers, found, depth = 0) {
     if (depth > 2) return;
     try {
-      const apiPath = dirPath ? `/${dirPath}` : '';
-      const res = await fetch(`https://api.github.com/repos/${repo}/contents${apiPath}`, { headers, cache: 'no-store' });
+      const res = await fetch(`https://api.github.com/repos/${repo}/contents${dirPath ? '/' + dirPath : ''}`, { headers, cache: 'no-store' });
       if (!res.ok) return;
       const items = await res.json();
       if (!Array.isArray(items)) return;
       for (const item of items) {
         if (item.type === 'file' && /\.fbx$/i.test(item.name)) {
           addEntry(found, item.path, repo, 'HEAD');
-          const last = found[found.length - 1];
-          if (last && item.download_url) last.rawUrl = item.download_url;
-        } else if (item.type === 'dir' && depth < 2) {
-          await listGitHubDir(repo, item.path, headers, found, depth + 1);
-        }
+          if (item.download_url) found[found.length - 1].rawUrl = item.download_url;
+        } else if (item.type === 'dir' && depth < 2) await listGitHubDir(repo, item.path, headers, found, depth + 1);
       }
     } catch (_) {}
   }
 
   async function scanViaStaticManifests(repo, found) {
-    const manifestUrls = ['animations/index.json', 'animations.json', 'assets/index.json', 'assets/animations.json'];
-    for (const rel of manifestUrls) {
+    for (const rel of ['animations/index.json', 'animations.json', 'assets/index.json', 'assets/animations.json']) {
       try {
         const res = await fetch(encodeRelPath(rel), { cache: 'no-store' });
         if (!res.ok) continue;
@@ -153,26 +121,15 @@
   async function probeCommonFiles(repo, found) {
     const dirs = ['animations', 'assets'];
     const names = [
-      'wave.fbx', 'Waving.fbx', 'grab.fbx', 'Grabbing.fbx', 'pickup.fbx', 'Picking Up.fbx',
-      'dance.fbx', 'Dancing.fbx', 'Hip Hop Dancing.fbx', 'Silly Dancing.fbx',
+      'wave.fbx', 'Waving.fbx', 'dance.fbx', 'Dancing.fbx', 'Hip Hop Dancing.fbx', 'Silly Dancing.fbx',
       'kick.fbx', 'Kicking.fbx', 'jump.fbx', 'Jumping.fbx', 'bow.fbx', 'Bowing.fbx',
-      'idle.fbx', 'Idle.fbx', 'throw.fbx', 'Throw.fbx', 'punch.fbx', 'Punching.fbx',
-      'point.fbx', 'Pointing.fbx', 'sit.fbx', 'Sitting.fbx', 'clap.fbx', 'Clapping.fbx',
-      'Excited.fbx', 'Greeting.fbx', 'Standing Greeting.fbx', 'Victory.fbx', 'Stretch.fbx',
-      'Hanging Idle.fbx', 'Hang.fbx', 'Guitar Playing.fbx', 'Playing Guitar.fbx'
+      'clap.fbx', 'Clapping.fbx', 'Excited.fbx', 'Greeting.fbx', 'Standing Greeting.fbx',
+      'Victory.fbx', 'Stretch.fbx', 'Hanging Idle.fbx', 'Hang.fbx', 'Guitar Playing.fbx'
     ];
-    const checks = [];
-    for (const d of dirs) {
-      for (const n of names) {
-        const p = `${d}/${n}`;
-        checks.push(
-          fetch(encodeRelPath(p), { method: 'HEAD', cache: 'no-store' })
-            .then((r) => { if (r.ok) addEntry(found, p, repo); })
-            .catch(() => {})
-        );
-      }
-    }
-    await Promise.all(checks);
+    await Promise.all(dirs.flatMap((d) => names.map((n) =>
+      fetch(encodeRelPath(`${d}/${n}`), { method: 'HEAD', cache: 'no-store' })
+        .then((r) => { if (r.ok) addEntry(found, `${d}/${n}`, repo); }).catch(() => {})
+    )));
   }
 
   function updateFbxStatusUI(count, sourceLabel) {
@@ -180,7 +137,7 @@
     if (statusEl) {
       statusEl.textContent = count
         ? `Loaded ./fbx.txt (${count} FBX via ${sourceLabel})`
-        : 'Loaded ./fbx.txt (0 FBX found — AI will improvise)';
+        : 'Loaded ./fbx.txt (0 FBX found — IK active)';
       statusEl.className = count ? 'ok' : 'warn';
     }
   }
@@ -188,21 +145,15 @@
   async function scanAssetsFolder(force = false) {
     if (fbxState.scanPromise) return fbxState.scanPromise;
     if (fbxState.scanned && !force && fbxState.catalog.length > 0) return fbxState.catalog;
-
     fbxState.scanPromise = (async () => {
-      const cfg = APP.getConfig ? APP.getConfig() : {};
-      const repo = resolveRepoSlug();
-      const found = [];
+      const cfg = APP.getConfig ? APP.getConfig() : {}, repo = resolveRepoSlug(), found = [];
       let sourceLabel = 'none';
-
       try {
         if (repo && repo.includes('/')) {
           const headers = { Accept: 'application/vnd.github+json' };
           if (cfg.ghToken) headers.Authorization = `Bearer ${cfg.ghToken}`;
-
           const treeOk = await scanViaGitTree(repo, headers, found);
           if (found.length) sourceLabel = 'GitHub Tree';
-
           if (!treeOk || !found.length) {
             for (const dir of ['animations', 'Animations', 'assets', 'Assets', 'fbx', '']) {
               await listGitHubDir(repo, dir, headers, found, 0);
@@ -211,27 +162,14 @@
             if (found.length && sourceLabel === 'none') sourceLabel = 'GitHub Contents';
           }
         }
-
-        if (!found.length) {
-          const manifestOk = await scanViaStaticManifests(repo, found);
-          if (manifestOk && found.length) sourceLabel = 'manifest';
-        }
-
-        if (!found.length) {
-          await probeCommonFiles(repo, found);
-          if (found.length) sourceLabel = 'direct probe';
-        }
+        if (!found.length) { const mOk = await scanViaStaticManifests(repo, found); if (mOk && found.length) sourceLabel = 'manifest'; }
+        if (!found.length) { await probeCommonFiles(repo, found); if (found.length) sourceLabel = 'direct probe'; }
       } finally {
-        fbxState.catalog = found;
-        fbxState.scanned = true;
-        fbxState.scanPromise = null;
-        fbxState.lastSource = sourceLabel;
+        fbxState.catalog = found; fbxState.scanned = true; fbxState.scanPromise = null; fbxState.lastSource = sourceLabel;
         updateFbxStatusUI(found.length, sourceLabel);
-        console.log(`[fbx.txt] Repo="${repo}" source="${sourceLabel}" found ${found.length} FBX:`, found.map((f) => f.path));
       }
       return found;
     })();
-
     return fbxState.scanPromise;
   }
 
@@ -241,7 +179,7 @@
     const qTokens = q.split(/[^a-z0-9]+/).filter(Boolean);
     const expanded = new Set(qTokens);
     for (const [group, words] of Object.entries(INTENT_SYNONYMS)) {
-      if (words.some((w) => q.includes(w)) || q.includes(group)) {
+      if (qTokens.some((qt) => words.includes(qt) || qt === group)) {
         expanded.add(group);
         words.forEach((w) => expanded.add(w));
       }
@@ -252,109 +190,63 @@
       let score = 0;
       const base = entry.name.toLowerCase().replace(/\.fbx$/i, '');
       const pathLow = entry.path.toLowerCase();
-      if (q === pathLow || q === entry.name.toLowerCase() || q === base) score += 16;
-      else if (q.includes(base) || base.includes(q)) score += 8;
+      if (q === pathLow || q === entry.name.toLowerCase() || q === base) score += 20;
+      else if (q.length >= 4 && (q.includes(base) || base.includes(q))) score += 8;
 
       for (const tag of entry.tags) {
-        if (expanded.has(tag)) score += 2;
-        if (qTokens.includes(tag)) score += 3;
-        else if (qTokens.some((qt) => qt.length >= 3 && (tag.includes(qt) || qt.includes(tag)))) score += 1.5;
+        if (qTokens.includes(tag)) score += 4;
+        else if (expanded.has(tag)) score += 2;
       }
       if (score > bestScore) { bestScore = score; best = entry; }
     }
-    return bestScore >= 1.5 ? best : null;
+    return bestScore >= 4 ? best : null;
   }
 
-  function canonBone(name) {
-    return String(name || '').toLowerCase().replace(/^mixamorig[:_]?/, '').replace(/[^a-z0-9]/g, '');
-  }
+  function canonBone(name) { return String(name || '').toLowerCase().replace(/^mixamorig[:_]?/, '').replace(/[^a-z0-9]/g, ''); }
 
   function extractInspirationTracks(fbxObj, clip) {
     const bones = {};
-    fbxObj.traverse((n) => {
-      if (n.isBone || n.type === 'Bone') {
-        const k = canonBone(n.name);
-        if (!bones[k]) bones[k] = n;
-      }
-    });
+    fbxObj.traverse((n) => { if (n.isBone || n.type === 'Bone') { const k = canonBone(n.name); if (!bones[k]) bones[k] = n; } });
 
     const mixer = new THREE.AnimationMixer(fbxObj);
-    mixer.clipAction(clip).play();
-    mixer.setTime(0);
-    fbxObj.updateMatrixWorld(true);
+    mixer.clipAction(clip).play(); mixer.setTime(0); fbxObj.updateMatrixWorld(true);
 
-    const box = new THREE.Box3().setFromObject(fbxObj);
-    const size = new THREE.Vector3();
+    const box = new THREE.Box3().setFromObject(fbxObj), size = new THREE.Vector3();
     let minY = 0, spanY = 0;
-    if (!box.isEmpty()) {
-      box.getSize(size);
-      spanY = size.y;
-      minY = box.min.y;
-    }
+    if (!box.isEmpty()) { box.getSize(size); spanY = size.y; minY = box.min.y; }
     if (spanY <= 0.05) {
-      let bMinY = Infinity, bMaxY = -Infinity;
-      const tmp = new THREE.Vector3();
-      fbxObj.traverse((n) => {
-        if (n.isBone || n.type === 'Bone') {
-          n.getWorldPosition(tmp);
-          if (tmp.y < bMinY) bMinY = tmp.y;
-          if (tmp.y > bMaxY) bMaxY = tmp.y;
-        }
-      });
-      if (Number.isFinite(bMinY) && bMaxY > bMinY) { spanY = bMaxY - bMinY; minY = bMinY; }
-      else { spanY = 165; minY = 0; }
+      let bMinY = Infinity, bMaxY = -Infinity; const tmp = new THREE.Vector3();
+      fbxObj.traverse((n) => { if (n.isBone || n.type === 'Bone') { n.getWorldPosition(tmp); if (tmp.y < bMinY) bMinY = tmp.y; if (tmp.y > bMaxY) bMaxY = tmp.y; } });
+      if (Number.isFinite(bMinY) && bMaxY > bMinY) { spanY = bMaxY - bMinY; minY = bMinY; } else { spanY = 165; minY = 0; }
     }
 
     const scale = spanY > 0.05 ? (1.65 / spanY) : 0.01;
-    fbxObj.scale.multiplyScalar(scale);
-    fbxObj.position.y -= minY * scale;
-    fbxObj.updateMatrixWorld(true);
+    fbxObj.scale.multiplyScalar(scale); fbxObj.position.y -= minY * scale; fbxObj.updateMatrixWorld(true);
 
     const vLSh = new THREE.Vector3(), vRSh = new THREE.Vector3();
     let rotSin = 0, rotCos = 1;
-    const bLSh = bones.leftarm || bones.leftshoulder;
-    const bRSh = bones.rightarm || bones.rightshoulder;
+    const bLSh = bones.leftarm || bones.leftshoulder, bRSh = bones.rightarm || bones.rightshoulder;
     if (bLSh && bRSh) {
-      bLSh.getWorldPosition(vLSh);
-      bRSh.getWorldPosition(vRSh);
-      const sx = vLSh.x - vRSh.x, sz = vLSh.z - vRSh.z;
-      const len = Math.hypot(sx, sz);
-      if (len > 0.04) {
-        rotCos = sx / len;
-        rotSin = sz / len;
-      }
+      bLSh.getWorldPosition(vLSh); bRSh.getWorldPosition(vRSh);
+      const sx = vLSh.x - vRSh.x, sz = vLSh.z - vRSh.z, len = Math.hypot(sx, sz);
+      if (len > 0.04) { rotCos = sx / len; rotSin = sz / len; }
     }
     const rotX = (dx, dz) => dx * rotCos + dz * rotSin;
     const rotZ = (dx, dz) => -dx * rotSin + dz * rotCos;
-    const dirToLocal = (v) => [
-      Number(rotX(v.x, v.z).toFixed(3)),
-      Number(v.y.toFixed(3)),
-      Number(rotZ(v.x, v.z).toFixed(3))
-    ];
+    const dirToLocal = (v) => [Number(rotX(v.x, v.z).toFixed(3)), Number(v.y.toFixed(3)), Number(rotZ(v.x, v.z).toFixed(3))];
 
-    const duration = Math.max(0.25, Math.min(9.0, clip.duration || 1.5));
-    const step = 0.05;
-    const frames = [];
-    const vHips = new THREE.Vector3(), vSpine = new THREE.Vector3();
-    const vLShFrame = new THREE.Vector3(), vRShFrame = new THREE.Vector3();
-    const vLHand = new THREE.Vector3(), vRHand = new THREE.Vector3();
-    const vLFore = new THREE.Vector3(), vRFore = new THREE.Vector3();
-    const vLIdx = new THREE.Vector3(), vLPky = new THREE.Vector3();
-    const vRIdx = new THREE.Vector3(), vRPky = new THREE.Vector3();
-    const vLFoot = new THREE.Vector3(), vRFoot = new THREE.Vector3();
-    const vHead = new THREE.Vector3(), vHeadFwd = new THREE.Vector3();
+    const duration = Math.max(0.25, Math.min(8.0, clip.duration || 1.5)), step = 0.05, frames = [];
+    const vHips = new THREE.Vector3(), vSpine = new THREE.Vector3(), vLShF = new THREE.Vector3(), vRShF = new THREE.Vector3();
+    const vLHand = new THREE.Vector3(), vRHand = new THREE.Vector3(), vLFore = new THREE.Vector3(), vRFore = new THREE.Vector3();
+    const vLIdx = new THREE.Vector3(), vLPky = new THREE.Vector3(), vRIdx = new THREE.Vector3(), vRPky = new THREE.Vector3();
+    const vLFoot = new THREE.Vector3(), vRFoot = new THREE.Vector3(), vHead = new THREE.Vector3(), vHeadFwd = new THREE.Vector3();
     const qTmp = new THREE.Quaternion();
-    let restHipsY = 0.94, restFootY = 0.08, originHipsX = 0, originHipsZ = 0;
-    let peakLHandY = 0, peakRHandY = 0, maxCrouch = 0, maxTwist = 0, maxLeanF = 0;
+    let restHipsY = 0.94, restFootY = 0.08, originHipsX = 0, originHipsZ = 0, peakLHandY = 0, peakRHandY = 0, maxCrouch = 0, maxTwist = 0;
 
     for (let t = 0; t <= duration + 1e-4; t += step) {
-      mixer.setTime(Math.min(t, duration));
-      fbxObj.updateMatrixWorld(true);
-
+      mixer.setTime(Math.min(t, duration)); fbxObj.updateMatrixWorld(true);
       if (bones.hips) bones.hips.getWorldPosition(vHips); else vHips.set(0, 0.94, 0);
-      if (bones.spine2 || bones.spine1 || bones.spine) (bones.spine2 || bones.spine1 || bones.spine).getWorldPosition(vSpine);
-      else vSpine.set(vHips.x, vHips.y + 0.41, vHips.z);
-
+      if (bones.spine2 || bones.spine1 || bones.spine) (bones.spine2 || bones.spine1 || bones.spine).getWorldPosition(vSpine); else vSpine.set(vHips.x, vHips.y + 0.41, vHips.z);
       if (bones.lefthand) bones.lefthand.getWorldPosition(vLHand); else vLHand.set(vHips.x + 0.24, 0.94, vHips.z + 0.12);
       if (bones.righthand) bones.righthand.getWorldPosition(vRHand); else vRHand.set(vHips.x - 0.24, 0.94, vHips.z + 0.12);
       if (bones.leftforearm) bones.leftforearm.getWorldPosition(vLFore); else vLFore.copy(vLHand).add(new THREE.Vector3(0, 0.2, 0));
@@ -362,138 +254,77 @@
       if (bones.leftfoot) bones.leftfoot.getWorldPosition(vLFoot); else vLFoot.set(vHips.x + 0.12, 0.08, vHips.z);
       if (bones.rightfoot) bones.rightfoot.getWorldPosition(vRFoot); else vRFoot.set(vHips.x - 0.12, 0.08, vHips.z);
 
-      if (t === 0) {
-        restHipsY = Math.max(0.5, vHips.y);
-        restFootY = THREE.MathUtils.clamp(Math.min(vLFoot.y, vRFoot.y), 0.02, 0.14);
-        originHipsX = vHips.x;
-        originHipsZ = vHips.z;
-      }
-
-      const rawHipDX = rotX(vHips.x - originHipsX, vHips.z - originHipsZ);
-      const rawHipDZ = rotZ(vHips.x - originHipsX, vHips.z - originHipsZ);
-      const clampedHipX = THREE.MathUtils.clamp(rawHipDX, -0.25, 0.25);
-      const clampedHipZ = THREE.MathUtils.clamp(rawHipDZ, -0.22, 0.28);
-
-      const sdx = rotX(vSpine.x - vHips.x, vSpine.z - vHips.z);
-      const sdy = Math.max(0.15, vSpine.y - vHips.y);
-      const sdz = rotZ(vSpine.x - vHips.x, vSpine.z - vHips.z);
-      const leanF = THREE.MathUtils.clamp(Math.atan2(sdz, sdy), -0.35, 0.60);
-      const leanS = THREE.MathUtils.clamp(-Math.atan2(sdx, sdy), -0.35, 0.35);
+      if (t === 0) { restHipsY = Math.max(0.5, vHips.y); restFootY = THREE.MathUtils.clamp(Math.min(vLFoot.y, vRFoot.y), 0.02, 0.14); originHipsX = vHips.x; originHipsZ = vHips.z; }
+      const clampedHipX = THREE.MathUtils.clamp(rotX(vHips.x - originHipsX, vHips.z - originHipsZ), -0.25, 0.25);
+      const clampedHipZ = THREE.MathUtils.clamp(rotZ(vHips.x - originHipsX, vHips.z - originHipsZ), -0.22, 0.28);
+      const sdx = rotX(vSpine.x - vHips.x, vSpine.z - vHips.z), sdy = Math.max(0.15, vSpine.y - vHips.y), sdz = rotZ(vSpine.x - vHips.x, vSpine.z - vHips.z);
+      const leanF = THREE.MathUtils.clamp(Math.atan2(sdz, sdy), -0.35, 0.60), leanS = THREE.MathUtils.clamp(-Math.atan2(sdx, sdy), -0.35, 0.35);
       const crouch = THREE.MathUtils.clamp(restHipsY - vHips.y, -0.04, 0.45);
       if (crouch > maxCrouch) maxCrouch = crouch;
-      if (Math.abs(leanF) > maxLeanF) maxLeanF = Math.abs(leanF);
 
       let twist = 0;
       if (bLSh && bRSh) {
-        bLSh.getWorldPosition(vLShFrame); bRSh.getWorldPosition(vRShFrame);
-        const lx = rotX(vLShFrame.x - vRShFrame.x, vLShFrame.z - vRShFrame.z);
-        const lz = rotZ(vLShFrame.x - vRShFrame.x, vLShFrame.z - vRShFrame.z);
-        if (Math.hypot(lx, lz) > 0.05) twist = THREE.MathUtils.clamp(Math.atan2(-lz, lx), -0.65, 0.65);
+        bLSh.getWorldPosition(vLShF); bRSh.getWorldPosition(vRShF);
+        const lx = rotX(vLShF.x - vRShF.x, vLShF.z - vRShF.z), lz = rotZ(vLShF.x - vRShF.x, vLShF.z - vRShF.z);
+        if (Math.hypot(lx, lz) > 0.05) twist = THREE.MathUtils.clamp(Math.atan2(-lz, lx), -0.55, 0.55);
       }
       if (Math.abs(twist) > maxTwist) maxTwist = Math.abs(twist);
 
       let headYaw = 0, headPitch = 0;
       if (bones.head) {
-        bones.head.getWorldQuaternion(qTmp);
-        vHeadFwd.set(0, 0, 1).applyQuaternion(qTmp).normalize();
+        bones.head.getWorldQuaternion(qTmp); vHeadFwd.set(0, 0, 1).applyQuaternion(qTmp).normalize();
         const hx = rotX(vHeadFwd.x, vHeadFwd.z), hz = rotZ(vHeadFwd.x, vHeadFwd.z);
         headYaw = THREE.MathUtils.clamp(Math.atan2(hx, Math.max(0.05, hz)) - twist * 0.5, -0.65, 0.65);
         headPitch = THREE.MathUtils.clamp(-Math.asin(THREE.MathUtils.clamp(vHeadFwd.y, -0.8, 0.8)), -0.40, 0.45);
       }
 
       const extractHandOrient = (side) => {
-        const hPos = side === 'left' ? vLHand : vRHand;
-        const fPos = side === 'left' ? vLFore : vRFore;
+        const hPos = side === 'left' ? vLHand : vRHand, fPos = side === 'left' ? vLFore : vRFore;
         const idxB = bones[`${side}handindex1`], pkyB = bones[`${side}handpinky1`], midB = bones[`${side}handmiddle1`];
         const fwd = new THREE.Vector3().subVectors(hPos, fPos);
         if (midB) { midB.getWorldPosition(vHead); fwd.subVectors(vHead, hPos); }
-        if (fwd.lengthSq() < 1e-6) fwd.set(0, -0.5, 0.86);
-        fwd.normalize();
+        if (fwd.lengthSq() < 1e-6) fwd.set(0, -0.5, 0.86); fwd.normalize();
         let palm = new THREE.Vector3(side === 'left' ? -1 : 1, 0, 0);
         if (idxB && pkyB) {
           const iV = side === 'left' ? vLIdx : vRIdx, pV = side === 'left' ? vLPky : vRPky;
           idxB.getWorldPosition(iV); pkyB.getWorldPosition(pV);
-          const across = pV.clone().sub(iV).normalize();
-          const dorsal = new THREE.Vector3().crossVectors(fwd, across).normalize();
+          const dorsal = new THREE.Vector3().crossVectors(fwd, pV.clone().sub(iV).normalize()).normalize();
           if (dorsal.y < 0) dorsal.negate();
           if (dorsal.lengthSq() > 1e-5) palm.copy(dorsal).negate();
         }
         return { fwd: dirToLocal(fwd), palm: dirToLocal(palm) };
       };
-      const lOrient = extractHandOrient('left');
-      const rOrient = extractHandOrient('right');
+      const lOrient = extractHandOrient('left'), rOrient = extractHandOrient('right');
 
       const toLocal = (v, isLeft) => {
-        const lx = THREE.MathUtils.clamp(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX, -0.62, 0.62);
+        const lx = THREE.MathUtils.clamp(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX, -0.60, 0.60);
         const ly = THREE.MathUtils.clamp(v.y, 0.14, 2.05);
-        const lz = THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.38, 0.65);
-        if (isLeft && ly > peakLHandY) peakLHandY = ly;
-        if (!isLeft && ly > peakRHandY) peakRHandY = ly;
+        const lz = THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.25, 0.62);
+        if (isLeft && ly > peakLHandY) peakLHandY = ly; if (!isLeft && ly > peakRHandY) peakRHandY = ly;
         return [Number(lx.toFixed(3)), Number(ly.toFixed(3)), Number(lz.toFixed(3))];
       };
       const toFoot = (v, side) => {
         let fx = THREE.MathUtils.clamp(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX, -0.45, 0.45);
-        if (side === 'left' && fx < 0.095) fx = 0.095;
-        if (side === 'right' && fx > -0.095) fx = -0.095;
-        return [
-          Number(fx.toFixed(3)),
-          Number(Math.max(0, v.y - restFootY).toFixed(3)),
-          Number(THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.45, 0.52).toFixed(3))
-        ];
+        if (side === 'left' && fx < 0.095) fx = 0.095; if (side === 'right' && fx > -0.095) fx = -0.095;
+        return [Number(fx.toFixed(3)), Number(Math.max(0, v.y - restFootY).toFixed(3)), Number(THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.45, 0.52).toFixed(3))];
       };
 
       frames.push({
-        t: Number(t.toFixed(3)),
-        crouch: Number(crouch.toFixed(3)),
-        leanF: Number(leanF.toFixed(3)),
-        leanS: Number(leanS.toFixed(3)),
-        twist: Number(twist.toFixed(3)),
-        headYaw: Number(headYaw.toFixed(3)),
-        headPitch: Number(headPitch.toFixed(3)),
-        hipX: Number(clampedHipX.toFixed(3)),
-        hipZ: Number(clampedHipZ.toFixed(3)),
-        lArm: toLocal(vLHand, true),
-        rArm: toLocal(vRHand, false),
-        lFwd: lOrient.fwd,
-        lPalm: lOrient.palm,
-        rFwd: rOrient.fwd,
-        rPalm: rOrient.palm,
-        lFoot: toFoot(vLFoot, 'left'),
-        rFoot: toFoot(vRFoot, 'right')
+        t: Number(t.toFixed(3)), crouch: Number(crouch.toFixed(3)), leanF: Number(leanF.toFixed(3)), leanS: Number(leanS.toFixed(3)),
+        twist: Number(twist.toFixed(3)), headYaw: Number(headYaw.toFixed(3)), headPitch: Number(headPitch.toFixed(3)),
+        hipX: Number(clampedHipX.toFixed(3)), hipZ: Number(clampedHipZ.toFixed(3)),
+        lArm: toLocal(vLHand, true), rArm: toLocal(vRHand, false),
+        lFwd: lOrient.fwd, lPalm: lOrient.palm, rFwd: rOrient.fwd, rPalm: rOrient.palm,
+        lFoot: toFoot(vLFoot, 'left'), rFoot: toFoot(vRFoot, 'right')
       });
     }
 
-    const guideIndices = [0, Math.floor(frames.length * 0.25), Math.floor(frames.length * 0.5), Math.floor(frames.length * 0.75), frames.length - 1]
-      .filter((i, idx, arr) => i >= 0 && i < frames.length && arr.indexOf(i) === idx);
-    const motion_guide = guideIndices.map((i) => ({
-      t: frames[i].t,
-      crouch: frames[i].crouch,
-      twist: frames[i].twist,
-      lArm: frames[i].lArm,
-      rArm: frames[i].rArm
-    }));
-
-    const dominantSide = Math.abs(peakLHandY - peakRHandY) < 0.14 ? 'bilateral' : (peakLHandY > peakRHandY ? 'left_led' : 'right_led');
-    const energyNotes = [];
-    if (Math.max(peakLHandY, peakRHandY) > 1.48) energyNotes.push('high overhead arm arcs');
-    if (maxTwist > 0.25) energyNotes.push('expressive torso twist');
-    if (maxCrouch > 0.12) energyNotes.push('dynamic knee dip');
-    if (maxLeanF > 0.25) energyNotes.push('forward torso lean');
-    if (!energyNotes.length) energyNotes.push('balanced mid-level posture');
-
+    const guideIndices = [0, Math.floor(frames.length * 0.33), Math.floor(frames.length * 0.66), frames.length - 1].filter((i, idx, arr) => i >= 0 && i < frames.length && arr.indexOf(i) === idx);
     APP.disposeObject3D?.(fbxObj);
     return {
-      duration,
-      frames,
-      motion_guide,
-      summary: {
-        peak_left_hand_y: Number(peakLHandY.toFixed(2)),
-        peak_right_hand_y: Number(peakRHandY.toFixed(2)),
-        max_crouch_m: Number(maxCrouch.toFixed(2)),
-        max_twist_rad: Number(maxTwist.toFixed(2)),
-        symmetry: dominantSide,
-        choreography_style: energyNotes.join(', ')
-      }
+      duration, frames,
+      motion_guide: guideIndices.map((i) => ({ t: frames[i].t, crouch: frames[i].crouch, twist: frames[i].twist, lArm: frames[i].lArm, rArm: frames[i].rArm })),
+      summary: { peak_left_hand_y: Number(peakLHandY.toFixed(2)), peak_right_hand_y: Number(peakRHandY.toFixed(2)), max_crouch_m: Number(maxCrouch.toFixed(2)), max_twist_rad: Number(maxTwist.toFixed(2)) }
     };
   }
 
@@ -501,9 +332,7 @@
     let lastErr = null;
     for (const url of urls) {
       if (!url) continue;
-      try {
-        return await new Promise((resolve, reject) => APP.fbxLoader.load(url, resolve, undefined, reject));
-      } catch (e) { lastErr = e; }
+      try { return await new Promise((resolve, reject) => APP.fbxLoader.load(url, resolve, undefined, reject)); } catch (e) { lastErr = e; }
     }
     throw lastErr || new Error('Failed to load FBX');
   }
@@ -526,69 +355,36 @@
       match = { name: cleanName, path: `animations/${cleanName}`, url: encodeRelPath(`animations/${cleanName}`), rawUrl: null, tags: inferTags(cleanName) };
     }
     if (!match) return null;
-    try {
-      const tracks = await loadAnimationEntry(match);
-      return { match, tracks };
-    } catch (_) {
-      return null;
-    }
+    try { return { match, tracks: await loadAnimationEntry(match) }; } catch (_) { return null; }
   }
 
   async function playAsInspiration(intent, goalSpec = {}) {
     const low = String(intent || '').toLowerCase();
 
-    // Rational-Logic-First Guard 1: NEVER hijack turning with static FBX!
     if (/(turn|pivot|spin_around|180)/i.test(low) && !/dance/i.test(low)) {
       const target = low.includes('left') ? 'left' : low.includes('right') ? 'right' : low.includes('teacher') ? 'teacher' : 'around';
-      if (APP.ik?.turnTo) {
-        const res = APP.ik.turnTo(target);
-        return Object.assign({}, res, { note: 'Executed real physical body turn instead of static FBX.' });
-      }
+      if (APP.ik?.turnTo) return Object.assign({}, APP.ik.turnTo(target), { note: 'Executed real physical turn.' });
     }
-
-    // Rational-Logic-First Guard 2: NEVER hijack walking/running/stepping with in-place FBX!
     if (/(walk|step|stroll|march|jog|run|stride|locomot|come here|go forward|move forward|move back)/i.test(low) && !/dance|moonwalk/i.test(low)) {
       if (APP.ik?.walkRelative) {
         const dir = low.includes('back') ? 'back' : low.includes('left') ? 'left' : low.includes('right') ? 'right' : 'forward';
-        const res = APP.ik.walkRelative(dir, 1.0);
-        return Object.assign({}, res, { note: 'Executed real walking footsteps instead of in-place FBX.' });
+        return Object.assign({}, APP.ik.walkRelative(dir, 1.0), { note: 'Executed real walking footsteps.' });
       }
     }
-
-    // Rational-Logic-First Guard 3: Hanging on the bar MUST physically align & grip bar_high first!
-    if (/(hang|pullup|pull_up|chinup)/i.test(low)) {
-      if (APP.ik?.hangOnBar) {
-        return await APP.ik.hangOnBar('bar_high', intent, goalSpec);
-      }
+    if (/(hang|pullup|pull_up|chinup)/i.test(low) && APP.ik?.hangOnBar) {
+      return await APP.ik.hangOnBar('bar_high', intent, goalSpec);
     }
 
     const loaded = await findAndLoadTracks(intent);
     if (!loaded) {
-      return {
-        found: false,
-        available: fbxState.catalog.map((c) => c.path),
-        instruction: 'No matching .fbx found. Improvise creatively right now using improvise_motion!'
-      };
+      return { found: false, available: fbxState.catalog.map((c) => c.path), instruction: 'No exact matching .fbx found. Use improvise_motion directly.' };
     }
 
     const { match, tracks } = loaded;
-    const autoLoop = goalSpec.loop !== undefined
-      ? !!goalSpec.loop
-      : /(dance|groove|party|idle|guitar|strum|hang|loop)/i.test(low + ' ' + match.name);
-
-    const finalSpec = Object.assign({}, goalSpec, { loop: autoLoop });
+    const finalSpec = Object.assign({}, goalSpec, { loop: !!goalSpec.loop });
     if (APP.ik?.startInspiredAction) APP.ik.startInspiredAction(match.name, tracks, finalSpec);
-    APP.appendLog?.('System', `FBX guide: ${match.path} (loop=${autoLoop}, speed=${finalSpec.speed || 1})`);
-
-    return {
-      status: 'ok',
-      found: true,
-      fbx_used: match.path,
-      duration: Number(tracks.duration.toFixed(2)),
-      looping: autoLoop,
-      summary: tracks.summary,
-      motion_guide: tracks.motion_guide
-    };
+    APP.appendLog?.('System', `FBX guide: ${match.path} (loop=${finalSpec.loop})`);
+    return { status: 'ok', found: true, fbx_used: match.path, duration: Number(tracks.duration.toFixed(2)), looping: finalSpec.loop, summary: tracks.summary };
   }
 
   async function spawnFBX(filename, x = 0.6, y = 0, z = -1.2) {
@@ -596,15 +392,9 @@
     const clean = String(filename || '').trim();
     if (!clean) return { ok: false, error: 'Missing filename' };
     const hit = fbxState.catalog.find((c) => c.name.toLowerCase() === clean.toLowerCase() || c.path.toLowerCase().includes(clean.toLowerCase()));
-    const urls = hit
-      ? [hit.url, hit.rawUrl]
-      : (clean.startsWith('./') || clean.startsWith('http')
-          ? [clean]
-          : [encodeRelPath(`animations/${clean}`), encodeRelPath(`assets/${clean}`), encodeRelPath(clean)]);
-
+    const urls = hit ? [hit.url, hit.rawUrl] : (clean.startsWith('./') || clean.startsWith('http') ? [clean] : [encodeRelPath(`animations/${clean}`), encodeRelPath(`assets/${clean}`), encodeRelPath(clean)]);
     let obj = null;
-    try { obj = await loadFbxWithFallback(urls); } catch (e) { return { ok: false, error: `Could not find/load ${clean}: ${e.message}` }; }
-
+    try { obj = await loadFbxWithFallback(urls); } catch (e) { return { ok: false, error: `Could not load ${clean}: ${e.message}` }; }
     const box = new THREE.Box3().setFromObject(obj), size = new THREE.Vector3(); box.getSize(size);
     if (size.y > 2.5 || (size.y > 0.01 && size.y < 0.25)) { obj.scale.multiplyScalar(1.2 / size.y); obj.updateMatrixWorld(true); box.setFromObject(obj); }
     obj.position.set(Number(x) || 0.6, (Number(y) || 0) - (box.isEmpty() ? 0 : box.min.y), Number(z) || -1.2);
@@ -613,34 +403,23 @@
     let mixer = null;
     if (obj.animations?.length) { mixer = new THREE.AnimationMixer(obj); mixer.clipAction(obj.animations[0]).play(); }
     fbxState.spawned.push({ obj, mixer });
-    APP.appendLog?.('System', `Spawned ${hit ? hit.path : clean}`);
     return { ok: true, spawned: hit ? hit.path : clean, animated: !!mixer };
   }
 
-  APP.onUpdate((dt) => {
-    for (let i = 0; i < fbxState.spawned.length; i++) if (fbxState.spawned[i].mixer) fbxState.spawned[i].mixer.update(dt);
-  });
+  APP.onUpdate((dt) => { for (let i = 0; i < fbxState.spawned.length; i++) if (fbxState.spawned[i].mixer) fbxState.spawned[i].mixer.update(dt); });
 
   let rescanTimer = null;
   ['gh-repo', 'gh-token'].forEach((id) => {
     const el = document.getElementById(id);
-    if (el) {
-      el.addEventListener('input', () => {
-        clearTimeout(rescanTimer);
-        rescanTimer = setTimeout(() => { fbxState.scanned = false; scanAssetsFolder(true); }, 500);
-      });
-    }
+    if (el) el.addEventListener('input', () => { clearTimeout(rescanTimer); rescanTimer = setTimeout(() => { fbxState.scanned = false; scanAssetsFolder(true); }, 550); });
   });
 
   APP.fbx = {
     scanAssetsFolder,
     listAnimations: () => fbxState.catalog.map((c) => c.path),
-    getCatalogDetails: () => fbxState.catalog.map((c) => ({ name: c.name, path: c.path, tags: c.tags.slice(0, 10) })),
+    getCatalogDetails: () => fbxState.catalog.map((c) => ({ name: c.name, path: c.path, tags: c.tags.slice(0, 8) })),
     getDiagnostics: () => ({ repo: resolveRepoSlug(), source: fbxState.lastSource, count: fbxState.catalog.length, files: fbxState.catalog.map((c) => c.path) }),
-    findBestMatch,
-    findAndLoadTracks,
-    playAsInspiration,
-    spawnFBX
+    findBestMatch, findAndLoadTracks, playAsInspiration, spawnFBX
   };
 
   scanAssetsFolder();
