@@ -492,8 +492,7 @@
         const msg = res.success
           ? `[ACTION_DONE] ${res.type} on ${res.targetId || 'target'} succeeded.`
           : `[ACTION_FAILED] ${res.type} on ${res.targetId || 'target'} failed: ${res.reason || 'could not complete'}.`;
-        appendLog('System', msg);
-        geminiState.ws.send(JSON.stringify({ realtimeInput: { text: msg } }));
+        notifyWorldEvent(msg);
       },
       ui: { toast(msg) { appendLog('System', msg); drawSubtitleBanner(msg, 'Notice', '#38bdf8'); } },
       disposeObject3D(obj) { obj.traverse((c) => { if (c.geometry) c.geometry.dispose?.(); if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => m.dispose?.()); }); }
@@ -708,7 +707,7 @@
     function stepProactiveAwareness(nowMs) {
       if (!geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) return;
       if (!APP.ik || APP.ik.isActionBusy() || geminiState.activeSources.length > 0) return;
-      if (nowMs - geminiState.lastUserTurnMs < 3500 || nowMs - proactiveState.lastSentMs < 7000) return;
+      if (nowMs - geminiState.lastUserTurnMs < 3500 || nowMs - proactiveState.lastSentMs < 12000) return;
 
       const rob = APP.ik.getStatus(), rPos = APP.ik.getRobotPos();
       const bTouch = rob.tactile_memory?.last_body_touch_from_teacher;
@@ -905,7 +904,7 @@
 
     function streamRobotEyeFrame(nowMs) {
       if (!APP.ik?.getEyeTransform || !geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) return;
-      const interval = APP.ik?.isActionBusy?.() ? 1800 : 2500;
+      const interval = APP.ik?.isActionBusy?.() ? 3000 : 4000;
       if (nowMs - geminiState.lastEyeSentMs < interval) return; geminiState.lastEyeSentMs = nowMs;
       APP.ik.getEyeTransform(eyeCamera.position, _v1); eyeCamera.lookAt(_v1);
       const prevXR = renderer.xr.enabled, prevSubVis = subMesh.visible;
@@ -915,11 +914,25 @@
       eyeCtx.putImageData(eyeImgData, 0, 0); geminiState.ws.send(JSON.stringify({ realtimeInput: { video: { data: eyeCanvas.toDataURL('image/jpeg', 0.55).split(',')[1], mimeType: 'image/jpeg' } } }));
     }
 
+    const worldQueue = { items: [], timer: null, lastSentMs: 0 };
     function notifyWorldEvent(eventText) {
       appendLog('System', eventText);
-      if (geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN) {
-        geminiState.ws.send(JSON.stringify({ realtimeInput: { text: `[WORLD_EVENT] ${eventText}` } }));
+      if (!(geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN)) return;
+      if (!worldQueue.items.includes(eventText)) worldQueue.items.push(eventText);
+      if (worldQueue.items.length > 8) worldQueue.items.shift();
+      flushWorldQueue();
+    }
+    function flushWorldQueue() {
+      if (!worldQueue.items.length) return;
+      const now = performance.now();
+      const busy = geminiState.activeSources.length > 0 || !!APP.ik?.isActionBusy?.();
+      if (busy || now - worldQueue.lastSentMs < 12000 || geminiState.ws?.readyState !== WebSocket.OPEN) {
+        if (!worldQueue.timer) worldQueue.timer = setTimeout(() => { worldQueue.timer = null; flushWorldQueue(); }, 1500);
+        return;
       }
+      const text = worldQueue.items.slice(-4).join(' | ');
+      worldQueue.items = []; worldQueue.lastSentMs = now;
+      geminiState.ws.send(JSON.stringify({ realtimeInput: { text: `[WORLD_EVENT] ${text}` } }));
     }
 
     const CORE_TOOL_DECLS = [
@@ -980,7 +993,11 @@
       src.onended = () => { const idx = geminiState.activeSources.indexOf(src); if (idx !== -1) geminiState.activeSources.splice(idx, 1); if (geminiState.activeSources.length === 0) APP.ik?.setSpeaking?.(false, 0); };
     }
     const WORKLET_CODE = `class Pcm16Downsampler extends AudioWorkletProcessor{constructor(){super();this.phase=0;this.chunk=new Int16Array(1600);this.offset=0;}process(inputs){const input=inputs[0];if(!input||!input[0])return true;const s=input[0],r=sampleRate/16000;while(this.phase<s.length){const i=Math.floor(this.phase),f=this.phase-i,v=Math.max(-1,Math.min(1,s[i]+((i+1<s.length?s[i+1]:s[i])-s[i])*f));this.chunk[this.offset++]=v<0?v*32768:v*32767;if(this.offset>=this.chunk.length){const o=this.chunk.buffer.slice(0);this.port.postMessage(o,[o]);this.offset=0;}this.phase+=r;}this.phase-=s.length;return true;}}registerProcessor('pcm16-downsampler',Pcm16Downsampler);`;
-    function sendAudioBufferToGemini(ab) { if (!geminiState.connected || !geminiState.setupDone || !geminiState.micEnabled || geminiState.ws?.readyState !== WebSocket.OPEN) return; const b = new Uint8Array(ab); let bin = ''; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]); geminiState.ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } } })); }
+    function sendAudioBufferToGemini(ab) { if (!geminiState.connected || !geminiState.setupDone || !geminiState.micEnabled || geminiState.ws?.readyState !== WebSocket.OPEN) return;
+      const i16 = new Int16Array(ab); let sq = 0; for (let i = 0; i < i16.length; i++) { const v = i16[i] / 32768; sq += v * v; }
+      const rms = Math.sqrt(sq / Math.max(1, i16.length));
+      if (geminiState.activeSources.length > 0 && rms < 0.18) return; // half-duplex: ignore speaker echo, allow loud barge-in
+      const b = new Uint8Array(ab); let bin = ''; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]); geminiState.ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } } })); }
     async function startMicrophone() {
       if (geminiState.micStream) return true;
       try {
@@ -1002,6 +1019,14 @@
     }
 
     async function handleGeminiToolCall(toolCall) {
+      try { await handleGeminiToolCallCore(toolCall); }
+      catch (err) {
+        appendLog('System', `Tool error: ${err.message}`);
+        const fr = (toolCall.functionCalls || []).map((c) => ({ id: c.id, name: c.name, response: { status: 'error', error: err.message } }));
+        if (geminiState.ws?.readyState === WebSocket.OPEN) geminiState.ws.send(JSON.stringify({ toolResponse: { functionResponses: fr } }));
+      }
+    }
+    async function handleGeminiToolCallCore(toolCall) {
       const calls = toolCall.functionCalls || [], functionResponses = [];
       for (const call of calls) {
         const args = call.args || {}; let resultObj = { status: 'ok' };
@@ -1094,6 +1119,15 @@
       geminiState.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: `${clean}\n${ctxLine}` }] }], turnComplete: true } }));
     }
 
+    function scheduleReconnect(ev) {
+      if (!geminiState.wasLive || ev.code === 1000) return;
+      geminiState.reconnectTries = (geminiState.reconnectTries || 0) + 1;
+      if (geminiState.reconnectTries > 8) { geminiState.wasLive = false; appendLog('System', 'Gemini Live stopped reconnecting. Press connect to retry.'); return; }
+      const delay = Math.min(15000, 800 * 2 ** geminiState.reconnectTries);
+      appendLog('System', `Reconnecting to Gemini Live in ${Math.round(delay / 1000)}s...`);
+      setTimeout(() => { if (!geminiState.ws || geminiState.ws.readyState === WebSocket.CLOSED) connectGeminiLive('', false); }, delay);
+    }
+
     async function connectGeminiLive(initialPrompt = '', requestMic = true) {
       saveConfig(); ensureAudioPlaybackCtx();
       const { geminiKey, geminiModel } = getConfig();
@@ -1113,7 +1147,7 @@
           const rawText = evt.data instanceof Blob ? await evt.data.text() : evt.data; let msg; try { msg = JSON.parse(rawText); } catch { return; }
           if (msg.error) { statusMsgEl.style.color = '#f87171'; statusMsgEl.textContent = `Gemini error: ${msg.error.message || JSON.stringify(msg.error)}`; appendLog('System', statusMsgEl.textContent); }
           if (msg.setupComplete !== undefined) {
-            geminiState.setupDone = true; statusGeminiEl.textContent = `Connected (${geminiModel} + Vision)`; statusGeminiEl.className = 'ok';
+            geminiState.setupDone = true; geminiState.reconnectTries = 0; geminiState.wasLive = true; statusGeminiEl.textContent = `Connected (${geminiModel} + Vision)`; statusGeminiEl.className = 'ok';
             statusMsgEl.style.color = '#34d399'; statusMsgEl.textContent = `Live session active (${geminiModel}).`;
             appendLog('System', `Connected to ${geminiModel}.`); drawSubtitleBanner("I'm ready!", 'Robot (Live)', '#34d399');
             if (initialPrompt) sendTextToGemini(initialPrompt); if (!settled) { settled = true; resolve(true); } return;
@@ -1132,7 +1166,7 @@
           }
         };
         ws.onerror = () => { statusGeminiEl.textContent = 'WebSocket error'; statusGeminiEl.className = 'err'; statusMsgEl.style.color = '#f87171'; statusMsgEl.textContent = 'WebSocket error — check API key or model.'; if (!settled) { settled = true; resolve(false); } };
-        ws.onclose = (ev) => { geminiState.connected = false; geminiState.setupDone = false; stopAllOutputAudio(); const reason = ev.reason ? ` — ${ev.reason}` : ''; statusGeminiEl.textContent = `Closed [${ev.code}]`; statusGeminiEl.className = ev.code === 1000 ? 'warn' : 'err'; statusMsgEl.style.color = ev.code === 1000 ? '#fbbf24' : '#f87171'; statusMsgEl.textContent = `Gemini closed [${ev.code}]${reason}`; appendLog('System', `Gemini closed [${ev.code}]${reason}`); if (!settled) { settled = true; resolve(false); } };
+        ws.onclose = (ev) => { geminiState.connected = false; geminiState.setupDone = false; stopAllOutputAudio(); scheduleReconnect(ev); const reason = ev.reason ? ` — ${ev.reason}` : ''; statusGeminiEl.textContent = `Closed [${ev.code}]`; statusGeminiEl.className = ev.code === 1000 ? 'warn' : 'err'; statusMsgEl.style.color = ev.code === 1000 ? '#fbbf24' : '#f87171'; statusMsgEl.textContent = `Gemini closed [${ev.code}]${reason}`; appendLog('System', `Gemini closed [${ev.code}]${reason}`); if (!settled) { settled = true; resolve(false); } };
       });
     }
 
