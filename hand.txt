@@ -1,8 +1,6 @@
-
-
 /* ======================================================================
- * hand.txt — Realistic BVH Hand/Finger Physics, ./assets/arms.glb Driver,
- *   & Shared BVH Surface/Contact/Grasp Bridge for Xbot
+ * hand.txt (PART 1 of 2) — Realistic BVH Hand/Finger Physics,
+ *   ./assets/arms.glb Driver & Shared BVH Surface/Contact/Grasp Bridge
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -27,6 +25,7 @@
     bodyYaw: 0,
     yawInit: false,
     loggedErr: false,
+    needOpenBeforeRegrab: { left: false, right: false },
     trackWatch: {
       left:  { lastPos: new THREE.Vector3(), lastQuat: new THREE.Quaternion(), staleFrames: 0, lostFrames: 0 },
       right: { lastPos: new THREE.Vector3(), lastQuat: new THREE.Quaternion(), staleFrames: 0, lostFrames: 0 }
@@ -737,7 +736,7 @@
   function getInteractiveEntities() {
     const out = [];
     for (const ent of APP.entities || []) {
-      if (!ent || !ent.group?.parent || ent.group.visible === false) continue;
+      if (!ent || !ent.group?.parent || ent.group.visible === false || ent.meta?.isCustomSim) continue;
       out.push(ent);
     }
     return out;
@@ -762,8 +761,7 @@
     if (jThumb?.visible && jIndex?.visible) { jThumb.getWorldPosition(pM); jIndex.getWorldPosition(pT); thumbIndexDist = pM.distanceTo(pT); }
     return { curl: cnt ? sum / cnt : 0, thumbIndexDist, palmCenter, palmFwd, palmDown };
   }
-
-  // ====================================================================
+// ====================================================================
   // 5. RIGID-BODY TORQUE, FRICTION & OBSTACLE RESOLUTION
   // ====================================================================
   const hitTmp = { point: new THREE.Vector3(), normal: new THREE.Vector3(), pen: 0, dist: 0 };
@@ -778,13 +776,13 @@
     tmpTorque.crossVectors(r, deltaVel).multiplyScalar(1.0 / (0.65 * R * R));
     if (tmpTorque.lengthSq() < 1e-4) return;
     if (ent.physics?.angVel?.addScaledVector) {
-      ent.physics.angVel.addScaledVector(tmpTorque, 0.65);
+      ent.physics.angVel.addScaledVector(tmpTorque, 0.60);
       if (ent.physics.angVel.length() > 14) ent.physics.angVel.setLength(14);
       return;
     }
     const ud = ent.group.userData || (ent.group.userData = {});
     if (!ud._handRotState) ud._handRotState = { angVel: new THREE.Vector3() };
-    ud._handRotState.angVel.addScaledVector(tmpTorque, 0.58);
+    ud._handRotState.angVel.addScaledVector(tmpTorque, 0.55);
     if (ud._handRotState.angVel.length() > 12) ud._handRotState.angVel.setLength(12);
     armState.spinningEnts.add(ent);
   }
@@ -844,10 +842,10 @@
             const netPush = pushOther.clone().add(otherBlocked);
             if (other.physics?.enabled && other.physics.vel) {
               const intoOther = hitTmp.normal.clone().negate();
-              const speedOut = ent.physics?.vel ? Math.max(0.18, ent.physics.vel.dot(intoOther)) : 0.35;
+              const speedOut = ent.physics?.vel ? Math.max(0.10, ent.physics.vel.dot(intoOther)) : 0.22;
               const curOther = other.physics.vel.dot(intoOther);
               if (speedOut > curOther) other.physics.vel.addScaledVector(intoOther, (speedOut - curOther) * compOther);
-              addEntitySpin(other, hitTmp.point, intoOther.clone().multiplyScalar(speedOut * 0.45));
+              addEntitySpin(other, hitTmp.point, intoOther.clone().multiplyScalar(speedOut * 0.40));
             }
             const pushSelf = hitTmp.normal.clone().multiplyScalar(pen * (1.0 - compOther));
             if (otherBlocked.dot(hitTmp.normal) > 0) pushSelf.addScaledVector(hitTmp.normal, otherBlocked.dot(hitTmp.normal) * 0.85);
@@ -869,7 +867,10 @@
   }
 
   function applyContactPhysics(ent, hit, vHand, handDelta, compliance, allEntities, dt, gentleGrab = false) {
-    const intoObj = hit.normal.clone().negate(), effCompliance = gentleGrab ? Math.min(compliance, 0.38) : compliance;
+    const nowMs = performance.now();
+    const recentlyPlaced = !!(ent._robReleaseMs && nowMs - ent._robReleaseMs < 900);
+    const intoObj = hit.normal.clone().negate();
+    const effCompliance = recentlyPlaced ? 0.12 : (gentleGrab ? Math.min(compliance, 0.35) : compliance);
     const pushVec = intoObj.clone().multiplyScalar(hit.pen * effCompliance);
     ent.group.position.add(pushVec);
     const envPushBack = resolveEntityWorldCollisions(ent, allEntities, 0);
@@ -879,30 +880,30 @@
       const vHandInto = vHand.dot(intoObj), vObjInto = ent.physics.vel.dot(intoObj);
       let normalImp = 0;
       if (vHandInto > vObjInto) {
-        const restitution = (!gentleGrab && vHandInto > 0.9) ? 0.22 * effCompliance : 0.0;
-        const dv = Math.min(8.5, (vHandInto * (1.0 + restitution) - vObjInto) * Math.min(1.0, effCompliance * (gentleGrab ? 0.45 : 1.12)));
-        if (dv > 0.004) { ent.physics.vel.addScaledVector(intoObj, dv); addEntitySpin(ent, hit.point, intoObj.clone().multiplyScalar(dv)); normalImp = dv; }
+        const restitution = (!gentleGrab && !recentlyPlaced && vHandInto > 0.9) ? 0.18 * effCompliance : 0.0;
+        const dv = Math.min(6.5, (vHandInto * (1.0 + restitution) - vObjInto) * Math.min(1.0, effCompliance * (gentleGrab ? 0.38 : 1.05)));
+        if (dv > 0.012) { ent.physics.vel.addScaledVector(intoObj, dv); addEntitySpin(ent, hit.point, intoObj.clone().multiplyScalar(dv)); normalImp = dv; }
       }
       const tangentHandVel = vHand.clone().addScaledVector(intoObj, -vHand.dot(intoObj));
       const tangentObjVel = ent.physics.vel.clone().addScaledVector(intoObj, -ent.physics.vel.dot(intoObj));
       const relTan = tangentHandVel.sub(tangentObjVel), relTanLen = relTan.length();
-      if (relTanLen > 0.02) {
+      if (relTanLen > 0.04 && !recentlyPlaced) {
         const mu = intoObj.y > 0.35 ? 0.72 : 0.42;
-        const tanImp = Math.min(relTanLen * effCompliance * 0.55, Math.max(normalImp * mu, 0.25 * effCompliance * Math.min(1.0, dt * 18)));
+        const tanImp = Math.min(relTanLen * effCompliance * 0.48, Math.max(normalImp * mu, 0.22 * effCompliance * Math.min(1.0, dt * 18)));
         const tanVec = relTan.multiplyScalar(tanImp / relTanLen);
         ent.physics.vel.add(tanVec); addEntitySpin(ent, hit.point, tanVec);
       }
-      if (intoObj.y > 0.35 && vHand.y >= ent.physics.vel.y - 0.25) {
-        const antiGrav = 9.81 * Math.min(0.025, Math.max(0.001, dt)) * 0.72;
+      if (!recentlyPlaced && intoObj.y > 0.35 && vHand.y > 0.05 && vHand.y >= ent.physics.vel.y - 0.15) {
+        const antiGrav = 9.81 * Math.min(0.025, Math.max(0.001, dt)) * 0.70;
         if (ent.physics.vel.y < vHand.y + antiGrav) ent.physics.vel.y = vHand.y + antiGrav;
         const grip = THREE.MathUtils.clamp((intoObj.y - 0.30) * 1.4, 0, 1);
         const tangentDelta = handDelta.clone().addScaledVector(intoObj, -handDelta.dot(intoObj));
-        if (tangentDelta.lengthSq() > 1e-9) { ent.group.position.addScaledVector(tangentDelta, grip * effCompliance * 0.94); resolveEntityWorldCollisions(ent, allEntities, 0); }
+        if (tangentDelta.lengthSq() > 1e-8) { ent.group.position.addScaledVector(tangentDelta, grip * effCompliance * 0.90); resolveEntityWorldCollisions(ent, allEntities, 0); }
       }
-    } else if (intoObj.y > 0.35) {
+    } else if (intoObj.y > 0.35 && !recentlyPlaced) {
       const tangentDelta = handDelta.clone().addScaledVector(intoObj, -handDelta.dot(intoObj));
       const grip = THREE.MathUtils.clamp((intoObj.y - 0.30) * 1.4, 0, 1);
-      if (tangentDelta.lengthSq() > 1e-9) { ent.group.position.addScaledVector(tangentDelta, grip * effCompliance); resolveEntityWorldCollisions(ent, allEntities, 0); }
+      if (tangentDelta.lengthSq() > 1e-8) { ent.group.position.addScaledVector(tangentDelta, grip * effCompliance); resolveEntityWorldCollisions(ent, allEntities, 0); }
     }
     return backToHand;
   }
@@ -956,18 +957,26 @@
     }
   }
 
-  // Expose handover function so Xbot can take an object directly out of teacher's hand
-  APP.forceReleaseEntity = function (ent) {
+  // Hook into index.html's APP.forceReleaseEntity without overwriting it
+  APP.onForceReleaseEntity = function (ent) {
     if (!ent) return;
-    if (armState.curlGrab.left.ent === ent) releaseCurlGrab('left', false);
-    if (armState.curlGrab.right.ent === ent) releaseCurlGrab('right', false);
-    if (armState.squeezedEnts.has(ent)) releaseSqueezedEntity(ent, false);
-    ent.isHeld = false;
-    ent.grabbedByHand = false;
-    ent.heldBy = null;
+    const now = performance.now();
+    ent._handedToRobotMs = now;
+    if (armState.curlGrab.left.ent === ent) {
+      releaseCurlGrab('left', false);
+      armState.needOpenBeforeRegrab.left = true;
+    }
+    if (armState.curlGrab.right.ent === ent) {
+      releaseCurlGrab('right', false);
+      armState.needOpenBeforeRegrab.right = true;
+    }
+    if (armState.squeezedEnts.has(ent)) {
+      releaseSqueezedEntity(ent, false);
+      armState.needOpenBeforeRegrab.left = true;
+      armState.needOpenBeforeRegrab.right = true;
+    }
   };
 
-  // Shared swept-probe BVH resolver usable by BOTH VR hands and Xbot's hands/limbs
   function resolveProbeSetAgainstEntities(prevOriginW, originW, probesPrev, probesCurr, candidates, allInteractive, vHand, handDelta, dt, gentleGrab = false, allowPushHeld = false) {
     const probeW = new THREE.Vector3(), prevProbeW = new THREE.Vector3(), contacts = new Map();
     for (let iter = 0; iter < 2; iter++) {
@@ -1004,7 +1013,6 @@
     return contacts;
   }
 
-  // Test a single bone/phalanx segment (used by Xbot's fingers in ik.txt too!)
   function testSegmentAgainstEntities(pStart, dir, segLen, segRad, entities, outHit, skipEnt = null, prevDir = null) {
     const fracs = [0.35, 0.65, 0.96];
     let worstPen = 0, worstEnt = null;
@@ -1032,7 +1040,6 @@
     return false;
   }
 
-  // Exact same opposition & palm-wrap grasp test used by VR hands, exposed for Xbot!
   function testRobotHandContact(palmPtW, thumbPts, fingerGroups, ent) {
     if (!ent) return { canGrasp: false, palmHit: false, thumbHit: false, fingerTouches: 0, score: 0 };
     const hit = { point: new THREE.Vector3(), normal: new THREE.Vector3(), pen: 0, dist: 0 };
@@ -1065,7 +1072,15 @@
     return { canGrasp, palmHit: !!palmN, thumbHit: !!thumbN, fingerTouches, minThumbDot, minPalmDot, score };
   }
 
-  // Expose full BVH & contact engine for Xbot's realistic hands, feet & limbs
+  function clearCache() {
+    armState.spinningEnts.clear();
+    armState.needOpenBeforeRegrab.left = false;
+    armState.needOpenBeforeRegrab.right = false;
+    for (const ent of APP.entities || []) {
+      if (ent?.group?.userData) delete ent.group.userData._handCol;
+    }
+  }
+
   APP.bvh = {
     testMeshContactFast,
     getClosestSurfacePoint,
@@ -1079,7 +1094,8 @@
     getInteractiveEntities,
     addEntitySpin,
     applyContactPhysics,
-    resolveProbeSetAgainstEntities
+    resolveProbeSetAgainstEntities,
+    clearCache
   };
 
   // ====================================================================
@@ -1149,6 +1165,7 @@
         armState.fingerGuards[side].length = 0; armState.guardTTL[side] = 0;
         if (armState.trackWatch[side].lostFrames > 5) armState.fingerAngles[side] = {};
         armState.localPads[side] = null; armState.handDelta[side].set(0, 0, 0);
+        armState.needOpenBeforeRegrab[side] = false;
         if (armState.rigs[side]) armState.rigs[side].hasPrevForeRoll = false;
         continue;
       }
@@ -1170,13 +1187,16 @@
       } else armState.prevVirtualWrist[side].copy(armState.virtualWrist[side]);
 
       const curlData = computeAngleCurl(xrHand, armState.virtualWrist[side], wQuat);
+      if (armState.needOpenBeforeRegrab[side] && curlData.curl < 0.22 && !slot.pinching && curlData.thumbIndexDist > 0.048) {
+        armState.needOpenBeforeRegrab[side] = false;
+      }
       realPose[side] = { xrHand, wPos, wQuat, vWrist: armState.virtualWrist[side], ...curlData };
     }
 
     const allInteractive = getInteractiveEntities();
     const entsList = APP.entities || [];
 
-    // 1. Active single-hand grab
+    // 1. Active single-hand grab (+ VR hand collision against Xbot body)
     for (const side of ['left', 'right']) {
       const g = armState.curlGrab[side], rp = realPose[side];
       if (!g.ent) continue;
@@ -1210,6 +1230,11 @@
         g.ent.group.position.copy(g.relPos).applyQuaternion(rp.wQuat).add(rp.vWrist); g.ent.group.updateMatrixWorld(true);
       }
       rp.palmCenter.copy(rp.vWrist).addScaledVector(rp.palmFwd, 0.062).addScaledVector(rp.palmDown, 0.015);
+      const robPushHeld = APP.ik?.collideVRHandWithRobot?.(side, rp.palmCenter, armState.handVel[side]);
+      if (robPushHeld) {
+        rp.vWrist.add(robPushHeld); clampWristTether(rp.vWrist, rp.wPos, 0.16);
+        rp.palmCenter.copy(rp.vWrist).addScaledVector(rp.palmFwd, 0.062).addScaledVector(rp.palmDown, 0.015);
+      }
       g.history.push({ p: g.ent.group.position.clone(), q: g.ent.group.quaternion.clone(), t: performance.now() });
       if (g.history.length > 8) g.history.shift();
     }
@@ -1253,6 +1278,8 @@
       clampWristTether(rpL.vWrist, rpL.wPos, 0.18); clampWristTether(rpR.vWrist, rpR.wPos, 0.18);
       rpL.palmCenter.copy(rpL.vWrist).addScaledVector(rpL.palmFwd, 0.062).addScaledVector(rpL.palmDown, 0.015);
       rpR.palmCenter.copy(rpR.vWrist).addScaledVector(rpR.palmFwd, 0.062).addScaledVector(rpR.palmDown, 0.015);
+      APP.ik?.collideVRHandWithRobot?.('left', rpL.palmCenter, armState.handVel.left);
+      APP.ik?.collideVRHandWithRobot?.('right', rpR.palmCenter, armState.handVel.right);
       rec.history.push({ p: ent.group.position.clone(), q: ent.group.quaternion.clone(), t: performance.now() });
       if (rec.history.length > 8) rec.history.shift();
       activeSqueezedNow.add(ent);
@@ -1260,13 +1287,17 @@
 
     // 3. Unified continuous swept collision for free hands
     const entContacts = new Map(), stepPrevPos = new THREE.Vector3(), stepPrevQ = new THREE.Quaternion(), stepCurrQ = new THREE.Quaternion();
-    const inSqueeze = activeSqueezedNow.size > 0;
+    const inSqueeze = activeSqueezedNow.size > 0, nowMs = performance.now();
     for (const side of ['left', 'right']) {
       const rp = realPose[side]; if (!rp || armState.curlGrab[side].ent) continue;
       const slot = side === 'left' ? leftSlot : rightSlot;
       const isClosingSlowly = (rp.curl > 0.14 && rp.curl < 0.65) || !!slot?.pinching || rp.thumbIndexDist < 0.045;
       const gentleGrab = isClosingSlowly && armState.handVel[side].lengthSq() < 0.32;
-      const candidates = allInteractive.filter((e) => !e.isHeld || (e.heldBy && e.heldBy !== 'vr_arm_squeeze' && e.heldBy !== 'vr_arm_' + side));
+      // Exclude items currently held by robot or just placed by robot during handoff settle window
+      const candidates = allInteractive.filter((e) =>
+        (!e.isHeld || (e.heldBy && e.heldBy !== 'vr_arm_squeeze' && e.heldBy !== 'vr_arm_' + side && !isHeldByRobot(e))) &&
+        !(e._robReleaseMs && nowMs - e._robReleaseMs < 900)
+      );
 
       if (inSqueeze) {
         const otherCandidates = candidates.filter((e) => !activeSqueezedNow.has(e));
@@ -1293,7 +1324,6 @@
         }
       }
 
-      // Physical contact between VR hand and Xbot's body
       const robPush = APP.ik?.collideVRHandWithRobot?.(side, rp.palmCenter, armState.handVel[side]);
       if (robPush) rp.vWrist.add(robPush);
 
@@ -1302,7 +1332,7 @@
     }
 
     // 4. Initiate new Two-Hand Squeeze / Cradle Hold
-    if (realPose.left && realPose.right && !armState.curlGrab.left.ent && !armState.curlGrab.right.ent) {
+    if (realPose.left && realPose.right && !armState.curlGrab.left.ent && !armState.curlGrab.right.ent && !armState.needOpenBeforeRegrab.left && !armState.needOpenBeforeRegrab.right) {
       const rpL = realPose.left, rpR = realPose.right, realSep = rpL.wPos.distanceTo(rpR.wPos);
       if (realSep > 0.025) {
         for (let ei = 0; ei < allInteractive.length; ei++) {
@@ -1333,10 +1363,10 @@
       }
     }
 
-    // 5. Procedural Surface-Wrapping / Precision Pinch Grab (One-Hand) — includes taking from Xbot!
+    // 5. Procedural Surface-Wrapping / Precision Pinch Grab (One-Hand) — safe handoff!
     const now = performance.now();
     for (const side of ['left', 'right']) {
-      const rp = realPose[side]; if (!rp || armState.curlGrab[side].ent) continue;
+      const rp = realPose[side]; if (!rp || armState.curlGrab[side].ent || armState.needOpenBeforeRegrab[side]) continue;
       const g = armState.curlGrab[side], slot = side === 'left' ? leftSlot : rightSlot, otherSide = side === 'left' ? 'right' : 'left';
       const isPinchPose = !!slot.pinching || rp.thumbIndexDist < 0.042;
       if (rp.curl < 0.16 && !isPinchPose) continue;
@@ -1354,7 +1384,8 @@
       for (let ei = 0; ei < allInteractive.length; ei++) {
         const ent = allInteractive[ei];
         if (ent.grabbable === false || ent.meta?.isStatic) continue;
-        if (g.lastReleasedEnt === ent && now - g.lastReleasedTime < 450) continue;
+        if (g.lastReleasedEnt === ent && now - g.lastReleasedTime < 650) continue;
+        if (ent._handedToRobotMs && now - ent._handedToRobotMs < 1400) continue;
         const heldByOtherArm = ent.isHeld && ent.heldBy === ('vr_arm_' + otherSide);
         const heldByRob = isHeldByRobot(ent);
         if (ent.isHeld && ent.heldBy !== 'vr_arm_squeeze' && !heldByOtherArm && !heldByRob) continue;
@@ -1644,9 +1675,11 @@
     const invWristQ = wristQ.clone().invert();
     placeArmBones(rig, wristQ, targetWristW, bodyRight, bodyFwd, headPos, true);
 
-    const allInteractive = getInteractiveEntities(), nearbyEnts = [];
+    const allInteractive = getInteractiveEntities(), nearbyEnts = [], nowMs = performance.now();
     for (let i = 0; i < allInteractive.length; i++) {
-      const ent = allInteractive[i], col = getEntityCollider(ent); if (!col.parts.length) continue;
+      const ent = allInteractive[i];
+      if (ent._robReleaseMs && nowMs - ent._robReleaseMs < 900) continue;
+      const col = getEntityCollider(ent); if (!col.parts.length) continue;
       ent.group.getWorldPosition(cWPos);
       if (targetWristW.distanceToSquared(cWPos) < (col.broadR + 0.28) ** 2) nearbyEnts.push(ent);
     }
@@ -1858,6 +1891,7 @@
     armState.sideMeshes = { left: [], right: [] }; armState.rigs = { left: null, right: null };
     armState.fingerGuards = { left: [], right: [] }; armState.guardTTL = { left: 0, right: 0 };
     armState.fingerAngles = { left: {}, right: {} }; armState.localPads = { left: null, right: null };
+    armState.needOpenBeforeRegrab = { left: false, right: false };
     armState.smoothRaw.left.init = false; armState.smoothRaw.right.init = false;
     armState.virtualInit.left = false; armState.virtualInit.right = false;
     armState.prevInit.left = false; armState.prevInit.right = false;
@@ -1979,10 +2013,9 @@
     unsubUpdate();
     APP.handPhysicsActive = false;
     delete APP.bvh;
-    delete APP.forceReleaseEntity;
+    delete APP.onForceReleaseEntity;
     unloadArms();
   };
 
   loadRiggedArms();
 })();
-
