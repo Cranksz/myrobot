@@ -1,6 +1,6 @@
 /* ======================================================================
  * props.txt — Real-World Scale GLB Spawner (Exact Single-Pass Bounds,
- *   ArrayBuffer Cache), Smart Table/Floor Grounding, Verlet Cloth & Builder
+ *   Tight Collision Footprint), Smart Grounding, Verlet Cloth & Builder
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -9,14 +9,14 @@
 
   const EXCLUDED_GLBS = new Set(['arms.glb', 'vr_arms.glb', 'hands.glb', 'xbot.glb']);
 
-  // Real-world dimensions calibrated to Xbot (1.68m tall)
+  // Real-world dimensions calibrated to 1.68m humanoid height
   const PROP_PRESETS = [
     { match: /kitten/i, kind: 'animal', targetSize: 0.26, maxHeight: 0.22, action: 'pet', role: 'graspable' },
     { match: /\bcat\b|feline|kitty/i, kind: 'animal', targetSize: 0.45, maxHeight: 0.32, action: 'pet', role: 'graspable' },
     { match: /puppy/i, kind: 'animal', targetSize: 0.38, maxHeight: 0.32, action: 'pet', role: 'graspable' },
     { match: /\bdog\b|hound|retriever|shepherd|bulldog/i, kind: 'animal', targetSize: 0.78, maxHeight: 0.64, action: 'pet', role: 'furniture' },
-    { match: /horse|stallion|mare|mustang/i, kind: 'animal_large', targetSize: 2.25, maxHeight: 1.92, action: 'pet', role: 'furniture' },
-    { match: /pony|foal|donkey/i, kind: 'animal_large', targetSize: 1.55, maxHeight: 1.35, action: 'pet', role: 'furniture' },
+    { match: /horse|stallion|mare|mustang/i, kind: 'animal_large', targetSize: 2.25, maxHeight: 1.92, action: 'ride', role: 'furniture' },
+    { match: /pony|foal|donkey/i, kind: 'animal_large', targetSize: 1.55, maxHeight: 1.35, action: 'ride', role: 'furniture' },
     { match: /cow|bull|ox|deer|elk|zebra|camel/i, kind: 'animal_large', targetSize: 2.15, maxHeight: 1.80, action: 'pet', role: 'furniture' },
     { match: /elephant|giraffe|rhino|hippo|dinosaur|trex/i, kind: 'animal_large', targetSize: 3.20, maxHeight: 2.90, action: 'inspect', role: 'furniture' },
     { match: /bear|lion|tiger|gorilla/i, kind: 'animal_large', targetSize: 1.85, maxHeight: 1.50, action: 'inspect', role: 'furniture' },
@@ -44,15 +44,15 @@
     { match: /phone|smartphone/i, kind: 'readable', targetSize: 0.15, action: 'read_object', role: 'graspable' },
     { match: /lamp|lantern/i, kind: 'prop', targetSize: 0.40, action: 'inspect', role: 'graspable' },
     { match: /hat|cap|helmet|crown/i, kind: 'prop', targetSize: 0.26, action: 'inspect', role: 'graspable' },
-    { match: /box|crate|chest/i, kind: 'box', targetSize: 0.30, action: 'stack', role: 'graspable' },
+    { match: /box|crate|chest/i, kind: 'box', targetSize: 0.30, twoHanded: true, action: 'stack', role: 'graspable' },
 
     { match: /chair|armchair|throne/i, kind: 'seat', targetSize: 0.88, maxHeight: 0.96, action: 'sit_on', role: 'furniture' },
     { match: /stool/i, kind: 'seat', targetSize: 0.54, maxHeight: 0.58, action: 'sit_on', role: 'furniture' },
     { match: /sofa|couch|bench/i, kind: 'seat', targetSize: 1.85, maxHeight: 0.95, action: 'sit_on', role: 'furniture' },
     { match: /table|desk/i, kind: 'furniture', targetSize: 1.35, maxHeight: 0.80, action: 'inspect', role: 'furniture' },
-    { match: /bed/i, kind: 'furniture', targetSize: 2.05, maxHeight: 0.85, action: 'inspect', role: 'furniture' },
-    { match: /car|truck|van|vehicle/i, kind: 'vehicle', targetSize: 3.40, maxHeight: 1.65, action: 'inspect', role: 'furniture' },
-    { match: /bike|bicycle|motorcycle/i, kind: 'vehicle', targetSize: 1.75, maxHeight: 1.15, action: 'inspect', role: 'furniture' },
+    { match: /bed/i, kind: 'furniture', targetSize: 2.05, maxHeight: 0.85, action: 'sit_on', role: 'furniture' },
+    { match: /car|truck|van|vehicle/i, kind: 'vehicle', targetSize: 3.40, maxHeight: 1.65, action: 'ride', role: 'furniture' },
+    { match: /bike|bicycle|motorcycle/i, kind: 'vehicle', targetSize: 1.75, maxHeight: 1.15, action: 'ride', role: 'furniture' },
     { match: /tree/i, kind: 'plant', targetSize: 2.80, action: 'inspect', role: 'furniture' },
     { match: /plant|flower|vase/i, kind: 'prop', targetSize: 0.38, action: 'inspect', role: 'graspable' },
     { match: /person|human|man|woman|statue|robot/i, kind: 'figure', targetSize: 1.68, action: 'inspect', role: 'furniture' }
@@ -60,7 +60,7 @@
 
   const propState = {
     catalog: [],
-    bufferCache: new Map(), // url -> ArrayBuffer
+    bufferCache: new Map(),
     spawnedCounts: {},
     cloths: [],
     scanned: false,
@@ -256,7 +256,6 @@
     return propState.spawnedCounts[base] === 1 ? base : `${base}_${propState.spawnedCounts[base]}`;
   }
 
-  // Single-pass exact world-space bounding box (handles SkinnedMeshes + nested transforms accurately)
   function computeExactVisualBox(root) {
     root.updateMatrixWorld(true);
     const box = new THREE.Box3(), v = new THREE.Vector3();
@@ -316,9 +315,7 @@
       [0.0, -3.1], [2.4, -3.4], [-2.4, -3.4], [0.0, 2.5],
       [3.4, 0.2], [-3.4, 0.2], [3.6, -2.0], [-3.6, -2.0]
     ];
-    for (const [cx, cz] of preferred) {
-      if (isFloorSpotClear(cx, cz, radiusXZ)) return new THREE.Vector3(cx, 0, cz);
-    }
+    for (const [cx, cz] of preferred) if (isFloorSpotClear(cx, cz, radiusXZ)) return new THREE.Vector3(cx, 0, cz);
     for (let i = 0; i < 40; i++) {
       const cx = THREE.MathUtils.lerp(rb.minX + radiusXZ + 0.4, rb.maxX - radiusXZ - 0.4, Math.random());
       const cz = THREE.MathUtils.lerp(rb.minZ + radiusXZ + 0.4, rb.maxZ - radiusXZ - 0.4, Math.random());
@@ -362,9 +359,10 @@
   function registerBuiltMeshEntity(uniqueId, wrapper, size, preset, where, x, y, z) {
     const halfH = Math.max(0.025, size.y * 0.5);
     const maxDim = Math.max(size.x, size.y, size.z);
-    const horizR = Math.max(0.032, Math.min(0.45, Math.max(size.x, size.z) * 0.46));
+    const minXZ = Math.min(size.x, size.z), maxXZ = Math.max(size.x, size.z);
+    // Tight physical footprint (prevents oversized invisible sphere/cube force fields on slim/long props)
+    const tightHalfXZ = Math.max(0.030, Math.min(0.24, minXZ * 0.5 + (maxXZ - minXZ) * 0.18));
 
-    // Small props (<= 0.44m) belong on the table; big props (> 0.44m) belong on the floor
     const autoWhere = (!where || where === 'auto')
       ? ((preset.role === 'furniture' || maxDim > 0.44) ? 'floor' : 'table')
       : where;
@@ -379,7 +377,7 @@
     const affordance = {
       kind: preset.kind,
       suggested_action: preset.action || 'inspect',
-      two_handed: !!preset.twoHanded,
+      two_handed: !!preset.twoHanded || maxDim > 0.42,
       role: isFurniture ? 'furniture' : 'graspable',
       long_axis: dims[0].axis,
       size_m: [Number(size.x.toFixed(2)), Number(size.y.toFixed(2)), Number(size.z.toFixed(2))],
@@ -392,8 +390,8 @@
       group: wrapper,
       mesh: wrapper,
       type: isBall ? 'ball' : 'cube',
-      radius: Math.max(size.x, size.y, size.z) * 0.5,
-      halfExtent: isBall ? halfH : horizR,
+      radius: isBall ? halfH : Math.min(0.26, tightHalfXZ),
+      halfExtent: isBall ? halfH : tightHalfXZ,
       grabbable: !isFurniture,
       meta: { isStatic: isFurniture, exactBoxHalfH: halfH, exactSize: [size.x, size.y, size.z] },
       isHeld: false,
@@ -463,11 +461,9 @@
     model.position.set(0, 0, 0);
     model.scale.set(1, 1, 1);
 
-    // Single-pass exact vertex bounding box
     const rawBox = computeExactVisualBox(model);
     const rawCenter = new THREE.Vector3(), rawSize = new THREE.Vector3();
-    rawBox.getCenter(rawCenter);
-    rawBox.getSize(rawSize);
+    rawBox.getCenter(rawCenter); rawBox.getSize(rawSize);
 
     const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.001);
     const reqSize = Number(targetSizeM);
@@ -495,9 +491,6 @@
     return res;
   }
 
-  /* =========================================================================
-     REAL-TIME VERLET CLOTH & PROCEDURAL 3D OBJECT BUILDER
-     ========================================================================= */
   const _cV1 = new THREE.Vector3(), _cV2 = new THREE.Vector3(), _cCaps = [];
   function spawnCloth(spec = {}) {
     const id = nextUniqueId(spec.name || 'cloth');
@@ -552,19 +545,15 @@
     if (!propState.cloths.length) return;
     const tSec = nowMs * 0.001, subDt = Math.min(0.025, dt), gY = -9.81 * subDt * subDt;
     const obs = APP.WORLD_OBSTACLES || [], rb = APP.ROOM_BOUNDS || { minX: -6.85, maxX: 6.85, minZ: -6.85, maxZ: 6.35 };
-    const rigObjs = APP.rigidObjects || [];
-    const robCaps = APP.ik?.getRobotBodyCapsules?.() || [];
-
-    _cCaps.length = 0;
-    for (let i = 0; i < robCaps.length; i++) _cCaps.push(robCaps[i]);
+    const rigObjs = APP.rigidObjects || [], robCaps = APP.ik?.getRobotBodyCapsules?.() || [];
+    _cCaps.length = 0; for (let i = 0; i < robCaps.length; i++) _cCaps.push(robCaps[i]);
 
     for (let ci = 0; ci < propState.cloths.length; ci++) {
       const cl = propState.cloths[ci], pos = cl.pos, prev = cl.prev, pin = cl.pinnedBy;
       for (let i = 0; i < pos.length; i++) {
         if (pin[i]) { prev[i].copy(pos[i]); continue; }
         const p = pos[i], pr = prev[i], vx = (p.x - pr.x) * 0.982, vy = (p.y - pr.y) * 0.982, vz = (p.z - pr.z) * 0.982;
-        pr.copy(p);
-        const breeze = Math.sin(tSec * 2.1 + i * 0.25) * 0.12 * subDt * subDt;
+        pr.copy(p); const breeze = Math.sin(tSec * 2.1 + i * 0.25) * 0.12 * subDt * subDt;
         p.x += vx + breeze; p.y += vy + gY; p.z += vz + breeze * 0.5;
       }
       for (let it = 0; it < 4; it++) {
@@ -574,8 +563,7 @@
           _cV1.subVectors(pb, pa); const d = _cV1.length(); if (d < 1e-6) continue;
           const diff = (d - rest) / d;
           if (!pA && !pB) { pa.addScaledVector(_cV1, diff * 0.5); pb.addScaledVector(_cV1, -diff * 0.5); }
-          else if (pA) pb.addScaledVector(_cV1, -diff);
-          else pa.addScaledVector(_cV1, diff);
+          else if (pA) pb.addScaledVector(_cV1, -diff); else pa.addScaledVector(_cV1, diff);
         }
         for (let i = 0; i < pos.length; i++) {
           if (pin[i]) continue;
@@ -593,8 +581,7 @@
           }
           for (let ri = 0; ri < rigObjs.length; ri++) {
             const ro = rigObjs[ri], r = (ro.halfExtent || 0.045) + 0.012;
-            _cV2.subVectors(p, ro.mesh.position);
-            const dSq = _cV2.lengthSq();
+            _cV2.subVectors(p, ro.mesh.position); const dSq = _cV2.lengthSq();
             if (dSq < r * r && dSq > 1e-8) p.copy(ro.mesh.position).addScaledVector(_cV2, r / Math.sqrt(dSq));
           }
           for (let ci2 = 0; ci2 < _cCaps.length; ci2++) {
@@ -608,8 +595,7 @@
       }
       const attr = cl.geo.attributes.position;
       for (let i = 0; i < pos.length; i++) attr.setXYZ(i, pos[i].x, pos[i].y, pos[i].z);
-      attr.needsUpdate = true;
-      cl.geo.computeVertexNormals();
+      attr.needsUpdate = true; cl.geo.computeVertexNormals();
     }
   }
 
