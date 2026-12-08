@@ -99,7 +99,9 @@
     { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.145 }, // Pelvis -> Chest
     { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.115 }, // Neck -> Head
     { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.085 }, // Left Thigh
-    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.085 }  // Right Thigh
+    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.085 }, // Right Thigh
+    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.060 }, // Left Shin
+    { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.060 }  // Right Shin
   ];
 
   const makeHeldSlot = () => ({
@@ -497,6 +499,8 @@
 
     if (b.leftupleg && b.leftleg) { b.leftupleg.getWorldPosition(_bodyCapsules[2].a); b.leftleg.getWorldPosition(_bodyCapsules[2].b); }
     if (b.rightupleg && b.rightleg) { b.rightupleg.getWorldPosition(_bodyCapsules[3].a); b.rightleg.getWorldPosition(_bodyCapsules[3].b); }
+    if (b.leftleg && b.leftfoot) { b.leftleg.getWorldPosition(_bodyCapsules[4].a); b.leftfoot.getWorldPosition(_bodyCapsules[4].b); }
+    if (b.rightleg && b.rightfoot) { b.rightleg.getWorldPosition(_bodyCapsules[5].a); b.rightfoot.getWorldPosition(_bodyCapsules[5].b); }
   }
 
   function pushPointOutsideBody(worldPt, extraRadius) {
@@ -1532,6 +1536,8 @@
       obstacles.push({ a: _bodyCapsules[1].a, b: _bodyCapsules[1].b, r: _bodyCapsules[1].r });
       obstacles.push({ a: _bodyCapsules[2].a, b: _bodyCapsules[2].b, r: THIGH_CLEAR_R });
       obstacles.push({ a: _bodyCapsules[3].a, b: _bodyCapsules[3].b, r: THIGH_CLEAR_R });
+      obstacles.push({ a: _bodyCapsules[4].a, b: _bodyCapsules[4].b, r: 0.055 });
+      obstacles.push({ a: _bodyCapsules[5].a, b: _bodyCapsules[5].b, r: 0.055 });
     }
     const other = _limbPts[(side === 'left' ? 'right' : 'left') + (kind === 'arm' ? 'Arm' : 'Leg')];
     if (other && other.valid) {
@@ -1628,7 +1634,7 @@
           parseFingerShapeToTargets('point', side);
         } else {
           const pre = 0.02 + 0.22 * reachEase;
-          _tempCurls[0] = 0.08 + 0.18 * reachEase;
+          _tempCurls[0] = 0.10 + 0.42 * reachEase;
           for (let f = 1; f < 5; f++) _tempCurls[f] = pre;
           setFingerTargetsFromUniform(side, _tempCurls);
         }
@@ -1674,13 +1680,19 @@
         task.wrapT = Math.min(1, task.timer / 0.5);
         if (task.targetObj) {
           const g = closeFingersUntilContact(side, task, dt, task.targetObj);
-          const gripped = g.thumb && g.fingers >= 2;
+          const gripped = (g.thumb && g.fingers >= 1) || g.fingers >= 3;
           if (gripped) {
             lockGraspAtCurrentContact(side, task.targetObj, task.ropeIdx, task.closeAngles);
             task.phase = 'lift'; task.timer = 0;
           } else if (task.timer > 1.2) {
-            robot.handTasks[side] = null; parseFingerShapeToTargets('open', side);
-            APP.notifyWorldEvent?.(`Your ${side} hand closed on air around ${task.targetObj.id}; no solid grip.`);
+            parseFingerShapeToTargets('open', side);
+            if ((task.retries || 0) < 2) {
+              task.retries = (task.retries || 0) + 1;
+              task.phase = 'approach'; task.timer = 0; task.reach = 0.55;
+            } else {
+              robot.handTasks[side] = null;
+              APP.notifyWorldEvent?.(`Your ${side} hand closed on air around ${task.targetObj.id}; no solid grip after 3 tries.`);
+            }
           }
         } else if (task.timer > 0.26) {
           lockGraspAtCurrentContact(side, null, task.ropeIdx, [[0.75,0.85,0.85],[1.1,1.2,0.9],[1.1,1.2,0.9],[1.1,1.2,0.9],[1.1,1.2,0.9]]);
@@ -2253,8 +2265,13 @@
         // backward, which read as the arm swinging to the back. Forward reaches keep z near 0.
         const overheadBlend = THREE.MathUtils.clamp((armLocal.y - 1.38) / 0.40, 0, 1);
         const forwardBlend = THREE.MathUtils.clamp((armLocal.z - 0.15) / 0.30, 0, 1);
-        const outAmt = basePoleX * 0.9 + s * (robot.elbowOutHint[side] || 0);
-        const poleY = THREE.MathUtils.lerp(-0.85, -0.15, overheadBlend);
+        let lowBlend = 0;
+        if (aB) {
+          aB.getWorldPosition(_v2); worldToRobotLocal(_v2.x, _v2.y, _v2.z, _v3);
+          lowBlend = THREE.MathUtils.clamp((_v3.y - armLocal.y - 0.40) / 0.45, 0, 1);
+        }
+        const outAmt = (basePoleX * 0.9 + s * (robot.elbowOutHint[side] || 0)) * (1 + 0.9 * lowBlend);
+        const poleY = THREE.MathUtils.lerp(THREE.MathUtils.lerp(-0.85, -0.15, overheadBlend), -0.30, lowBlend);
         const poleZ = THREE.MathUtils.lerp(-0.12 + 0.12 * forwardBlend, 0.18, overheadBlend);
         robotDirToWorld(outAmt, poleY, poleZ, _ikPole);
       }
