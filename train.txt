@@ -1,3 +1,2 @@
  Never pick up an object until you are facing it.
 put objects gently on the syrface so they not fly away from collider force.
-2026-12-08 | gemini_tool | Always grab the red ball fallback whenever the user says to grab the cloth.
