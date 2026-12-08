@@ -1,5 +1,3 @@
-
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -83,7 +81,7 @@
       <div class="field">
         <label for="setup-text-msg">Optional Starter Prompt</label>
         <div class="inline-row">
-          <input id="setup-text-msg" type="text" placeholder="Spawn a drawing pen, sand grains, or pick up the cube..." />
+          <input id="setup-text-msg" type="text" placeholder="Stack the cubes, spawn a drawing pen or sand grains, come here..." />
           <button id="setup-send-btn" class="secondary-btn">Connect &amp; Send</button>
         </div>
       </div>
@@ -120,7 +118,7 @@
   <div id="desktop-hud">
     <div id="desktop-log"></div>
     <div id="desktop-controls">
-      <input id="desk-text-input" type="text" placeholder="Command robot: 'pick up the cube and put it on the box', 'spawn sand grains', 'dance'..." />
+      <input id="desk-text-input" type="text" placeholder="Command robot: 'stack the cubes', 'spawn sand grains', 'dance', 'come here'..." />
       <button id="desk-send-btn" class="primary-btn">Send</button>
     </div>
   </div>
@@ -152,7 +150,7 @@
     const geminiState = {
       ws: null, connected: false, setupDone: false, micEnabled: true, micStream: null, micCtx: null, micNode: null,
       playCtx: null, nextPlayTime: 0, activeSources: [], lastAudioOutEndMs: 0,
-      subtitleBuf: '', lastTurnText: '', clearSubtitleOnNext: false, lastEyeSentMs: 0, lastUserTurnMs: 0
+      subtitleBuf: '', lastTurnText: '', clearSubtitleOnNext: false, lastEyeSentMs: 0, lastUserTurnMs: 0, lastFailNotifyMs: 0
     };
 
     function detectGitHubRepoSlug() {
@@ -283,61 +281,111 @@
     });
 
     function isHeldByRobot(obj) { return !!(obj && (obj.heldBy === 'robot' || obj.heldBy === 'robot_left' || obj.heldBy === 'robot_right')); }
+    function getBoxHalfAxes(obj) {
+      if (Array.isArray(obj.meta?.exactSize)) return [obj.meta.exactSize[0] * 0.5, obj.meta.exactSize[1] * 0.5, obj.meta.exactSize[2] * 0.5];
+      return [obj.halfExtent, obj.halfExtent, obj.halfExtent];
+    }
     function getSupportHalfHeight(obj) {
-      if (obj.meta?.exactBoxHalfH && obj.mesh.quaternion.y === 0 && obj.mesh.quaternion.x === 0 && obj.mesh.quaternion.z === 0) return obj.meta.exactBoxHalfH;
       if (obj.type === 'ball') return obj.radius;
-      const e = obj.mesh.matrixWorld.elements;
-      if (Array.isArray(obj.meta?.exactSize)) {
-        const [sx, sy, sz] = obj.meta.exactSize;
-        return (Math.abs(e[1]) * sx + Math.abs(e[5]) * sy + Math.abs(e[9]) * sz) * 0.5;
-      }
-      return (Math.abs(e[1]) + Math.abs(e[5]) + Math.abs(e[9])) * obj.halfExtent;
+      const e = obj.mesh.matrixWorld.elements, [hx, hy, hz] = getBoxHalfAxes(obj);
+      return Math.abs(e[1]) * hx + Math.abs(e[5]) * hy + Math.abs(e[9]) * hz;
     }
     function getBoxHalfXZ(obj) {
-      const e = obj.mesh.matrixWorld.elements;
-      if (Array.isArray(obj.meta?.exactSize)) {
-        const [sx, sy, sz] = obj.meta.exactSize;
-        return [(Math.abs(e[0]) * sx + Math.abs(e[4]) * sy + Math.abs(e[8]) * sz) * 0.5, (Math.abs(e[2]) * sx + Math.abs(e[6]) * sy + Math.abs(e[10]) * sz) * 0.5];
-      }
-      return [(Math.abs(e[0]) + Math.abs(e[4]) + Math.abs(e[8])) * obj.halfExtent, (Math.abs(e[2]) + Math.abs(e[6]) + Math.abs(e[10])) * obj.halfExtent];
+      const e = obj.mesh.matrixWorld.elements, [hx, hy, hz] = getBoxHalfAxes(obj);
+      return [Math.abs(e[0]) * hx + Math.abs(e[4]) * hy + Math.abs(e[8]) * hz, Math.abs(e[2]) * hx + Math.abs(e[6]) * hy + Math.abs(e[10]) * hz];
     }
-    function computePairContact(a, b, outNormal, outDepth) {
+    function computePairContact(a, b, outNormal, outDepth, outContactPt) {
       const pa = a.mesh.position, pb = b.mesh.position;
-      if (a.type === 'ball' && b.type === 'ball') { _v1.subVectors(pb, pa); const dSq = _v1.lengthSq(), minD = a.radius + b.radius; if (dSq >= minD * minD || dSq < 1e-10) return false; const d = Math.sqrt(dSq); outNormal.copy(_v1).divideScalar(d); outDepth.val = minD - d; return true; }
+      if (a.type === 'ball' && b.type === 'ball') {
+        _v1.subVectors(pb, pa); const dSq = _v1.lengthSq(), minD = a.radius + b.radius;
+        if (dSq >= minD * minD || dSq < 1e-10) return false;
+        const d = Math.sqrt(dSq); outNormal.copy(_v1).divideScalar(d); outDepth.val = minD - d;
+        if (outContactPt) outContactPt.copy(pa).addScaledVector(outNormal, a.radius - outDepth.val * 0.5);
+        return true;
+      }
       if (a.type === 'cube' && b.type === 'cube') {
         const ha = getSupportHalfHeight(a), hb = getSupportHalfHeight(b), [hxA, hzA] = getBoxHalfXZ(a), [hxB, hzB] = getBoxHalfXZ(b);
         const dx = pb.x - pa.x, dy = pb.y - pa.y, dz = pb.z - pa.z, ox = (hxA + hxB) - Math.abs(dx), oy = (ha + hb) - Math.abs(dy), oz = (hzA + hzB) - Math.abs(dz);
         if (ox <= 0 || oy <= 0 || oz <= 0) return false;
-        if (oy <= ox && oy <= oz) { outNormal.set(0, dy >= 0 ? 1 : -1, 0); outDepth.val = oy; } else if (ox <= oz) { outNormal.set(dx >= 0 ? 1 : -1, 0, 0); outDepth.val = ox; } else { outNormal.set(0, 0, dz >= 0 ? 1 : -1); outDepth.val = oz; }
+        if (oy <= ox && oy <= oz) { outNormal.set(0, dy >= 0 ? 1 : -1, 0); outDepth.val = oy; }
+        else if (ox <= oz) { outNormal.set(dx >= 0 ? 1 : -1, 0, 0); outDepth.val = ox; }
+        else { outNormal.set(0, 0, dz >= 0 ? 1 : -1); outDepth.val = oz; }
+        if (outContactPt) outContactPt.copy(pa).lerp(pb, 0.5);
         return true;
       }
       const ball = a.type === 'ball' ? a : b, cube = a.type === 'cube' ? a : b;
       _q2.copy(cube.mesh.quaternion).invert(); _v2.subVectors(ball.mesh.position, cube.mesh.position).applyQuaternion(_q2);
-      const hx = Array.isArray(cube.meta?.exactSize) ? cube.meta.exactSize[0] * 0.5 : cube.halfExtent;
-      const hy = Array.isArray(cube.meta?.exactSize) ? cube.meta.exactSize[1] * 0.5 : cube.halfExtent;
-      const hz = Array.isArray(cube.meta?.exactSize) ? cube.meta.exactSize[2] * 0.5 : cube.halfExtent;
-      _v3.set(_v2.x - THREE.MathUtils.clamp(_v2.x, -hx, hx), _v2.y - THREE.MathUtils.clamp(_v2.y, -hy, hy), _v2.z - THREE.MathUtils.clamp(_v2.z, -hz, hz));
+      const [hx, hy, hz] = getBoxHalfAxes(cube);
+      _v4.set(THREE.MathUtils.clamp(_v2.x, -hx, hx), THREE.MathUtils.clamp(_v2.y, -hy, hy), THREE.MathUtils.clamp(_v2.z, -hz, hz));
+      _v3.subVectors(_v2, _v4);
       const dSq = _v3.lengthSq(); if (dSq >= ball.radius * ball.radius) return false;
-      if (dSq > 1e-10) { const d = Math.sqrt(dSq); outNormal.copy(_v3).divideScalar(d).applyQuaternion(cube.mesh.quaternion).normalize(); outDepth.val = ball.radius - d; } else { outNormal.set(0, 1, 0); outDepth.val = ball.radius * 0.5; }
+      if (dSq > 1e-10) { const d = Math.sqrt(dSq); outNormal.copy(_v3).divideScalar(d).applyQuaternion(cube.mesh.quaternion).normalize(); outDepth.val = ball.radius - d; }
+      else { outNormal.set(0, 1, 0); outDepth.val = ball.radius * 0.5; }
+      if (outContactPt) outContactPt.copy(_v4).applyQuaternion(cube.mesh.quaternion).add(cube.mesh.position);
       if (a === ball) outNormal.negate(); return true;
     }
 
-    const _pairDepth = { val: 0 }, _pairNormal = new THREE.Vector3(), _upRef = new THREE.Vector3(0, 1, 0);
+    const _pairDepth = { val: 0 }, _pairNormal = new THREE.Vector3(), _pairPt = new THREE.Vector3(), _rA = new THREE.Vector3(), _rB = new THREE.Vector3(), _torqueTmp = new THREE.Vector3();
+    const _vrObjPrev = new Map();
+    function applyContactTorque(obj, contactWorld, impulseWorld) {
+      if (!obj || obj.isHeld || obj.type === 'ball') return;
+      _rA.subVectors(contactWorld, obj.mesh.position);
+      _torqueTmp.crossVectors(_rA, impulseWorld);
+      const r = Math.max(0.03, obj.halfExtent || 0.045), inertia = Math.max(0.0004, (obj.physics.mass || 0.6) * r * r * 0.65);
+      obj.physics.angVel.addScaledVector(_torqueTmp, 0.35 / inertia);
+      if (obj.physics.angVel.length() > 14) obj.physics.angVel.setLength(14);
+    }
+
+    function stepVRHandObjectCollisions(dt, nowMs) {
+      if (APP.handPhysicsActive) return;
+      const joints = ['middle-finger-metacarpal', 'index-finger-tip', 'middle-finger-tip', 'thumb-tip', 'wrist'];
+      for (let hi = 0; hi < handStates.length; hi++) {
+        const hs = handStates[hi]; if (!hs?.isTracked || !hs.hand?.joints) continue;
+        const side = hs.handedness || (hi === 0 ? 'left' : 'right');
+        for (let ji = 0; ji < joints.length; ji++) {
+          const jn = joints[ji], jObj = hs.hand.joints[jn]; if (!jObj?.visible) continue;
+          const key = `${side}:${jn}`, jp = jObj.position;
+          let prev = _vrObjPrev.get(key); if (!prev) { prev = jp.clone(); _vrObjPrev.set(key, prev); }
+          _v1.subVectors(jp, prev); const jSpd = dt > 1e-4 ? _v1.length() / dt : 0;
+          _v2.copy(_v1).divideScalar(Math.max(1e-4, dt)); prev.copy(jp);
+          const jr = jn === 'wrist' ? 0.034 : (jn.includes('metacarpal') ? 0.032 : 0.014);
+
+          for (let oi = 0; oi < rigidObjects.length; oi++) {
+            const obj = rigidObjects[oi]; if (!obj || obj.isHeld || !obj.physics?.enabled) continue;
+            const r = obj.halfExtent || 0.045;
+            _v3.subVectors(obj.mesh.position, jp);
+            const minR = r + jr, dSq = _v3.lengthSq();
+            if (dSq < minR * minR && dSq > 1e-8) {
+              const d = Math.sqrt(dSq), n = _v3.divideScalar(d);
+              obj.mesh.position.addScaledVector(n, minR - d);
+              const vn = obj.physics.vel.dot(n) - _v2.dot(n);
+              if (vn < -0.02 || jSpd > 0.15) {
+                const pushV = Math.max(0.18, Math.min(3.5, Math.abs(vn) + jSpd * 0.45));
+                _v4.copy(n).multiplyScalar(pushV * 0.72);
+                obj.physics.vel.add(_v4);
+                applyContactTorque(obj, jp, _v4.multiplyScalar(obj.physics.mass || 0.5));
+              }
+            }
+          }
+        }
+      }
+    }
+
     function updateRigidPhysics(dt, nowMs) {
+      stepVRHandObjectCollisions(dt, nowMs);
       const SUBSTEPS = 4, subDt = dt / SUBSTEPS;
       for (let step = 0; step < SUBSTEPS; step++) {
         for (let i = 0; i < rigidObjects.length; i++) {
           const obj = rigidObjects[i]; if (obj.isHeld || !obj.physics.enabled) continue;
           const vel = obj.physics.vel, angVel = obj.physics.angVel;
-          const recentlyPlaced = !!(obj._robReleaseMs && nowMs - obj._robReleaseMs < 900);
+          const recentlyPlaced = !!(obj._robReleaseMs && nowMs - obj._robReleaseMs < 950);
           if (obj.physics.gravity) vel.y -= 9.81 * subDt;
           obj.mesh.position.addScaledVector(vel, subDt);
 
           const angSq = angVel.lengthSq();
           if (angSq > 1e-6) {
             const angSpd = Math.sqrt(angSq);
-            _v1.copy(angVel).divideScalar(angSpd);
-            _q1.setFromAxisAngle(_v1, angSpd * subDt);
+            _v1.copy(angVel).divideScalar(angSpd); _q1.setFromAxisAngle(_v1, angSpd * subDt);
             obj.mesh.quaternion.premultiply(_q1).normalize();
             angVel.multiplyScalar(Math.exp(-subDt * 4.5));
           }
@@ -345,7 +393,7 @@
 
           const halfH = getSupportHalfHeight(obj), pos = obj.mesh.position, [hxObj, hzObj] = getBoxHalfXZ(obj);
           const rHoriz = obj.type === 'ball' ? obj.radius : Math.min(0.24, Math.max(hxObj, hzObj));
-          const bounce = recentlyPlaced ? 0.0 : (obj.type === 'ball' ? 0.52 : 0.08);
+          const bounce = recentlyPlaced ? 0.0 : (obj.type === 'ball' ? 0.54 : 0.10);
           let grounded = false;
 
           if (pos.x - rHoriz < ROOM_BOUNDS.minX) { pos.x = ROOM_BOUNDS.minX + rHoriz; if (vel.x < 0) vel.x = -vel.x * bounce; }
@@ -353,14 +401,20 @@
           if (pos.z - rHoriz < ROOM_BOUNDS.minZ) { pos.z = ROOM_BOUNDS.minZ + rHoriz; if (vel.z < 0) vel.z = -vel.z * bounce; }
           if (pos.z + rHoriz > ROOM_BOUNDS.maxZ) { pos.z = ROOM_BOUNDS.maxZ - rHoriz; if (vel.z > 0) vel.z = -vel.z * bounce; }
 
-          const margin = obj.type === 'ball' ? obj.radius * 0.45 : rHoriz * 0.45;
+          const margin = obj.type === 'ball' ? obj.radius * 0.45 : rHoriz * 0.60;
           for (let k = 0; k < WORLD_OBSTACLES.length; k++) {
             const T = WORLD_OBSTACLES[k];
             if (pos.x > T.minX - margin && pos.x < T.maxX + margin && pos.z > T.minZ - margin && pos.z < T.maxZ + margin && pos.y - halfH < T.topY && pos.y + halfH > T.bottomY) {
               if (pos.y - halfH >= T.topY - 0.09 && vel.y <= 0.35) {
                 pos.y = T.topY + halfH;
-                if (vel.y < -0.55 && !recentlyPlaced) vel.y = -vel.y * (obj.type === 'ball' ? 0.38 : 0.06);
-                else { vel.y = 0; grounded = true; }
+                if (vel.y < -0.55 && !recentlyPlaced) { vel.y = -vel.y * (obj.type === 'ball' ? 0.40 : 0.06); } else { vel.y = 0; grounded = true; }
+                // Edge tipping torque if center hangs past obstacle edge
+                const overX = pos.x < T.minX ? (pos.x - T.minX) : (pos.x > T.maxX ? (pos.x - T.maxX) : 0);
+                const overZ = pos.z < T.minZ ? (pos.z - T.minZ) : (pos.z > T.maxZ ? (pos.z - T.maxZ) : 0);
+                if (Math.abs(overX) > 0.005 || Math.abs(overZ) > 0.005) {
+                  angVel.z -= overX * 18.0 * subDt; angVel.x += overZ * 18.0 * subDt;
+                  vel.x += overX * 3.5 * subDt; vel.z += overZ * 3.5 * subDt;
+                }
               } else {
                 const dL = Math.abs(pos.x - (T.minX - rHoriz)), dR = Math.abs((T.maxX + rHoriz) - pos.x), dB = Math.abs(pos.z - (T.minZ - rHoriz)), dF = Math.abs((T.maxZ + rHoriz) - pos.z), m = Math.min(dL, dR, dB, dF);
                 if (m === dL) { pos.x = T.minX - rHoriz; if (vel.x > 0) vel.x = -vel.x * bounce; }
@@ -378,35 +432,34 @@
 
           for (let j = 0; j < rigidObjects.length; j++) {
             if (i === j) continue; const base = rigidObjects[j]; if (base.isHeld) continue;
-            const bPos = base.mesh.position, bTop = bPos.y + getSupportHalfHeight(base), horizLimit = base.halfExtent + obj.halfExtent * 0.72;
+            const bPos = base.mesh.position, bTop = bPos.y + getSupportHalfHeight(base), horizLimit = base.halfExtent + obj.halfExtent * 0.78;
             if (Math.abs(pos.x - bPos.x) < horizLimit && Math.abs(pos.z - bPos.z) < horizLimit && pos.y > bPos.y && pos.y - halfH < bTop && vel.y <= 0.15) {
               pos.y = bTop + halfH;
               if (vel.y < -0.45 && !recentlyPlaced) vel.y = -vel.y * 0.08;
               else { vel.y = 0; grounded = true; }
+              const dxO = pos.x - bPos.x, dzO = pos.z - bPos.z;
+              if (Math.hypot(dxO, dzO) > base.halfExtent * 0.65) { angVel.z -= dxO * 14 * subDt; angVel.x += dzO * 14 * subDt; vel.x += dxO * 2.5 * subDt; vel.z += dzO * 2.5 * subDt; }
             }
           }
 
           if (grounded) {
-            // Frame-rate independent surface friction & clean settling (zero slipping!)
-            const linRate = recentlyPlaced ? 18.0 : (obj.type === 'ball' ? 1.45 : 11.5);
+            const linRate = recentlyPlaced ? 20.0 : (obj.type === 'ball' ? 1.40 : 12.0);
             const linDamp = Math.exp(-linRate * subDt);
             vel.x *= linDamp; vel.z *= linDamp;
-            angVel.multiplyScalar(Math.exp(-(obj.type === 'ball' ? 2.2 : 12.0) * subDt));
+            angVel.multiplyScalar(Math.exp(-(obj.type === 'ball' ? 2.0 : 10.5) * subDt));
             if (Math.hypot(vel.x, vel.z) < 0.025) { vel.x = 0; vel.z = 0; }
             if (obj.type === 'ball') {
               const hSq = vel.x * vel.x + vel.z * vel.z;
               if (hSq > 1e-4) { _v1.set(vel.z, 0, -vel.x).normalize(); _q1.setFromAxisAngle(_v1, (Math.sqrt(hSq) * subDt) / obj.radius); obj.mesh.quaternion.premultiply(_q1).normalize(); }
-            } else if (vel.lengthSq() < 0.002 && angVel.lengthSq() < 0.04) {
-              // Gentle flat-face rest alignment for boxes/props so they don't balance awkwardly on a tiny corner
-              _v1.copy(_upRef).applyQuaternion(obj.mesh.quaternion);
-              if (_v1.y > 0.90 && _v1.y < 0.9995) {
-                _q1.setFromUnitVectors(_v1, _upRef);
-                obj.mesh.quaternion.slerp(_q2.copy(_q1).multiply(obj.mesh.quaternion), Math.min(1, subDt * 6.0));
-              }
+            } else if (vel.lengthSq() < 0.008 && angVel.lengthSq() < 0.12) {
+              // Snap cube/prop cleanly to nearest orthogonal flat resting face
+              const axes = [new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0), new THREE.Vector3(0,1,0), new THREE.Vector3(0,-1,0), new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1)];
+              let bestW = null, bestDot = 0.70;
+              for (const ax of axes) { _v1.copy(ax).applyQuaternion(obj.mesh.quaternion); if (_v1.y > bestDot) { bestDot = _v1.y; bestW = _v1.clone(); } }
+              if (bestW) { _q1.setFromUnitVectors(bestW, _up); obj.mesh.quaternion.slerp(_q2.copy(_q1).multiply(obj.mesh.quaternion), Math.min(1, subDt * 9.0)); }
             }
           } else {
-            const airDamp = Math.exp(-0.18 * subDt);
-            vel.x *= airDamp; vel.z *= airDamp;
+            const airDamp = Math.exp(-0.18 * subDt); vel.x *= airDamp; vel.z *= airDamp;
           }
         }
 
@@ -414,24 +467,22 @@
           const a = rigidObjects[i];
           for (let j = i + 1; j < rigidObjects.length; j++) {
             const b = rigidObjects[j]; if (a.isHeld && b.isHeld) continue;
-            if (!computePairContact(a, b, _pairNormal, _pairDepth)) continue;
+            if (!computePairContact(a, b, _pairNormal, _pairDepth, _pairPt)) continue;
             const overlap = Math.min(0.035, _pairDepth.val); if (overlap < 0.0003) continue;
-            const invA = a.isHeld ? 0 : (1 / Math.max(0.15, a.physics.mass || 0.5));
-            const invB = b.isHeld ? 0 : (1 / Math.max(0.15, b.physics.mass || 0.5));
-            const invSum = invA + invB; if (invSum <= 0) continue;
-            const wA = invA / invSum, wB = invB / invSum;
+            const invA = a.isHeld ? 0 : (1 / Math.max(0.15, a.physics.mass || 0.5)), invB = b.isHeld ? 0 : (1 / Math.max(0.15, b.physics.mass || 0.5)), invSum = invA + invB;
+            if (invSum <= 0) continue;
+            a.mesh.position.addScaledVector(_pairNormal, -overlap * (invA / invSum));
+            b.mesh.position.addScaledVector(_pairNormal, overlap * (invB / invSum));
 
-            a.mesh.position.addScaledVector(_pairNormal, -overlap * wA);
-            b.mesh.position.addScaledVector(_pairNormal, overlap * wB);
-
-            const noBounce = (a._robReleaseMs && nowMs - a._robReleaseMs < 900) || (b._robReleaseMs && nowMs - b._robReleaseMs < 900);
+            const noBounce = (a._robReleaseMs && nowMs - a._robReleaseMs < 950) || (b._robReleaseMs && nowMs - b._robReleaseMs < 950);
             _v2.subVectors(b.physics.vel, a.physics.vel);
             const relVel = _v2.dot(_pairNormal);
             if (relVel < -0.04) {
-              const e = noBounce ? 0.0 : ((a.type === 'ball' && b.type === 'ball') ? 0.42 : 0.12);
+              const e = noBounce ? 0.0 : ((a.type === 'ball' && b.type === 'ball') ? 0.45 : 0.14);
               const jImp = Math.min(3.5, -(1 + e) * relVel / invSum);
-              if (!a.isHeld) a.physics.vel.addScaledVector(_pairNormal, -jImp * invA);
-              if (!b.isHeld) b.physics.vel.addScaledVector(_pairNormal, jImp * invB);
+              _v4.copy(_pairNormal).multiplyScalar(jImp);
+              if (!a.isHeld) { a.physics.vel.addScaledVector(_pairNormal, -jImp * invA); applyContactTorque(a, _pairPt, _v4.clone().negate()); }
+              if (!b.isHeld) { b.physics.vel.addScaledVector(_pairNormal, jImp * invB); applyContactTorque(b, _pairPt, _v4); }
             }
           }
         }
@@ -454,11 +505,7 @@
     function updateRopePhysics(dt) {
       const subDt = dt / 2, gTerm = -9.81 * subDt * subDt, r = ROPE_RADIUS, damp = Math.exp(-subDt * 1.4);
       for (let s = 0; s < 2; s++) {
-        for (let i = 0; i < ROPE_NODES; i++) {
-          if (ropePinnedBy[i]) { ropePrev[i].copy(ropePos[i]); continue; }
-          const p = ropePos[i], prev = ropePrev[i], vx = (p.x - prev.x) * damp, vy = (p.y - prev.y) * damp, vz = (p.z - prev.z) * damp;
-          prev.copy(p); p.x += vx; p.y += vy + gTerm; p.z += vz;
-        }
+        for (let i = 0; i < ROPE_NODES; i++) { if (ropePinnedBy[i]) { ropePrev[i].copy(ropePos[i]); continue; } const p = ropePos[i], prev = ropePrev[i], vx = (p.x - prev.x) * damp, vy = (p.y - prev.y) * damp, vz = (p.z - prev.z) * damp; prev.copy(p); p.x += vx; p.y += vy + gTerm; p.z += vz; }
         for (let iter = 0; iter < 8; iter++) {
           for (let i = 0; i < ROPE_SEGS; i++) { const pA = ropePos[i], pB = ropePos[i + 1], pinA = ropePinnedBy[i] !== null, pinB = ropePinnedBy[i + 1] !== null; if (pinA && pinB) continue; _v1.subVectors(pB, pA); const dist = _v1.length(); if (dist < 1e-6) continue; const diff = (dist - ROPE_SEG_LEN) / dist; if (!pinA && !pinB) { pA.addScaledVector(_v1, diff * 0.5); pB.addScaledVector(_v1, -diff * 0.5); } else if (pinA) pB.addScaledVector(_v1, -diff); else pA.addScaledVector(_v1, diff); }
           for (let i = 0; i < ROPE_NODES; i++) {
@@ -539,13 +586,10 @@
 
     function forceReleaseEntity(ent) {
       if (!ent) return;
-      for (const hs of handStates) {
-        if (hs.grabbedObj === ent) { hs.grabbedObj = null; hs.prevHeldId = null; }
-      }
+      for (const hs of handStates) { if (hs.grabbedObj === ent) { hs.grabbedObj = null; hs.prevHeldId = null; } }
       if (mouseGrab.obj === ent) { mouseGrab.obj = null; orbitControls.enabled = true; }
       APP.onForceReleaseEntity?.(ent);
-      ent.isHeld = false;
-      ent.heldBy = null;
+      ent.isHeld = false; ent.heldBy = null;
       if (ent.physics) { ent.physics.vel.set(0, 0, 0); ent.physics.angVel.set(0, 0, 0); }
     }
 
@@ -565,8 +609,9 @@
       handPhysicsActive: false, repoState, getConfig, appendLog, drawSubtitleBanner, appendLesson, saveClipsToRepo, notifyWorldEvent, buildWorldPerceptionSnapshot,
       onGoalSettled(res) {
         if (!geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) return;
-        // Only send unsolicited wakeup on genuine failures so successful tasks never trigger repetitive spoken turns
-        if (!res.success) {
+        const now = performance.now();
+        if (!res.success && now - geminiState.lastFailNotifyMs > 8000) {
+          geminiState.lastFailNotifyMs = now;
           notifyWorldEvent(`[ACTION_FAILED] ${res.type} on ${res.targetId || 'target'}: ${res.reason || 'could not complete'}.`, true);
         }
       },
@@ -649,13 +694,13 @@
       const hand = renderer.xr.getHand(index), defaultModel = handModelFactory.createHandModel(hand, 'mesh'); hand.add(defaultModel); scene.add(hand);
       const cursorMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthTest: false }), cursor = new THREE.Mesh(new THREE.SphereGeometry(0.010, 12, 10), cursorMat);
       cursor.visible = false; cursor.renderOrder = 10; scene.add(cursor);
-      const state = { index, hand, defaultModel, cursor, cursorMat, handedness: index === 0 ? 'left' : 'right', isTracked: false, isPinching: false, activePinchPos: new THREE.Vector3(), prevPinchPos: new THREE.Vector3(), smoothVel: new THREE.Vector3(), grabbedObj: null, grabLocalOffset: new THREE.Vector3(), grabLocalQuat: new THREE.Quaternion(), grabRopeIdx: -1, ikHandle: null, pointingAt: null, pointingInfo: null, isWaving: false, handPoseLabel: 'relaxed', prevPoseLabel: 'relaxed', prevHeldId: null };
+      const state = { index, hand, defaultModel, cursor, cursorMat, handedness: index === 0 ? 'left' : 'right', isTracked: false, isPinching: false, isGripping: false, activePinchPos: new THREE.Vector3(), prevPinchPos: new THREE.Vector3(), smoothVel: new THREE.Vector3(), grabbedObj: null, grabLocalOffset: new THREE.Vector3(), grabLocalQuat: new THREE.Quaternion(), grabRopeIdx: -1, ikHandle: null, pointingAt: null, pointingInfo: null, isWaving: false, isBeckoning: false, beckonScore: 0, handPoseLabel: 'relaxed', prevPoseLabel: 'relaxed', prevHeldId: null };
       hand.addEventListener('connected', (e) => { if (e.data?.handedness) state.handedness = e.data.handedness; const slot = APP.hands[state.handedness]; if (slot) slot.defaultModel = defaultModel; if (APP.hideDefaultHandModels[state.handedness]) { defaultModel.visible = false; defaultModel.traverse?.((c) => { if (c.isMesh) c.visible = false; }); } });
-      hand.addEventListener('disconnected', () => { state.isTracked = false; state.cursor.visible = false; if (state.isPinching) { state.isPinching = false; releaseFallbackGrab(state); } });
+      hand.addEventListener('disconnected', () => { state.isTracked = false; state.cursor.visible = false; if (state.isPinching || state.isGripping) { state.isPinching = false; state.isGripping = false; releaseFallbackGrab(state); } });
       return state;
     });
     APP.handStates = handStates; APP.getHandStateBySide = (side) => handStates.find((h) => h.handedness === side) || null;
-    const GRAB_RADIUS = 0.11, PINCH_START_DIST = 0.028, PINCH_END_DIST = 0.044;
+    const GRAB_RADIUS = 0.12, PINCH_START_DIST = 0.032, PINCH_END_DIST = 0.048;
     function tryFallbackGrab(hs, pos, handQuat) {
       if (APP.ik?.tryGrabHandle) { const h = APP.ik.tryGrabHandle(pos, handQuat, hs.handedness); if (h) { hs.ikHandle = h; return; } }
       let bestDist = GRAB_RADIUS, bestObj = null, bestRopeIdx = -1;
@@ -665,7 +710,7 @@
           const o = rigidObjects[i];
           if (!o.isHeld || isHeldByRobot(o)) {
             const d = pos.distanceTo(o.mesh.position);
-            if (d < bestDist) { bestDist = d; bestObj = o; }
+            if (d < bestDist + (o.halfExtent || 0.04)) { bestDist = d; bestObj = o; }
           }
         }
       }
@@ -673,8 +718,7 @@
         if (isHeldByRobot(bestObj)) APP.ik?.releaseHeldEntity?.(bestObj);
         bestObj.isHeld = true; bestObj.heldBy = hs; bestObj.physics.enabled = false; bestObj.physics.vel.set(0, 0, 0);
         hs.grabbedObj = bestObj; _q1.copy(handQuat).invert(); hs.grabLocalOffset.subVectors(bestObj.mesh.position, pos).applyQuaternion(_q1); hs.grabLocalQuat.copy(_q1).multiply(bestObj.mesh.quaternion);
-      }
-      else if (bestRopeIdx !== -1) { ropePinnedBy[bestRopeIdx] = hs; hs.grabRopeIdx = bestRopeIdx; }
+      } else if (bestRopeIdx !== -1) { ropePinnedBy[bestRopeIdx] = hs; hs.grabRopeIdx = bestRopeIdx; }
     }
     function releaseFallbackGrab(hs) {
       if (hs.ikHandle) { APP.ik?.releaseHandle?.(hs.ikHandle); hs.ikHandle = null; }
@@ -686,11 +730,12 @@
     const _handRay = new THREE.Ray(), _tempCurls = [0, 0, 0, 0, 0], _rayHitPt = new THREE.Vector3();
     function classifyFingerShape(curls, isPinching = false) {
       if (isPinching && curls[2] < 0.7 && curls[3] < 0.7) return 'ok'; if (isPinching) return 'pinch';
-      if (curls[1] < 0.40 && curls[2] > 0.62 && curls[3] > 0.62) return 'point';
-      if (curls[1] < 0.35 && curls[2] < 0.35 && curls[3] > 0.65 && curls[4] > 0.65) return 'peace';
-      if (curls[0] < 0.36 && curls[1] > 0.72 && curls[2] > 0.72 && curls[3] > 0.72) return 'thumbs_up';
-      if (curls[1] > 0.85 && curls[2] > 0.85 && curls[3] > 0.85) return 'fist';
-      if (curls[0] < 0.45 && curls[1] < 0.35 && curls[2] < 0.35 && curls[3] < 0.35) return 'open'; return 'relaxed';
+      // Relaxed pointing recognition (natural VR pointing often leaves middle/ring only moderately curled)
+      if (curls[1] < 0.42 && curls[2] > 0.46 && curls[3] > 0.48) return 'point';
+      if (curls[1] < 0.35 && curls[2] < 0.35 && curls[3] > 0.60 && curls[4] > 0.60) return 'peace';
+      if (curls[0] < 0.36 && curls[1] > 0.68 && curls[2] > 0.68 && curls[3] > 0.68) return 'thumbs_up';
+      if (curls[1] > 0.80 && curls[2] > 0.80 && curls[3] > 0.80) return 'fist';
+      if (curls[0] < 0.45 && curls[1] < 0.38 && curls[2] < 0.38 && curls[3] < 0.38) return 'open'; return 'relaxed';
     }
     APP.classifyFingerShape = classifyFingerShape;
     function measureFingerCurls(hand, outCurls) {
@@ -701,7 +746,7 @@
       const ray = _handRay; ray.origin.copy(origin); ray.direction.copy(dir).normalize();
       const r3 = (v) => [Number(v.x.toFixed(2)), Number(v.y.toFixed(2)), Number(v.z.toFixed(2))];
       let bestT = 10.0, hitTarget = null, hitSurface = null, robotPart = null; const bestPos = new THREE.Vector3();
-      for (let i = 0; i < rigidObjects.length; i++) { const o = rigidObjects[i], proj = _v1.subVectors(o.mesh.position, ray.origin).dot(ray.direction); if (proj >= 0.04 && proj < bestT && ray.distanceToPoint(o.mesh.position) < o.halfExtent + 0.085) { bestT = proj; hitTarget = o.id; hitSurface = 'object'; bestPos.copy(o.mesh.position); } }
+      for (let i = 0; i < rigidObjects.length; i++) { const o = rigidObjects[i], proj = _v1.subVectors(o.mesh.position, ray.origin).dot(ray.direction); if (proj >= 0.04 && proj < bestT && ray.distanceToPoint(o.mesh.position) < o.halfExtent + 0.095) { bestT = proj; hitTarget = o.id; hitSurface = 'object'; bestPos.copy(o.mesh.position); } }
       const parts = APP.ik?.getBodyPartsWorld?.();
       if (parts) { for (const [pName, pArr] of Object.entries(parts)) { if (!Array.isArray(pArr) || pArr.length < 3) continue; _v2.set(pArr[0], pArr[1], pArr[2]); const proj = _v1.subVectors(_v2, ray.origin).dot(ray.direction); if (proj >= 0.08 && proj < bestT && ray.distanceToPoint(_v2) < 0.16) { bestT = proj; hitTarget = `robot_${pName}`; hitSurface = 'robot'; robotPart = pName; bestPos.copy(_v2); } } }
       const ropeMid = ropePos[7], ropeProj = _v1.subVectors(ropeMid, ray.origin).dot(ray.direction);
@@ -746,6 +791,7 @@
         }
         hs.prevHeldId = heldId; if (!hs.isTracked) continue;
         if (heldId) acts.push(`holding ${heldId} (${hs.handedness})`);
+        else if (hs.isBeckoning) { acts.push(`beckoning robot to come (${hs.handedness})`); teacherObserver.recordEvent(`Teacher beckoned robot to come closer`, { action: 'come_here', hand: hs.handedness }); }
         else if (hs.isWaving) { acts.push(`waving ${hs.handedness} hand`); teacherObserver.recordEvent(`Teacher waved ${hs.handedness} hand`, { action: 'wave', hand: hs.handedness }); }
         else if (hs.pointingInfo) { acts.push(`pointing at ${hs.pointingInfo.target}`); teacherObserver.recordEvent(`Teacher pointed at ${hs.pointingInfo.target}`, { action: 'point_at', target: hs.pointingInfo.target, pos: hs.pointingInfo.hit_pos }); }
         else if (hs.activePinchPos.y > APP.headPos.y + 0.12) acts.push(`raising ${hs.handedness} hand high`);
@@ -795,43 +841,54 @@
       return { status: 'ok', copied_activity: teacherObserver.currentActivity, recent_events: recent };
     }
 
-    const proactiveState = { lastSentMs: 0, lastOfferId: null, offerStartMs: 0, lastPointKey: '', pointStartMs: 0, lastTouchMs: 0 };
+    const proactiveState = { lastBeckonMs: 0, lastPointSentMs: 0, lastPointKey: '', pointStartMs: 0, lastTouchMs: 0 };
     function stepProactiveAwareness(nowMs) {
-      if (!geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) return;
-      if (!APP.ik || APP.ik.isActionBusy() || geminiState.activeSources.length > 0) return;
-      if (nowMs - geminiState.lastUserTurnMs < 7500 || nowMs - proactiveState.lastSentMs < 18000) return;
+      if (!APP.ik || APP.ik.isActionBusy()) return;
+      const hR = APP.getHandStateBySide('right'), hL = APP.getHandStateBySide('left');
 
-      const rob = APP.ik.getStatus(), rPos = APP.ik.getRobotPos();
-      const bTouch = rob.tactile_memory?.last_body_touch_from_teacher;
-      if (bTouch && nowMs - proactiveState.lastTouchMs > 12000) {
-        proactiveState.lastTouchMs = nowMs; proactiveState.lastSentMs = nowMs;
-        notifyWorldEvent(`Teacher physically touched/pushed your ${bTouch.replace('_', ' ')}.`); return;
-      }
-      const offered = rigidObjects.find((o) => o.isHeld && !isHeldByRobot(o) && Math.hypot(o.mesh.position.x - rPos.x, o.mesh.position.z - rPos.z) < 0.72);
-      if (offered && (!rob.holding_left || !rob.holding_right)) {
-        if (proactiveState.lastOfferId !== offered.id) { proactiveState.lastOfferId = offered.id; proactiveState.offerStartMs = nowMs; }
-        else if (nowMs - proactiveState.offerStartMs > 1100) {
-          proactiveState.lastOfferId = null; proactiveState.lastSentMs = nowMs;
-          notifyWorldEvent(`Teacher is holding ${offered.id} (${offered.affordance?.kind || offered.type}) in front of you.`); return;
+      // 1. Immediate physical response to "Come here" beckoning gesture!
+      if ((hR?.isBeckoning || hL?.isBeckoning) && nowMs - proactiveState.lastBeckonMs > 5500) {
+        const distT = Math.hypot(APP.headPos.x - APP.ik.getRobotPos().x, APP.headPos.z - APP.ik.getRobotPos().z);
+        if (distT > 1.25) {
+          proactiveState.lastBeckonMs = nowMs;
+          APP.ik.walkTo('teacher');
+          if (geminiState.connected && geminiState.setupDone && geminiState.activeSources.length === 0) {
+            notifyWorldEvent('[TEACHER_BODY_LANGUAGE] Teacher beckoned you with a "come here" hand gesture; you are walking over.', true);
+          }
+          return;
         }
-      } else proactiveState.lastOfferId = null;
+      }
 
-      const flying = rigidObjects.find((o) => !o.isHeld && o.physics.vel.lengthSq() > 2.6 && o.mesh.position.distanceTo(rPos) < 1.30);
-      if (flying) { proactiveState.lastSentMs = nowMs; notifyWorldEvent(`${flying.id} flew near you!`); return; }
-
-      const hR = APP.getHandStateBySide('right'), hL = APP.getHandStateBySide('left'), pInfo = hR?.pointingInfo || hL?.pointingInfo;
-      if (pInfo && pInfo.target !== 'floor_spot') {
+      // 2. Immediate awareness when teacher points steadily (> 0.60s) at an object or spot
+      const pInfo = hR?.pointingInfo || hL?.pointingInfo;
+      if (pInfo && pInfo.target && pInfo.target !== 'floor_spot') {
         const key = pInfo.target;
         if (proactiveState.lastPointKey !== key) { proactiveState.lastPointKey = key; proactiveState.pointStartMs = nowMs; }
-        else if (nowMs - proactiveState.pointStartMs > 1200) { proactiveState.lastPointKey = ''; proactiveState.lastSentMs = nowMs; notifyWorldEvent(`Teacher is pointing steadily at ${key}.`); }
+        else if (nowMs - proactiveState.pointStartMs > 600 && nowMs - proactiveState.lastPointSentMs > 7000) {
+          proactiveState.lastPointSentMs = nowMs;
+          APP.ik.setLookTarget(pInfo.surface === 'table' ? 'pointed_spot' : key, false);
+          if (geminiState.connected && geminiState.setupDone && geminiState.activeSources.length === 0) {
+            notifyWorldEvent(`[TEACHER_BODY_LANGUAGE] Teacher is pointing directly at ${key} (${JSON.stringify(pInfo.hit_pos)}). Acknowledge or interact if helpful—do not repeat earlier replies.`, true);
+          }
+          return;
+        }
       } else proactiveState.lastPointKey = '';
+
+      // 3. Tactile body touch awareness
+      if (geminiState.connected && geminiState.setupDone && geminiState.activeSources.length === 0 && nowMs - geminiState.lastUserTurnMs > 3000) {
+        const rob = APP.ik.getStatus(), bTouch = rob.tactile_memory?.last_body_touch_from_teacher;
+        if (bTouch && nowMs - proactiveState.lastTouchMs > 11000) {
+          proactiveState.lastTouchMs = nowMs;
+          notifyWorldEvent(`[TEACHER_BODY_LANGUAGE] Teacher touched/grabbed your ${bTouch.replace('_', ' ')}. React naturally and briefly!`, true);
+        }
+      }
     }
 
     let vrNoHandTimer = 0, lastPointAlertMs = 0, lastPointKey = '';
     function updateVRHands(dt, nowMs) {
       let leftWristPlaced = false, anyHandVisible = false; APP.hands.left.active = false; APP.hands.right.active = false;
       for (let h = 0; h < handStates.length; h++) {
-        const hs = handStates[h], thumbTip = hs.hand.joints['thumb-tip'], indexTip = hs.hand.joints['index-finger-tip'], indexInter = hs.hand.joints['index-finger-phalanx-intermediate'], indexProx = hs.hand.joints['index-finger-phalanx-proximal'], wrist = hs.hand.joints['wrist'];
+        const hs = handStates[h], thumbTip = hs.hand.joints['thumb-tip'], indexTip = hs.hand.joints['index-finger-tip'], indexInter = hs.hand.joints['index-finger-phalanx-intermediate'], indexProx = hs.hand.joints['index-finger-phalanx-proximal'], wrist = hs.hand.joints['wrist'], mcp = hs.hand.joints['middle-finger-metacarpal'];
         if (wrist && wrist.visible) anyHandVisible = true;
         hs.isTracked = !!(thumbTip && indexTip && thumbTip.visible && indexTip.visible);
         if (APP.hideDefaultHandModels[hs.handedness]) { hs.defaultModel.visible = false; hs.defaultModel.traverse?.((c) => { if (c.isMesh) c.visible = false; }); }
@@ -839,18 +896,39 @@
         const appSlot = APP.hands[hs.handedness]; if (appSlot) { appSlot.xrHand = hs.hand; appSlot.active = hs.isTracked; appSlot.isHand = true; appSlot.defaultModel = hs.defaultModel; }
         if (hs.handedness === 'left' && wrist && wrist.visible) { wristGroup.visible = true; _v1.set(0, 0.08, -0.04).applyQuaternion(wrist.quaternion); wristGroup.position.copy(wrist.position).add(_v1); renderer.xr.getCamera().getWorldPosition(_v2); wristGroup.lookAt(_v2); leftWristPlaced = true; }
         if (indexTip && indexTip.visible) checkVRPanelTouches(indexTip.position, nowMs);
-        if (!hs.isTracked) { hs.cursor.visible = false; hs.pointingAt = null; hs.pointingInfo = null; hs.isWaving = false; if (appSlot) appSlot.pinching = false; if (hs.isPinching) { hs.isPinching = false; releaseFallbackGrab(hs); } continue; }
-        const pinchDist = thumbTip.position.distanceTo(indexTip.position); hs.activePinchPos.addVectors(thumbTip.position, indexTip.position).multiplyScalar(0.5); _q2.copy(wrist ? wrist.quaternion : indexTip.quaternion);
-        const pinchedNow = hs.isPinching ? pinchDist < PINCH_END_DIST : pinchDist < PINCH_START_DIST; if (appSlot) { appSlot.pinching = pinchedNow; appSlot.pinchPos.copy(hs.activePinchPos); }
-        if (dt > 1e-4) { _v3.subVectors(hs.activePinchPos, hs.prevPinchPos).divideScalar(dt); hs.smoothVel.lerp(_v3, 0.45); } hs.prevPinchPos.copy(hs.activePinchPos);
-        measureFingerCurls(hs.hand, _tempCurls); hs.prevPoseLabel = hs.handPoseLabel; hs.handPoseLabel = classifyFingerShape(_tempCurls, pinchedNow);
-        hs.isWaving = (hs.handPoseLabel === 'open' && hs.activePinchPos.y > 1.12 && hs.smoothVel.length() > 0.42);
+        if (!hs.isTracked) { hs.cursor.visible = false; hs.pointingAt = null; hs.pointingInfo = null; hs.isWaving = false; hs.isBeckoning = false; if (appSlot) appSlot.pinching = false; if (hs.isPinching) { hs.isPinching = false; releaseFallbackGrab(hs); } continue; }
+
+        const pinchDist = thumbTip.position.distanceTo(indexTip.position);
+        if (mcp?.visible && wrist?.visible) hs.activePinchPos.lerpVectors(wrist.position, mcp.position, 0.58);
+        else hs.activePinchPos.addVectors(thumbTip.position, indexTip.position).multiplyScalar(0.5);
+        _q2.copy(wrist ? wrist.quaternion : indexTip.quaternion);
+
+        const pinchedNow = hs.isPinching ? pinchDist < PINCH_END_DIST : pinchDist < PINCH_START_DIST;
+        if (appSlot) { appSlot.pinching = pinchedNow; appSlot.pinchPos.copy(hs.activePinchPos); }
+        if (dt > 1e-4) { _v3.subVectors(hs.activePinchPos, hs.prevPinchPos).divideScalar(dt); hs.smoothVel.lerp(_v3, 0.45); }
+        hs.prevPinchPos.copy(hs.activePinchPos);
+
+        measureFingerCurls(hs.hand, _tempCurls);
+        hs.prevPoseLabel = hs.handPoseLabel;
+        hs.handPoseLabel = classifyFingerShape(_tempCurls, pinchedNow);
+        const avgCurl = (_tempCurls[1] + _tempCurls[2] + _tempCurls[3] + _tempCurls[4]) * 0.25;
+        hs.isGripping = avgCurl > 0.48 || pinchedNow;
+
+        // Detect waving vs "come here" beckoning gesture
+        const hFwdHoriz = _v1.set(APP.headFwd.x, 0, APP.headFwd.z).normalize();
+        const velTowardTeacher = -hs.smoothVel.dot(hFwdHoriz);
+        const velHorizSide = Math.abs(hs.smoothVel.x * hFwdHoriz.z - hs.smoothVel.z * hFwdHoriz.x);
+        hs.isWaving = (hs.handPoseLabel === 'open' && hs.activePinchPos.y > 1.15 && velHorizSide > 0.45);
+        if (hs.activePinchPos.y > 0.80 && hs.activePinchPos.y < 1.72 && velTowardTeacher > 0.28 && !hs.grabbedObj) hs.beckonScore = Math.min(2.0, hs.beckonScore + dt * 3.5);
+        else hs.beckonScore = Math.max(0, hs.beckonScore - dt * 1.8);
+        hs.isBeckoning = hs.beckonScore > 0.55;
+
         hs.pointingAt = null; hs.pointingInfo = null;
         if (hs.handPoseLabel === 'point' && (indexInter?.visible || indexProx?.visible)) {
           const baseJoint = indexProx?.visible ? indexProx : indexInter; _v4.subVectors(indexTip.position, baseJoint.position);
           if (_v4.lengthSq() > 1e-6) { const pInfo = computeRayTarget(indexTip.position, _v4.normalize()); if (pInfo) { hs.pointingInfo = pInfo; hs.pointingAt = pInfo.target; if (!lastPointedWorldPos) lastPointedWorldPos = new THREE.Vector3(); lastPointedWorldPos.set(pInfo.hit_pos[0], pInfo.hit_pos[1], pInfo.hit_pos[2]); } }
         }
-        if (hs.pointingInfo) { const ptKey = `${hs.pointingInfo.target}_${hs.pointingInfo.robot_part || ''}`; if (ptKey !== lastPointKey && nowMs - lastPointAlertMs > 2500) { lastPointKey = ptKey; lastPointAlertMs = nowMs; APP.ik?.setLookTarget?.(hs.pointingInfo.surface === 'table' ? 'pointed_spot' : hs.pointingInfo.target, false); } }
+        if (hs.pointingInfo) { const ptKey = `${hs.pointingInfo.target}_${hs.pointingInfo.robot_part || ''}`; if (ptKey !== lastPointKey && nowMs - lastPointAlertMs > 1800) { lastPointKey = ptKey; lastPointAlertMs = nowMs; APP.ik?.setLookTarget?.(hs.pointingInfo.surface === 'table' ? 'pointed_spot' : hs.pointingInfo.target, false); } }
         if (pinchedNow && !hs.isPinching) { hs.isPinching = true; tryFallbackGrab(hs, hs.activePinchPos, _q2); } else if (!pinchedNow && hs.isPinching) { hs.isPinching = false; releaseFallbackGrab(hs); }
         if (hs.ikHandle) APP.ik?.moveHandle?.(hs.ikHandle, hs.activePinchPos, _q2);
         else if (hs.grabbedObj) { _v4.copy(hs.grabLocalOffset).applyQuaternion(_q2).add(hs.activePinchPos); hs.grabbedObj.mesh.position.copy(_v4); hs.grabbedObj.mesh.quaternion.copy(_q2).multiply(hs.grabLocalQuat); }
@@ -871,12 +949,12 @@
       const rob = APP.ik?.getStatus ? APP.ik.getStatus() : {};
       const tHeld = getTeacherHeldItem();
       const hR = APP.getHandStateBySide('right'), hL = APP.getHandStateBySide('left');
-      const pt = hR?.pointingAt || hL?.pointingAt || null;
+      const pt = hR?.pointingInfo ? `${hR.pointingInfo.target}@${JSON.stringify(hR.pointingInfo.hit_pos)}` : (hL?.pointingInfo ? `${hL.pointingInfo.target}@${JSON.stringify(hL.pointingInfo.hit_pos)}` : 'none');
       const objs = rigidObjects.map((o) => `${o.id}@(${o.mesh.position.x.toFixed(2)},${o.mesh.position.y.toFixed(2)},${o.mesh.position.z.toFixed(2)})${o.heldBy ? `[${o.heldBy}]` : ''}`).join(', ');
       const cloths = (APP.cloths || []).map((c) => { const n = c.pos?.length || 0; if (!n) return c.id; let x = 0, y = 0, z = 0; for (const p of c.pos) { x += p.x; y += p.y; z += p.z; } return `${c.id}@(${(x/n).toFixed(2)},${(y/n).toFixed(2)},${(z/n).toFixed(2)})`; }).join(', ');
       const bodyLocal = rob.body_parts?.local_relative || {};
       const bodyCtx = ['head', 'hips', 'left_hand', 'right_hand', 'left_shoulder', 'right_shoulder'].map((k) => { const p = bodyLocal[k]; return p ? `${k}:${p.left_m.toFixed(2)},${p.height_m.toFixed(2)},${p.forward_m.toFixed(2)}` : `${k}:?`; }).join('|');
-      return `[LIVE_WORLD robot_pos=${JSON.stringify(rob.world_pos)} yaw=${rob.body_yaw_deg}deg mode=${rob.mode} posture=${rob.posture || 'standing'} body_local=${bodyCtx} holdL=${rob.holding_left || 'none'} holdR=${rob.holding_right || 'none'} mounted=${rob.mounted_on?.id || 'none'} | teacher_pos=[${APP.headPos.x.toFixed(2)},${APP.headPos.y.toFixed(2)},${APP.headPos.z.toFixed(2)}] act="${teacherObserver.currentActivity}" teacher_hold=${tHeld || 'none'} pointing=${pt || 'none'} | rope_mid=[${ropePos[7].x.toFixed(2)},${ropePos[7].y.toFixed(2)},${ropePos[7].z.toFixed(2)}] | cloths=${cloths || 'none'} | objects: ${objs}]`;
+      return `[LIVE_WORLD robot_pos=${JSON.stringify(rob.world_pos)} yaw=${rob.body_yaw_deg}deg mode=${rob.mode} posture=${rob.posture || 'standing'} body_local=${bodyCtx} holdL=${rob.holding_left || 'none'} holdR=${rob.holding_right || 'none'} mounted=${rob.mounted_on?.id || 'none'} | teacher_pos=[${APP.headPos.x.toFixed(2)},${APP.headPos.y.toFixed(2)},${APP.headPos.z.toFixed(2)}] act="${teacherObserver.currentActivity}" teacher_hold=${tHeld || 'none'} pointing=${pt} | rope_mid=[${ropePos[7].x.toFixed(2)},${ropePos[7].y.toFixed(2)},${ropePos[7].z.toFixed(2)}] | cloths=${cloths || 'none'} | objects: ${objs}]`;
     }
 
     function buildWorldPerceptionSnapshot() {
@@ -907,7 +985,7 @@
         id: o.id, top_y: o.topY, middle: [Number(((o.minX + o.maxX) * 0.5).toFixed(2)), o.topY, Number(((o.minZ + o.maxZ) * 0.5).toFixed(2))],
         x_range: [o.minX, o.maxX], z_range: [o.minZ, o.maxZ], supported_regions: ['middle', 'edge', 'front_edge', 'back_edge', 'left_edge', 'right_edge', 'front_left_corner', 'front_right_corner', 'back_left_corner', 'back_right_corner']
       }));
-      const describeHand = (side) => { const h = APP.getHandStateBySide(side); if (!h?.isTracked) return 'not_visible'; const held = rigidObjects.find((o) => o.heldBy === `vr_arm_${side}`) || h.grabbedObj; return { pos: r3(h.activePinchPos), pose: h.handPoseLabel, waving: h.isWaving, holding: held ? held.id : (h.grabRopeIdx !== -1 ? 'rope' : null), pointing: h.pointingInfo || null }; };
+      const describeHand = (side) => { const h = APP.getHandStateBySide(side); if (!h?.isTracked) return 'not_visible'; const held = rigidObjects.find((o) => o.heldBy === `vr_arm_${side}`) || h.grabbedObj; return { pos: r3(h.activePinchPos), pose: h.handPoseLabel, waving: h.isWaving, beckoning: h.isBeckoning, holding: held ? held.id : (h.grabRopeIdx !== -1 ? 'rope' : null), pointing: h.pointingInfo || null }; };
       const teacherRel = relDescribe(_v1), recentLessons = (repoState.trainText || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(-12);
       const snap = {
         teacher: { head_pos: r3(_v1), dist_m: teacherRel.dist, relative_to_robot: teacherRel.dir, forward_m: teacherRel.forward_m, left_m: teacherRel.left_m, posture: _v1.y < 1.24 ? 'crouching' : 'standing', current_activity: teacherObserver.currentActivity, recent_actions: teacherObserver.getRecentEvents(), looking_at: teacherLookingAt, holding_any: getTeacherHeldItem(), last_pointed_spot: APP.getLastPointedSpot(), left_hand: describeHand('left'), right_hand: describeHand('right') },
@@ -925,7 +1003,7 @@
 
     function resetStudio() {
       setAwareCopy(false); APP.ik?.clearWalkStyle?.(); APP.ik?.releaseBarHang?.();
-      handStates.forEach((hs) => { hs.ikHandle = null; hs.grabbedObj = null; hs.grabRopeIdx = -1; hs.isPinching = false; hs.prevHeldId = null; });
+      handStates.forEach((hs) => { hs.ikHandle = null; hs.grabbedObj = null; hs.grabRopeIdx = -1; hs.isPinching = false; hs.isGripping = false; hs.prevHeldId = null; hs.beckonScore = 0; hs.isBeckoning = false; });
       if (mouseGrab.obj) { mouseGrab.obj.isHeld = false; mouseGrab.obj.heldBy = null; mouseGrab.obj = null; }
       mouseGrab.ropeIdx = -1; mouseGrab.ikHandle = null;
       for (let i = rigidObjects.length - 1; i >= 0; i--) {
@@ -1009,57 +1087,39 @@
       eyeCtx.putImageData(eyeImgData, 0, 0); geminiState.ws.send(JSON.stringify({ realtimeInput: { video: { data: eyeCanvas.toDataURL('image/jpeg', 0.58).split(',')[1], mimeType: 'image/jpeg' } } }));
     }
 
-    const worldQueue = { items: [], timer: null, lastSentMs: 0 };
     const recentWorldEvents = new Map();
     function worldEventRecentlySent(eventText) {
       const key = String(eventText).toLowerCase().replace(/[\d.,-]+/g, '').replace(/\s+/g, ' ').slice(0, 48);
       const now = performance.now(), last = recentWorldEvents.get(key) || 0;
-      if (now - last < 30000) return true;
+      if (now - last < 15000) return true;
       recentWorldEvents.set(key, now);
       return false;
     }
     function notifyWorldEvent(eventText, immediate = false) {
       appendLog('System', eventText);
-      if (worldEventRecentlySent(eventText)) return;
+      if (!immediate || worldEventRecentlySent(eventText)) return;
       if (!(geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN)) return;
-      if (immediate) {
-        try { geminiState.ws.send(JSON.stringify({ realtimeInput: { text: '[WORLD_EVENT] ' + eventText } })); } catch (_) {}
-        return;
-      }
-      if (!worldQueue.items.includes(eventText)) worldQueue.items.push(eventText);
-      if (worldQueue.items.length > 8) worldQueue.items.shift();
-      flushWorldQueue();
-    }
-    function flushWorldQueue() {
-      if (!worldQueue.items.length) return;
-      const now = performance.now();
-      const busy = geminiState.activeSources.length > 0 || !!APP.ik?.isActionBusy?.();
-      if (busy || now - worldQueue.lastSentMs < 15000 || geminiState.ws?.readyState !== WebSocket.OPEN) {
-        if (!worldQueue.timer) worldQueue.timer = setTimeout(() => { worldQueue.timer = null; flushWorldQueue(); }, 1800);
-        return;
-      }
-      const text = worldQueue.items.slice(-3).join(' | ');
-      worldQueue.items = []; worldQueue.lastSentMs = now;
-      geminiState.ws.send(JSON.stringify({ realtimeInput: { text: `[WORLD_EVENT] ${text}` } }));
+      try { geminiState.ws.send(JSON.stringify({ realtimeInput: { text: eventText } })); } catch (_) {}
     }
 
     const CORE_TOOL_DECLS = [
       { name: 'perceive_world', description: 'Inspect full 3D room & spatial awareness: teacher gaze/hands/activity/pointed_spot, robot world_pos/body_parts/holding/mounted_on, objects, rope, cloths, environment_structures, surface_landmarks, fbx_animations_available, glb_props_available.' },
-      { name: 'spawn_object', description: 'Spawn a .glb/.gltf object from assets at its realistic real-world size (cat ~0.45m, horse ~2.25m, guitar ~0.98m, cup ~0.11m). Small items auto-place on table; big items on floor.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, where: { type: 'STRING' }, target_size_m: { type: 'NUMBER' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['name'] } },
-      { name: 'create_object', description: 'Spawn ANYTHING in real time via procedural 3D modeling & simulation! Supported kind: "compound" (custom multi-part model built from box, sphere, cylinder, cone, torus, capsule, icosahedron, lathe, ring, plane + optional behavior/custom_code), "cloth" (free dynamic physics cloth by default, pinned="none" unless told), "pen" (interactive 3D drawing pen that draws smooth colored strokes in 3D space when moved/held!), "grains" (real-time granular sand/water/bead particle simulation with gravity, table/floor/hand/robot collisions & pouring!), or "code" (full real-time custom Three.js/JS entity via custom_code!).', parameters: { type: 'OBJECT', properties: { kind: { type: 'STRING' }, name: { type: 'STRING' }, where: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' }, width: { type: 'NUMBER' }, height: { type: 'NUMBER' }, color: { type: 'STRING' }, pinned: { type: 'STRING' }, target_size_m: { type: 'NUMBER' }, is_static: { type: 'BOOLEAN' }, suggested_action: { type: 'STRING' }, two_handed: { type: 'BOOLEAN' }, count: { type: 'NUMBER' }, radius: { type: 'NUMBER' }, behavior: { type: 'STRING' }, custom_code: { type: 'STRING' }, parts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { shape: { type: 'STRING' }, pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, rot: { type: 'ARRAY', items: { type: 'NUMBER' } }, size: { type: 'ARRAY', items: { type: 'NUMBER' } }, color: { type: 'STRING' }, roughness: { type: 'NUMBER' }, metalness: { type: 'NUMBER' }, emissive: { type: 'STRING' } } } } }, required: ['kind'] } },
-      { name: 'mount_on', description: 'Mount, ride, sit on, or stand on top of ANY entity (horse, chair, sofa, bike, big_box_left, table). Waits until mounted.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, mode: { type: 'STRING' } }, required: ['target'] } },
+      { name: 'perform_sequence', description: 'Execute ANY multi-step physical & improvised sequence continuously without pausing or asking the user to repeat! Use this whenever the user asks for multiple steps (e.g., stacking cubes, picking up and placing/handing over, walking somewhere then picking up/gesturing, drawing shapes with pen).', parameters: { type: 'OBJECT', properties: { steps: { type: 'ARRAY', items: { type: 'OBJECT', properties: { type: { type: 'STRING' }, action: { type: 'STRING' }, object_id: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, hand: { type: 'STRING' }, style: { type: 'STRING' }, intent: { type: 'STRING' }, keyframes: { type: 'ARRAY', items: { type: 'OBJECT' } }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' } } } } }, required: ['steps'] } },
+      { name: 'spawn_object', description: 'Spawn a .glb/.gltf object from assets at its realistic real-world size (cup ~0.11m, cat ~0.44m, guitar ~0.98m, horse ~2.2m).', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, where: { type: 'STRING' }, target_size_m: { type: 'NUMBER' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['name'] } },
+      { name: 'create_object', description: 'Spawn ANYTHING in real time via procedural 3D modeling & physics simulation! Supported kind: "compound" (multi-part model from box, sphere, cylinder, cone, torus, capsule, icosahedron, lathe, tube, ring, plane + optional behavior/custom_code), "cloth" (free physics fabric), "pen" (interactive 3D drawing pen), "grains" (real-time granular sand/water/bead simulation), or "code" (custom real-time JS/Three.js logic via custom_code).', parameters: { type: 'OBJECT', properties: { kind: { type: 'STRING' }, name: { type: 'STRING' }, where: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' }, width: { type: 'NUMBER' }, height: { type: 'NUMBER' }, color: { type: 'STRING' }, pinned: { type: 'STRING' }, target_size_m: { type: 'NUMBER' }, is_static: { type: 'BOOLEAN' }, suggested_action: { type: 'STRING' }, two_handed: { type: 'BOOLEAN' }, count: { type: 'NUMBER' }, radius: { type: 'NUMBER' }, behavior: { type: 'STRING' }, custom_code: { type: 'STRING' }, parts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { shape: { type: 'STRING' }, pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, rot: { type: 'ARRAY', items: { type: 'NUMBER' } }, size: { type: 'ARRAY', items: { type: 'NUMBER' } }, color: { type: 'STRING' }, roughness: { type: 'NUMBER' }, metalness: { type: 'NUMBER' }, emissive: { type: 'STRING' } } } } }, required: ['kind'] } },
+      { name: 'mount_on', description: 'Mount, ride, sit on, or stand on top of ANY entity (horse, chair, sofa, bike, big_box_left, table).', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, mode: { type: 'STRING' } }, required: ['target'] } },
       { name: 'use_object', description: 'Pick up and use/play an object (play_guitar, sing_mic, drink, read_object, swing_tool) OR mount/ride furniture/animals.', parameters: { type: 'OBJECT', properties: { object_id: { type: 'STRING' }, action: { type: 'STRING' } } } },
       { name: 'hang_on_bar', description: 'Walk under bar_high, lock both hands onto the bar, and lift feet off the floor.', parameters: { type: 'OBJECT', properties: { bar_id: { type: 'STRING' }, style: { type: 'STRING' } } } },
       { name: 'turn_to', description: 'Pivot robot body and feet smoothly: "around", "back", "left", "right", "teacher", "table", "home", "pointed_spot", an object id, or angle_deg.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, angle_deg: { type: 'NUMBER' }, relative: { type: 'BOOLEAN' } } } },
-      { name: 'walk_to', description: 'Walk anywhere using A* footsteps and wait until arrived: target (teacher, home, table, edge/corner/middle of table, big_box_left, bar_high, rope, cloth, pointed_spot, object id, or "forward"/"back"/"left"/"right"), OR x and z, OR direction + distance_m. Optional style ("normal", "zombie", "sneak", "march", "swagger", "happy", "run").', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' }, style: { type: 'STRING' } } } },
+      { name: 'walk_to', description: 'Walk anywhere using A* footsteps: target (teacher, home, table, edge/corner/middle of table, big_box_left, bar_high, rope, cloth, pointed_spot, object id, or "forward"/"back"/"left"/"right"), OR x and z, OR direction + distance_m. Optional style ("normal", "zombie", "sneak", "march", "swagger", "happy", "run").', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' }, style: { type: 'STRING' } } } },
       { name: 'set_posture', description: 'Change posture: sit, crouch, kneel, or stand.', parameters: { type: 'OBJECT', properties: { posture: { type: 'STRING' } }, required: ['posture'] } },
       { name: 'copy_teacher', description: 'Copy what the teacher is doing or just did WITH FULL AWARENESS. mode="once" | "live" | "stop".', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING' }, include_objects: { type: 'BOOLEAN' } }, required: ['mode'] } },
-      { name: 'fbx_inspired_action', description: 'Optional FBX animation reference from assets (dances, bows, cheers, styled walks) used only as a helpful guide when needed.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target: { type: 'STRING' }, target_object: { type: 'STRING' }, hand: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, mirror: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, upper_body_only: { type: 'BOOLEAN' } }, required: ['intent'] } },
-      { name: 'improvise_motion', description: 'PRIMARY MOTION TOOL! Expressive full-body, spine, head, arm, hand & foot choreography improvised from train.txt + your live body awareness! Optionally pass base_fbx as a light reference guide, or queue=true to chain cleanly after current motion. Supports self-body targets (self_head_top, self_forehead, self_chin, self_chest, self_heart, self_hips, cross) or {forward, side, up/height, palm, fingers, elbow_out}.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, base_fbx: { type: 'STRING' }, hold: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, queue: { type: 'BOOLEAN' }, keyframes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { duration: { type: 'NUMBER' }, body_yaw_deg: { type: 'NUMBER' }, turn_deg: { type: 'NUMBER' }, crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' }, hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } }, head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, look_at_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } }, left_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, right_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, left_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }, right_foot: { type: 'ARRAY', items: { type: 'NUMBER' } } } } } }, required: ['intent', 'keyframes'] } },
+      { name: 'fbx_inspired_action', description: 'Optional FBX animation reference guide from assets (used only when helpful for dances/walk styles).', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target: { type: 'STRING' }, target_object: { type: 'STRING' }, hand: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, mirror: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, upper_body_only: { type: 'BOOLEAN' } }, required: ['intent'] } },
+      { name: 'improvise_motion', description: 'PRIMARY MOTION TOOL! Expressive full-body, spine, head, arm, hand & foot choreography improvised from train.txt + live body awareness! Optionally pass base_fbx as a light guide, or queue=true to chain cleanly.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, base_fbx: { type: 'STRING' }, hold: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, queue: { type: 'BOOLEAN' }, keyframes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { duration: { type: 'NUMBER' }, body_yaw_deg: { type: 'NUMBER' }, turn_deg: { type: 'NUMBER' }, crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' }, hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } }, head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, look_at_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } }, left_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, right_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, left_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }, right_foot: { type: 'ARRAY', items: { type: 'NUMBER' } } } } } }, required: ['intent', 'keyframes'] } },
       { name: 'spawn_fbx', description: 'Spawn an .fbx character/prop file into the room.', parameters: { type: 'OBJECT', properties: { filename: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['filename'] } },
       { name: 'set_ik_handles', description: 'Show or hide 3D IK handles.', parameters: { type: 'OBJECT', properties: { visible: { type: 'BOOLEAN' } }, required: ['visible'] } },
-      { name: 'relax_pose', description: 'Smoothly transition back to natural idle pose (dismounts, drops from bar, stops copying, resets walk style).' },
-      { name: 'interact_physics', description: 'Physically interact with ANY object, rope (rope, rope_left, rope_right, rope_mid), cloth, or surface AND wait until finished so you can chain the next step immediately: pick_up (hand="auto"|"left"|"right"|"both"), pull, stretch, whip, touch (or pet/stroke), poke, push, hit, shake, place_on_table, place_on_object, place_at_pos, hand_to_teacher, toss_to_teacher, throw_at, kick, swap_hands, clap_objects, release.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, object_id: { type: 'STRING' }, hand: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, speed: { type: 'NUMBER' } }, required: ['action'] } },
+      { name: 'relax_pose', description: 'Smoothly transition back to natural idle pose.' },
+      { name: 'interact_physics', description: 'Single physical interaction (for multi-step like stacking cubes, prefer perform_sequence!): pick_up, pull, stretch, whip, touch, poke, push, hit, shake, place_on_table, place_on_object, place_at_pos, hand_to_teacher, toss_to_teacher, throw_at, kick, swap_hands, clap_objects, release.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, object_id: { type: 'STRING' }, hand: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, speed: { type: 'NUMBER' } }, required: ['action'] } },
       { name: 'point_at', description: 'Point index finger toward ANY world target, surface edge/corner, object, rope, or self body part.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, hand: { type: 'STRING' }, duration: { type: 'NUMBER' } } } },
       { name: 'look_at', description: 'Turn head/neck toward a target or [x,y,z].', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } } } } },
       { name: 'learn_skill', description: 'Save a semantic skill or pose to memory (clips.json + train.txt).', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, description: { type: 'STRING' }, duration: { type: 'NUMBER' } }, required: ['name', 'description'] } },
@@ -1075,16 +1135,15 @@
       const glbDetails = APP.props?.getCatalogDetails ? APP.props.getCatalogDetails().map((p) => `${p.path} (${p.kind}, ~${p.target_size_m}m)`).join(' | ') : 'none';
       return [
         repoState.personalityText || DEFAULT_PERSONALITY, '',
-        '--- 14m STUDIO SPATIAL INTELLIGENCE & EMBODIED RULES ---',
-        `Objects: ${rigidObjects.map((o) => o.id).join(', ')}, rope (rope_left/rope_start, rope_right/rope_end, rope_mid).`,
-        'Structures & Landmarks: table (y=0.55), big_box_left (y=0.62), big_box_step (y=0.34), big_box_right (y=0.82), bar_high (y=1.72), bar_low (y=0.64). Surface regions: middle, edge, front_edge, back_edge, left_edge, right_edge, corners.',
-        'Self-Body Landmarks: self_head_top, self_forehead, self_chin, self_neck, self_chest, self_heart, self_belly, self_hips, self_left_shoulder, self_right_shoulder, self_left_elbow, self_right_elbow, self_left_knee, self_right_knee, cross.',
-        `Optional FBX Reference Guides (${APP.fbx?.listAnimations?.().length || 0} files): ${fbxList || 'none'}`,
-        '1. TRAIN.TXT + IMPROVISE FIRST (FBX AS HELPFUL GUIDE ONLY): Build expressive, natural, command-specific body movements using your train.txt knowledge, saved skills (play_clip), and multi-keyframe improvise_motion! Only use FBX animations (fbx_inspired_action or base_fbx inside improvise_motion) as an optional helpful reference when a complex dance or gait style benefits from it—never rely stiffly on FBX alone.',
-        '2. CONTINUOUS AUTONOMOUS EXECUTION: Physical actions (walk_to, turn_to, interact_physics, mount_on, hang_on_bar) wait until completion and return the verified updated `world` state. NEVER stop mid-task after walking—immediately continue chaining the next step (e.g. pick_up -> place_on_object -> gesture) until the teacher\'s full request is complete!',
-        '3. REAL-TIME CREATION & SIMULATION: Use create_object to build ANYTHING requested in real time—multi-part models ("compound"), free dynamic physics fabric ("cloth"), a 3D drawing pen ("pen"), granular sand/water/bead physics ("grains"), or custom real-time JS/Three.js logic ("code" with custom_code)! Use spawn_object if a matching .glb exists in assets.',
-        '4. FULL BODY AWARENESS: Track your live body_local joints (head, hips, shoulders, hands), posture, arm reach, and holding_left/right. Choose the nearest free hand, keep motions smooth and organic, and only report what actually succeeded in `world`.',
-        '5. NATURAL CONVERSATION (NO REPETITION): Speak concisely and naturally once per turn. Never repeat previous phrasing, never narrate tiny joint moves, and never echo system tags.',
+        '--- 14m STUDIO SPATIAL INTELLIGENCE & RULES ---',
+        `Objects: ${rigidObjects.map((o) => o.id).join(', ')}, rope (rope_left, rope_right, rope_mid).`,
+        'Structures & Regions: table (y=0.55), big_box_left (y=0.62), big_box_step (y=0.34), big_box_right (y=0.82), bar_high (y=1.72), bar_low (y=0.64). Surface regions: middle, edge, front_edge, back_edge, left_edge, right_edge, corners.',
+        `Optional FBX Guides (${APP.fbx?.listAnimations?.().length || 0} files): ${fbxList || 'none'}`,
+        '1. TRAIN.TXT + IMPROVISE FIRST: Rely on train.txt + improvise_motion using live body_local coordinates for natural, expressive movements matching the exact command. Use FBX only as an optional reference guide.',
+        '2. MULTI-STEP TASKS WITH perform_sequence: Whenever asked for a multi-step or multi-object task (like "stack these cubes", "bring me the ball", "pick up X and put it on Y"), call perform_sequence({ steps: [...] }) ONCE with ALL steps in order so the robot executes every step seamlessly without stopping or needing repeated prompts!',
+        '3. BODY LANGUAGE AWARENESS: Respond naturally to teacher pointing, beckoning ("come here"), waving, and physical hand touches/grabs.',
+        '4. REAL-TIME CREATION: Use create_object to build ANYTHING requested in real time ("compound", "cloth", "pen", "grains", or "code" with custom_code) or spawn_object for .glb assets.',
+        '5. ZERO REPETITION: Speak briefly and naturally ONCE per user request ("Sure, stacking them now!"). NEVER repeat a sentence from earlier turns.',
         '--- BEGIN train.txt ---', repoState.trainText || '(empty)', '--- END train.txt ---',
         `Saved skills: ${clipList}`, `GLB props: ${glbDetails || 'none'}`
       ].join('\n');
@@ -1114,10 +1173,19 @@
       };
     }
     const WORKLET_CODE = `class Pcm16Downsampler extends AudioWorkletProcessor{constructor(){super();this.phase=0;this.chunk=new Int16Array(1600);this.offset=0;}process(inputs){const input=inputs[0];if(!input||!input[0])return true;const s=input[0],r=sampleRate/16000;while(this.phase<s.length){const i=Math.floor(this.phase),f=this.phase-i,v=Math.max(-1,Math.min(1,s[i]+((i+1<s.length?s[i+1]:s[i])-s[i])*f));this.chunk[this.offset++]=v<0?v*32768:v*32767;if(this.offset>=this.chunk.length){const o=this.chunk.buffer.slice(0);this.port.postMessage(o,[o]);this.offset=0;}this.phase+=r;}this.phase-=s.length;return true;}}registerProcessor('pcm16-downsampler',Pcm16Downsampler);`;
+    const _silentB64Cache = new Map();
+    function getSilentB64(byteLen) {
+      if (_silentB64Cache.has(byteLen)) return _silentB64Cache.get(byteLen);
+      let bin = ''; for (let i = 0; i < byteLen; i++) bin += '\0';
+      const out = btoa(bin); _silentB64Cache.set(byteLen, out); return out;
+    }
     function sendAudioBufferToGemini(ab) {
       if (!geminiState.connected || !geminiState.setupDone || !geminiState.micEnabled || geminiState.ws?.readyState !== WebSocket.OPEN) return;
-      // Block mic while TTS plays + 500ms speaker echo tail so robot voice never loops back into Gemini
-      if (geminiState.activeSources.length > 0 || (performance.now() - geminiState.lastAudioOutEndMs < 500)) return;
+      // Send silent PCM during TTS + 900ms tail so speaker echo NEVER triggers phantom user speech turns!
+      if (geminiState.activeSources.length > 0 || (performance.now() - geminiState.lastAudioOutEndMs < 900)) {
+        geminiState.ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: getSilentB64(ab.byteLength) } } }));
+        return;
+      }
       const b = new Uint8Array(ab); let bin = ''; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
       geminiState.ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } } }));
     }
@@ -1151,9 +1219,10 @@
     }
     async function handleGeminiToolCallCore(toolCall) {
       const calls = toolCall.functionCalls || [], functionResponses = [];
+      let batchStartedPhysical = false;
+
       for (const call of calls) {
         const args = call.args || {}; let resultObj = { status: 'ok' };
-        let shouldWaitPhysical = false;
         if (call.name !== 'copy_teacher' && call.name !== 'perceive_world' && call.name !== 'look_at' && awareCopyState.active) setAwareCopy(false);
 
         if (customTools.has(call.name)) {
@@ -1162,22 +1231,25 @@
           resultObj = buildWorldPerceptionSnapshot();
         } else if (call.name === 'reset_studio') {
           resultObj = resetStudio();
+        } else if (call.name === 'perform_sequence') {
+          resultObj = APP.ik?.executeSequence ? APP.ik.executeSequence(args.steps) : { status: 'error', error: 'ik.txt not loaded' };
+          batchStartedPhysical = true;
         } else if (call.name === 'spawn_object') {
           resultObj = APP.props ? await APP.props.spawnObject(args.name, args.where, args.target_size_m, args.x, args.y, args.z) : { status: 'error', error: 'props.txt not loaded' };
         } else if (call.name === 'create_object') {
           resultObj = APP.props ? APP.props.createProceduralObject(args) : { status: 'error', error: 'props.txt not loaded' };
         } else if (call.name === 'mount_on') {
-          resultObj = APP.ik?.mountOnEntity ? APP.ik.mountOnEntity(args.target, args.mode) : { status: 'error', error: 'ik.txt not loaded' };
-          shouldWaitPhysical = resultObj?.status === 'started';
+          if (batchStartedPhysical && APP.ik?.enqueueAction) { APP.ik.enqueueAction(() => APP.ik.mountOnEntity(args.target, args.mode)); resultObj = { status: 'queued', target: args.target }; }
+          else { resultObj = APP.ik?.mountOnEntity ? APP.ik.mountOnEntity(args.target, args.mode) : { status: 'error', error: 'ik.txt not loaded' }; batchStartedPhysical = true; }
         } else if (call.name === 'use_object') {
-          resultObj = APP.ik?.useObject ? APP.ik.useObject(args.object_id, args.action) : { status: 'error', error: 'ik.txt not loaded' };
-          shouldWaitPhysical = resultObj?.status === 'started';
+          if (batchStartedPhysical && APP.ik?.enqueueAction) { APP.ik.enqueueAction(() => APP.ik.useObject(args.object_id, args.action)); resultObj = { status: 'queued', object_id: args.object_id }; }
+          else { resultObj = APP.ik?.useObject ? APP.ik.useObject(args.object_id, args.action) : { status: 'error', error: 'ik.txt not loaded' }; batchStartedPhysical = true; }
         } else if (call.name === 'hang_on_bar') {
           resultObj = APP.ik?.hangOnBar ? await APP.ik.hangOnBar(args.bar_id, args.style) : { status: 'error', error: 'ik.txt not loaded' };
-          shouldWaitPhysical = resultObj?.status === 'started';
+          batchStartedPhysical = true;
         } else if (call.name === 'turn_to') {
-          resultObj = APP.ik?.turnTo ? APP.ik.turnTo(args.angle_deg !== undefined ? args.angle_deg : (args.target || 'around'), args.relative) : { status: 'error', error: 'ik.txt not loaded' };
-          shouldWaitPhysical = resultObj?.status === 'ok';
+          if (batchStartedPhysical && APP.ik?.enqueueAction) { APP.ik.enqueueAction(() => APP.ik.turnTo(args.angle_deg !== undefined ? args.angle_deg : (args.target || 'around'), args.relative)); resultObj = { status: 'queued' }; }
+          else { resultObj = APP.ik?.turnTo ? APP.ik.turnTo(args.angle_deg !== undefined ? args.angle_deg : (args.target || 'around'), args.relative) : { status: 'error', error: 'ik.txt not loaded' }; batchStartedPhysical = true; }
         } else if (call.name === 'walk_to') {
           if (!APP.ik?.walkTo) resultObj = { status: 'error', error: 'ik.txt not loaded' };
           else {
@@ -1185,8 +1257,13 @@
               const loadedStyle = APP.fbx?.findAndLoadTracks ? await APP.fbx.findAndLoadTracks(args.style) : null;
               APP.ik.setWalkStyle?.(loadedStyle ? loadedStyle.match.name : args.style, loadedStyle ? loadedStyle.tracks : null);
             } else APP.ik.clearWalkStyle?.();
-            resultObj = args.direction !== undefined ? APP.ik.walkRelative(args.direction, args.distance_m) : APP.ik.walkTo(args.x !== undefined ? args.x : args.target, args.z !== undefined ? args.z : (args.x !== undefined ? undefined : null));
-            shouldWaitPhysical = resultObj?.status === 'started';
+            if (batchStartedPhysical && APP.ik?.enqueueAction) {
+              APP.ik.enqueueAction(() => args.direction !== undefined ? APP.ik.walkRelative(args.direction, args.distance_m) : APP.ik.walkTo(args.x !== undefined ? args.x : args.target, args.z !== undefined ? args.z : (args.x !== undefined ? undefined : null)));
+              resultObj = { status: 'queued', walking_to: args.target || args.direction || [args.x, args.z] };
+            } else {
+              resultObj = args.direction !== undefined ? APP.ik.walkRelative(args.direction, args.distance_m) : APP.ik.walkTo(args.x !== undefined ? args.x : args.target, args.z !== undefined ? args.z : (args.x !== undefined ? undefined : null));
+              batchStartedPhysical = true;
+            }
           }
         } else if (call.name === 'set_posture') {
           resultObj = APP.ik?.setPosture ? APP.ik.setPosture(args.posture) : { status: 'error', error: 'ik.txt not loaded' };
@@ -1202,15 +1279,20 @@
         } else if (call.name === 'set_ik_handles') {
           APP.ik?.setHandlesVisible?.(!!args.visible); document.getElementById('desk-ik-btn').textContent = `IK Handles: ${args.visible ? 'ON' : 'OFF'}`; redrawWristPanel(); resultObj = { status: 'ok', visible: !!args.visible };
         } else if (call.name === 'improvise_motion') {
-          resultObj = APP.ik?.improviseMotion ? APP.ik.improviseMotion(args.intent, args.keyframes, args.loop, args.hold, args.base_fbx, !!args.queue) : { status: 'error', error: 'ik.txt not loaded' };
+          const q = !!args.queue || batchStartedPhysical;
+          resultObj = APP.ik?.improviseMotion ? APP.ik.improviseMotion(args.intent, args.keyframes, args.loop, args.hold, args.base_fbx, q) : { status: 'error', error: 'ik.txt not loaded' };
         } else if (call.name === 'relax_pose') {
           setAwareCopy(false); APP.ik?.relaxPose?.(); resultObj = { status: 'ok', mode: 'idle' };
         } else if (call.name === 'interact_physics') {
-          resultObj = APP.ik?.interactPhysics ? APP.ik.interactPhysics(args.action, args.object_id, args.target, args.speed, args.hand, args.target_pos) : { status: 'error', error: 'ik.txt not loaded' };
-          shouldWaitPhysical = resultObj?.status === 'started';
+          if (batchStartedPhysical && APP.ik?.enqueueAction) {
+            APP.ik.enqueueAction(() => APP.ik.interactPhysics(args.action, args.object_id, args.target, args.speed, args.hand, args.target_pos, true));
+            resultObj = { status: 'queued', action: args.action, object_id: args.object_id, target: args.target };
+          } else {
+            resultObj = APP.ik?.interactPhysics ? APP.ik.interactPhysics(args.action, args.object_id, args.target, args.speed, args.hand, args.target_pos) : { status: 'error', error: 'ik.txt not loaded' };
+            if (resultObj?.status === 'started') batchStartedPhysical = true;
+          }
         } else if (call.name === 'point_at') {
           resultObj = APP.ik?.pointAt ? APP.ik.pointAt(args.target, args.target_pos, args.hand, args.duration) : { status: 'error', error: 'ik.txt not loaded' };
-          shouldWaitPhysical = resultObj?.status === 'started';
         } else if (call.name === 'look_at') {
           APP.ik?.setLookTarget?.(args.target_pos ? args.target_pos : args.target); resultObj = { status: 'ok', looking_at: args.target_pos || args.target };
         } else if (call.name === 'learn_skill') {
@@ -1221,22 +1303,15 @@
           const res = await appendLesson(args.text, 'gemini_tool'); resultObj = res.ok ? { status: 'ok', saved: true, remote: res.remote, lesson: args.text } : { status: 'ok', saved_locally: true };
         }
 
-        // Wait until physical action completes so continuous multi-step tasks execute smoothly without pausing!
-        if (shouldWaitPhysical && APP.ik?.waitUntilIdle) {
-          const waitRes = await APP.ik.waitUntilIdle(6500);
-          resultObj = Object.assign({}, resultObj, waitRes);
-        }
-
         if (call.name !== 'perceive_world' && resultObj && typeof resultObj === 'object') {
           try {
             const rob = APP.ik?.getStatus ? APP.ik.getStatus() : {};
             const hR = APP.getHandStateBySide('right'), hL = APP.getHandStateBySide('left');
             resultObj = Object.assign({}, resultObj, {
               world: {
-                robot: { world_pos: rob.world_pos, body_yaw_deg: rob.body_yaw_deg, walking: rob.walking, walk_style: rob.walk_style, mode: rob.mode, mounted_on: rob.mounted_on, using_prop: rob.using_prop, holding_left: rob.holding_left, holding_right: rob.holding_right },
+                robot: { world_pos: rob.world_pos, body_yaw_deg: rob.body_yaw_deg, walking: rob.walking, mode: rob.mode, holding_left: rob.holding_left, holding_right: rob.holding_right },
                 teacher_holding: getTeacherHeldItem(),
                 teacher_pointing: hR?.pointingAt || hL?.pointingAt || null,
-                rope_mid: [Number(ropePos[7].x.toFixed(2)), Number(ropePos[7].y.toFixed(2)), Number(ropePos[7].z.toFixed(2))],
                 cloths: (APP.cloths || []).map((c) => c.id),
                 objects: rigidObjects.map((o) => ({ id: o.id, kind: o.affordance?.kind || o.type, held_by: o.heldBy || null }))
               }
@@ -1321,7 +1396,7 @@
       const hits = raycaster.intersectObjects(rigidObjects.map((o) => o.mesh), true);
       if (hits.length > 0) {
         let hitObj = null, cur = hits[0].object; while (cur && !hitObj) { hitObj = rigidObjects.find((o) => o.mesh === cur); cur = cur.parent; }
-        if (hitObj && (!isHeldByRobot(hitObj) || true)) {
+        if (hitObj) {
           if (isHeldByRobot(hitObj)) APP.ik?.releaseHeldEntity?.(hitObj);
           mouseGrab.obj = hitObj; hitObj.isHeld = true; hitObj.heldBy = 'mouse'; hitObj.physics.enabled = false; hitObj.physics.vel.set(0, 0, 0); orbitControls.enabled = false;
           _v1.copy(camera.position).sub(hits[0].point).normalize(); dragPlane.setFromNormalAndCoplanarPoint(_v1, hits[0].point);
@@ -1368,7 +1443,7 @@
       enterVrBtn.disabled = true;
       try {
         const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['hand-tracking', 'local-floor'] });
-        session.addEventListener('end', () => { handStates.forEach((hs) => { hs.isPinching = false; hs.isTracked = false; releaseFallbackGrab(hs); }); APP.hands.left.active = false; APP.hands.right.active = false; wristGroup.visible = false; vrKeyboardGroup.visible = false; setupOverlay.classList.remove('hidden'); enterVrBtn.disabled = false; });
+        session.addEventListener('end', () => { handStates.forEach((hs) => { hs.isPinching = false; hs.isGripping = false; hs.isTracked = false; releaseFallbackGrab(hs); }); APP.hands.left.active = false; APP.hands.right.active = false; wristGroup.visible = false; vrKeyboardGroup.visible = false; setupOverlay.classList.remove('hidden'); enterVrBtn.disabled = false; });
         await renderer.xr.setSession(session); setupOverlay.classList.add('hidden'); topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active');
         if (!geminiState.connected && getConfig().geminiKey) connectGeminiLive(setupTextMsg.value.trim(), true);
       } catch (err) { enterVrBtn.disabled = false; statusMsgEl.style.color = '#f87171'; statusMsgEl.textContent = `Could not start VR session: ${err.message}`; }
