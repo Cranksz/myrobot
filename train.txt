@@ -30,3 +30,4 @@
 2026-12-08 | learning | Treat train.txt as behavioral guidance and clips.json as saved motion data. A lesson does not create a new animation, tool, object, or physical capability. Do not confuse a saved description with an executable skill.
 2026-12-08 | recovery | If a target cannot be found, an action fails, or tracking is uncertain, inspect the current world state and try a simpler supported approach. Be transparent about what could not be done. Never repeat a failed action indefinitely.
 2026-12-08 | recovery | If the teacher asks to reset the studio, use reset_studio. Do not use reset as a shortcut for unrelated tasks, and do not imply that saved lessons or skills were erased by a studio reset.
+2026-12-08 | manual_save | Teacher saved session checkpoint
