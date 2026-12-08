@@ -677,18 +677,6 @@
     return true;
   }
 
-  function findSurfacePoint(fromWorldPos, ent, outPoint, outNormal) {
-    const col = getEntityCollider(ent);
-    const maxR = Math.max(0.25, col.broadR + 0.35);
-    const tmp = { point: new THREE.Vector3(), normal: new THREE.Vector3(), pen: 0 };
-    if (testMeshContactFast(fromWorldPos, maxR, ent, tmp, false)) {
-      if (outPoint) outPoint.copy(tmp.point);
-      if (outNormal) outNormal.copy(tmp.normal);
-      return true;
-    }
-    return false;
-  }
-
   function getInteractiveEntities() {
     const out = [];
     for (const ent of APP.entities || []) {
@@ -911,17 +899,20 @@
     }
   }
 
+  // Expose handover function so Xbot can take an object directly out of teacher's hand
   APP.forceReleaseEntity = function (ent) {
     if (!ent) return;
-    if (armState.curlGrab.left.ent === ent) { releaseCurlGrab('left', false); armState.curlGrab.left.lastReleasedTime = performance.now() + 200; }
-    if (armState.curlGrab.right.ent === ent) { releaseCurlGrab('right', false); armState.curlGrab.right.lastReleasedTime = performance.now() + 200; }
+    if (armState.curlGrab.left.ent === ent) releaseCurlGrab('left', false);
+    if (armState.curlGrab.right.ent === ent) releaseCurlGrab('right', false);
     if (armState.squeezedEnts.has(ent)) releaseSqueezedEntity(ent, false);
-    ent.isHeld = false; ent.grabbedByHand = false; ent.heldBy = null;
+    ent.isHeld = false;
+    ent.grabbedByHand = false;
+    ent.heldBy = null;
   };
 
+  // Expose BVH engine for Xbot's realistic finger-wrapping & table collision
   APP.bvh = {
     testMeshContactFast,
-    findSurfacePoint,
     getEntityCollider,
     resolveEntityWorldCollisions,
     getInteractiveEntities,
@@ -1673,22 +1664,10 @@
   // ====================================================================
   // 8. LOAD ./assets/arms.glb & FRAME LOOP
   // ====================================================================
-  function updateHandStatusUI(text, ok = true) {
-    const el = document.getElementById('status-handfile');
-    if (el) { el.textContent = text; el.className = ok ? 'ok' : 'warn'; }
-  }
-
   async function findArmsUrl() {
     const candidates = ['./assets/arms.glb', './assets/vr_arms.glb', './assets/hands.glb', './arms.glb', './hands.glb'];
     for (const url of candidates) {
-      try {
-        const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
-        if (res.ok) return { name: url.split('/').pop(), url };
-      } catch (_) {}
-      try {
-        const res = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-15' }, cache: 'no-store' });
-        if (res.ok) return { name: url.split('/').pop(), url };
-      } catch (_) {}
+      try { const res = await fetch(url, { method: 'HEAD' }); if (res.ok) return { name: url.split('/').pop(), url }; } catch (_) {}
     }
     return null;
   }
@@ -1735,7 +1714,6 @@
     const found = await findArmsUrl();
     if (!found) {
       armState.inspectReport = 'No ./assets/arms.glb found; running BVH physics on default WebXR hands.';
-      updateHandStatusUI('Loaded ./hand.txt (WebXR hands)', true);
       return;
     }
     armState.loading = true; unloadArms();
@@ -1759,11 +1737,9 @@
         armState.torsoShoulderLocalMid.copy(pL).add(pR).multiplyScalar(0.5); root.worldToLocal(armState.torsoShoulderLocalMid);
       }
       armState.inspectReport = `Loaded "${found.name}" (${allBones.length} bones, ${scaleInfo})`;
-      updateHandStatusUI(`Loaded ./hand.txt + ${found.name}`, true);
       APP.ui?.toast?.(`Equipped ${found.name} (${scaleInfo})`);
     }, undefined, (err) => {
       armState.loading = false;
-      updateHandStatusUI('Loaded ./hand.txt (arms.glb error)', false);
       console.warn('[hand.txt] Failed to load arms.glb:', err);
     });
   }
@@ -1782,8 +1758,8 @@
       if (armState.root) {
         const leftVis = hasLeftRig && leftPhysicsActive, rightVis = hasRightRig && rightPhysicsActive;
         armState.root.visible = leftVis || rightVis;
-        setDefaultHandModelVisible(leftSlot, !(armState.enabled && leftVis));
-        setDefaultHandModelVisible(rightSlot, !(armState.enabled && rightVis));
+        setDefaultHandModelVisible(leftSlot, !(armState.enabled && leftVis && armState.sideMeshes.left.length));
+        setDefaultHandModelVisible(rightSlot, !(armState.enabled && rightVis && armState.sideMeshes.right.length));
         armState.sideMeshes.left.forEach((m) => { m.visible = leftVis; });
         armState.sideMeshes.right.forEach((m) => { m.visible = rightVis; });
       }

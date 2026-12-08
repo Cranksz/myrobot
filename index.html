@@ -1068,13 +1068,14 @@
       functionDeclarations: [
         { name: 'perceive_world', description: 'Inspect 3D positions, relative directions (in_front, behind, to_left, to_right), teacher hands, learned skills, recent lessons, available .fbx animations, and robot IK state.' },
         { name: 'turn_to', description: 'Physically pivot Xbot whole body and feet to face a direction or target. Use "around" or "back" (180 deg), "left" (+90), "right" (-90), "teacher", "table", "home", or an object id, or angle_deg. ALWAYS use turn_to when asked to turn around or face another direction.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, angle_deg: { type: 'NUMBER' }, relative: { type: 'BOOLEAN' } } } },
-        { name: 'walk_to', description: 'Walk Xbot smoothly around obstacles with bipedal footsteps to target (teacher, home, table_left, table_right, ball_red, etc.) or (x, z).', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' } } } },
+        { name: 'walk_to', description: 'Walk Xbot with real footsteps. Either a named target (teacher, home, table, table_left, table_right, rope, or an object id), OR both x and z, OR a relative move with direction (forward, back, left, right) and distance_m (default 0.8). Returns status error if it cannot walk there; only say you are walking when the result is status ok with walking true.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' } } } },
+        { name: 'set_posture', description: 'Change body posture: sit, crouch, kneel, or stand (stand up). This is the ONLY way to actually sit. Walking later stands up automatically.', parameters: { type: 'OBJECT', properties: { posture: { type: 'STRING' } }, required: ['posture'] } },
         { name: 'fbx_inspired_action', description: 'Search GitHub animations/ & assets/ *.fbx matching intent (grab, pickup, wave, kick, dance) and blend it with real BVH physical interaction. Do NOT use for turn around (use turn_to). Returns found=false if missing so you improvise via improvise_motion.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target_object: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['intent'] } },
         { name: 'spawn_fbx', description: 'Spawn an .fbx file from GitHub into the room if asked.', parameters: { type: 'OBJECT', properties: { filename: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['filename'] } },
         { name: 'set_ik_handles', description: 'Show or hide the 3D interactive IK handles on Xbot so the teacher can grab and pose limbs/feet/knees/elbows/head directly.', parameters: { type: 'OBJECT', properties: { visible: { type: 'BOOLEAN' } }, required: ['visible'] } },
         {
           name: 'improvise_motion',
-          description: 'Improvise whole-body gestures/poses across body yaw, hips, spine, knees, feet, shoulders, arms, wrists, and fingers.',
+          description: 'Improvise whole-body gestures/poses. Valid finger shapes (fingers): relaxed, open, fist, point, pinch, peace, thumbs_up, ok, rock, shaka, gun, grip, claw, flat, count_1..count_5, or 5 numbers [thumb,index,middle,ring,pinky] each 0 (straight) to 1.2 (fully curled). Valid palm: up, down, forward, out, inward. Arm target: a name (rest, sky, wave, salute, chin, chest, shrug, side, tpose, forward, reach, waist, back, down, table, teacher, teacher_hand, an object id) or [x,y,z] in robot-local meters (x +left, y height, z forward). Use 3-6 keyframes with varied duration (0.5-1.2s) and ease between poses; add head, torso lean and twist for expressiveness.',
           parameters: {
             type: 'OBJECT',
             properties: {
@@ -1118,6 +1119,7 @@
         'You are Xbot, an intelligent, visually-aware humanoid robot in VR with a live eye camera, realistic BVH hand/finger collision, interactive IK handles, and GitHub animations.',
         'CORE INTELLIGENCE & LEARNING RULES:',
         '1. Call perceive_world() only when you need object or teacher positions for an action. Do not call it before every reply or movement.',
+        'TRUTHFULNESS: never say you are walking, sitting, turning, grabbing or doing any action unless you called the matching tool in this turn and its result says status ok. Sitting/crouching/kneeling/standing = set_posture. Relative walking ("step back", "walk forward 2 meters") = walk_to with direction + distance_m. If a result has status error, say in a few words what failed and try the closest working alternative. Check the "world" field in results (robot.walking, robot.posture, robot.holding_object) to confirm what actually happened.',
         'SPEECH RULES: Speak only when the teacher talks to you or asks a question. Never narrate or describe your own movements. Ignore [WORLD_EVENT] messages unless they need a reply, and never reply to them with more than a few words. Keep spoken replies to one short sentence.',
         '2. When asked to turn around, face left/right, face away, or face a target: ALWAYS call turn_to(target=...) — e.g. turn_to(target="around") for 180 degrees. NEVER fake a turn with improvise_motion or fbx_inspired_action!',
         '3. When asked to pick up, grab, place, shake, hand over, or toss an object: ALWAYS use interact_physics (or fbx_inspired_action if an appropriate .fbx exists). Your hand moves physically to the object and wraps its fingers using real BVH collision.',
@@ -1231,7 +1233,11 @@
           document.getElementById('desk-ik-btn').textContent = `IK Handles: ${args.visible ? 'ON' : 'OFF'}`;
           redrawWristPanel(); resultObj = { status: 'ok', visible: !!args.visible };
         } else if (call.name === 'walk_to') {
-          resultObj = APP.ik?.walkTo ? APP.ik.walkTo(args.x !== undefined ? args.x : args.target, args.z) : { error: 'ik.txt not loaded' };
+          if (!APP.ik?.walkTo) resultObj = { status: 'error', error: 'ik.txt not loaded' };
+          else if (args.direction !== undefined) resultObj = APP.ik.walkRelative(args.direction, args.distance_m);
+          else resultObj = APP.ik.walkTo(args.x !== undefined ? args.x : args.target, args.z !== undefined ? args.z : (args.x !== undefined ? undefined : null));
+        } else if (call.name === 'set_posture') {
+          resultObj = APP.ik?.setPosture ? APP.ik.setPosture(args.posture) : { status: 'error', error: 'ik.txt not loaded' };
         } else if (call.name === 'improvise_motion') {
           resultObj = APP.ik?.improviseMotion ? APP.ik.improviseMotion(args.intent, args.keyframes, args.loop, args.hold) : { error: 'ik.txt not loaded' };
         } else if (call.name === 'relax_pose') {
