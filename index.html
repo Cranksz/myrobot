@@ -140,7 +140,7 @@
 
     const STORAGE_KEY = 'vr_robot_teacher_config_v1', LOCAL_TRAIN_KEY = 'vr_robot_teacher_train_backup_v1', LOCAL_CLIPS_KEY = 'vr_robot_teacher_clips_backup_v1';
     const DEFAULT_XBOT_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@master/examples/models/gltf/Xbot.glb';
-    const DEFAULT_PERSONALITY = 'You are an intelligent, lively, proactively aware embodied robot in a 14m VR studio. You deeply understand your own body, the room, the rope, cloths, and objects, and you naturally use FBX animations from assets as inspiration to improvise expressive motions matching the teacher\'s commands. Respond fast, stay honest about physical state, and engage naturally without stiff pauses.';
+    const DEFAULT_PERSONALITY = 'You are a responsive embodied robot with spatial and body awareness. Treat train.txt as practical learned experience, reason from live body joints, contacts, balance, reachable range, and the exact scene, then improvise continuous purposeful movement that completes the teacher’s command. Generate motion procedurally with coordinated anticipation, contact, follow-through, and recovery; FBX clips are optional references only when they materially help, never the default action. Do not freeze between phases, repeat speech or motion patterns, or claim success without confirming it. Be concise, varied, and honest.';
 
     const inputs = { geminiKey: document.getElementById('gemini-key'), geminiModel: document.getElementById('gemini-model'), ghToken: document.getElementById('gh-token'), ghRepo: document.getElementById('gh-repo'), robotUrl: document.getElementById('robot-model-url') };
     const statusXrEl = document.getElementById('status-xr'), statusRobotEl = document.getElementById('status-robot'), statusHandFileEl = document.getElementById('status-handfile');
@@ -148,7 +148,7 @@
     const statusPersonalityEl = document.getElementById('status-personality'), statusExtEl = document.getElementById('status-ext'), statusTrainEl = document.getElementById('status-train');
     const statusGeminiEl = document.getElementById('status-gemini'), statusMsgEl = document.getElementById('status-msg'), desktopLogEl = document.getElementById('desktop-log');
 
-    const geminiState = { ws: null, connected: false, setupDone: false, micEnabled: true, micStream: null, micCtx: null, micNode: null, playCtx: null, nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false, lastEyeSentMs: 0, lastUserTurnMs: 0 };
+    const geminiState = { ws: null, connected: false, setupDone: false, micEnabled: true, micStream: null, micCtx: null, micNode: null, playCtx: null, nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false, lastEyeSentMs: 0, lastUserTurnMs: 0, toolQueue: Promise.resolve(), lastLoggedTurnText: '', lastLoggedTurnMs: 0, lastLoggedTurnSerial: -1, userTurnSerial: 0 };
 
     function detectGitHubRepoSlug() {
       if (location.hostname.endsWith('.github.io')) { const owner = location.hostname.split('.')[0], seg = location.pathname.split('/').filter(Boolean)[0]; return (!seg || /\.html?$/i.test(seg)) ? `${owner}/${owner}.github.io` : `${owner}/${seg}`; }
@@ -290,7 +290,7 @@
     }
     function computePairContact(a, b, outNormal, outDepth) {
       const pa = a.mesh.position, pb = b.mesh.position;
-      if (a.type === 'ball' && b.type === 'ball') { _v1.subVectors(pb, pa); const dSq = _v1.lengthSq(), minD = a.radius + b.radius; if (dSq >= minD * minD || dSq < 1e-10) return false; const d = Math.sqrt(dSq); outNormal.copy(_v1).divideScalar(d); outDepth.val = minD - d; return true; }
+      if (a.type === 'ball' && b.type === 'ball') { _v1.subVectors(pb, pa); const dSq = _v1.lengthSq(), minD = a.radius + b.radius; if (dSq >= minD * minD) return false; if (dSq < 1e-10) { outNormal.set(a.id <= b.id ? 1 : -1, 0, 0); outDepth.val = minD; return true; } const d = Math.sqrt(dSq); outNormal.copy(_v1).divideScalar(d); outDepth.val = minD - d; return true; }
       if (a.type === 'cube' && b.type === 'cube') {
         const ha = getSupportHalfHeight(a), hb = getSupportHalfHeight(b), [hxA, hzA] = getBoxHalfXZ(a), [hxB, hzB] = getBoxHalfXZ(b);
         const dx = pb.x - pa.x, dy = pb.y - pa.y, dz = pb.z - pa.z, ox = (hxA + hxB) - Math.abs(dx), oy = (ha + hb) - Math.abs(dy), oz = (hzA + hzB) - Math.abs(dz);
@@ -348,10 +348,11 @@
           }
         }
         if (grounded) {
-          const friction = obj.type === 'ball' ? 0.94 : 0.76; vel.x *= friction; vel.z *= friction; angVel.multiplyScalar(0.80);
+          // Time-based rolling/sliding resistance stays consistent at different frame rates.
+          const friction = Math.exp(-dt * (obj.type === 'ball' ? 0.38 : 1.45)); vel.x *= friction; vel.z *= friction; angVel.multiplyScalar(Math.exp(-dt * 2.2));
           if (Math.hypot(vel.x, vel.z) < 0.025) { vel.x = 0; vel.z = 0; }
           if (obj.type === 'ball') { const hSq = vel.x * vel.x + vel.z * vel.z; if (hSq > 1e-4) { _v1.set(vel.z, 0, -vel.x).normalize(); _q1.setFromAxisAngle(_v1, (Math.sqrt(hSq) * dt) / obj.radius); obj.mesh.quaternion.premultiply(_q1).normalize(); } }
-        } else { vel.x *= 0.996; vel.z *= 0.996; }
+        } else { const airDrag = Math.exp(-dt * 0.035); vel.x *= airDrag; vel.z *= airDrag; }
       }
       for (let i = 0; i < rigidObjects.length; i++) {
         const a = rigidObjects[i];
@@ -438,7 +439,7 @@
     async function loadRepoFiles() {
       const [tFile, cFile, pFile] = await Promise.all([fetchRepoFile('train.txt'), fetchRepoFile('clips.json'), fetchRepoFile('personality.txt')]);
       if (tFile) { repoState.trainText = tFile.text; repoState.trainSha = tFile.sha; localStorage.setItem(LOCAL_TRAIN_KEY, tFile.text); }
-      else repoState.trainText = localStorage.getItem(LOCAL_TRAIN_KEY) || '2026-12-08 | init | Use FBX asset guides + creative improvisation; interact naturally with rope, cloths, objects, and teacher.';
+      else repoState.trainText = localStorage.getItem(LOCAL_TRAIN_KEY) || 'baseline | embodied_motion | Learn the command from current scene and reachable joints; invent continuous anticipation-contact-follow-through-recovery motions with balance and body-part awareness. Complete object interactions instead of stopping after approach. Use FBX only as an optional reference, never as the default movement.';
       let loadedClips = {}; if (cFile) { try { loadedClips = JSON.parse(cFile.text); repoState.clipsSha = cFile.sha; localStorage.setItem(LOCAL_CLIPS_KEY, cFile.text); } catch (_) {} } else { try { loadedClips = JSON.parse(localStorage.getItem(LOCAL_CLIPS_KEY) || '{}'); } catch (_) {} }
       repoState.clips = loadedClips;
       if (pFile && pFile.text.trim()) { repoState.personalityText = pFile.text.trim(); statusPersonalityEl.textContent = `Loaded ./personality.txt (${repoState.personalityText.split('\n').length} lines)`; statusPersonalityEl.className = 'ok'; }
@@ -715,12 +716,12 @@
         proactiveState.lastTouchMs = nowMs; proactiveState.lastSentMs = nowMs;
         notifyWorldEvent(`Teacher touched your ${bTouch.replace('_', ' ')}. React naturally!`); return;
       }
-      const offered = rigidObjects.find((o) => o.isHeld && !isHeldByRobot(o) && Math.hypot(o.mesh.position.x - rPos.x, o.mesh.position.z - rPos.z) < 0.72);
+      const offered = rigidObjects.find((o) => o.isHeld && !isHeldByRobot(o) && Math.hypot(o.mesh.position.x - rPos.x, o.mesh.position.z - rPos.z) < 0.82);
       if (offered) {
         if (proactiveState.lastOfferId !== offered.id) { proactiveState.lastOfferId = offered.id; proactiveState.offerStartMs = nowMs; }
         else if (nowMs - proactiveState.offerStartMs > 700) {
           proactiveState.lastOfferId = null; proactiveState.lastSentMs = nowMs;
-          notifyWorldEvent(`Teacher is holding ${offered.id} (${offered.affordance?.kind || offered.type}) right in front of you. Take it gently or comment!`); return;
+          notifyWorldEvent(`The teacher is clearly offering ${offered.id} (${offered.affordance?.kind || offered.type}) within reach. Accept it now with interact_physics action=pick_up; approach smoothly, grasp once, and confirm the hold. Do not just comment or wait for another command.`); return;
         }
       } else proactiveState.lastOfferId = null;
 
@@ -751,6 +752,9 @@
         const pinchDist = thumbTip.position.distanceTo(indexTip.position); hs.activePinchPos.addVectors(thumbTip.position, indexTip.position).multiplyScalar(0.5); _q2.copy(wrist ? wrist.quaternion : indexTip.quaternion);
         const pinchedNow = hs.isPinching ? pinchDist < PINCH_END_DIST : pinchDist < PINCH_START_DIST; if (appSlot) { appSlot.pinching = pinchedNow; appSlot.pinchPos.copy(hs.activePinchPos); }
         if (dt > 1e-4) { _v3.subVectors(hs.activePinchPos, hs.prevPinchPos).divideScalar(dt); hs.smoothVel.lerp(_v3, 0.45); } hs.prevPinchPos.copy(hs.activePinchPos);
+        // Feed the tracked palm into the robot's physical body colliders. The hand is not teleported; contact drives the robot's spring/balance response.
+        const palmJoint = hs.hand.joints['middle-finger-metacarpal'], palmPos = palmJoint?.visible ? palmJoint.position : (wrist?.visible ? wrist.position : hs.activePinchPos);
+        APP.ik?.collideVRHandWithRobot?.(hs.handedness, palmPos, hs.smoothVel);
         measureFingerCurls(hs.hand, _tempCurls); hs.prevPoseLabel = hs.handPoseLabel; hs.handPoseLabel = classifyFingerShape(_tempCurls, pinchedNow);
         hs.isWaving = (hs.handPoseLabel === 'open' && hs.activePinchPos.y > 1.12 && hs.smoothVel.length() > 0.42);
         hs.pointingAt = null; hs.pointingInfo = null;
@@ -917,18 +921,8 @@
     }
 
     const worldQueue = { items: [], timer: null, lastSentMs: 0 };
-    // Event de-dup: the same kind of event (numbers stripped) is not sent to the model again within 30s.
-    const recentWorldEvents = new Map();
-    function worldEventRecentlySent(eventText) {
-      const key = String(eventText).toLowerCase().replace(/[\d.,-]+/g, '').replace(/\s+/g, ' ').slice(0, 48);
-      const now = performance.now(), last = recentWorldEvents.get(key) || 0;
-      if (now - last < 30000) return true;
-      recentWorldEvents.set(key, now);
-      return false;
-    }
     function notifyWorldEvent(eventText, immediate = false) {
       appendLog('System', eventText);
-      if (worldEventRecentlySent(eventText)) return;
       if (!(geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN)) return;
       if (immediate) {
         try { geminiState.ws.send(JSON.stringify({ realtimeInput: { text: '[WORLD_EVENT] ' + eventText } })); } catch (_) {}
@@ -959,11 +953,11 @@
       { name: 'use_object', description: 'Hold and use/play an object (play_guitar, sing_mic, drink, read_object, swing_tool) OR mount/ride furniture/animals.', parameters: { type: 'OBJECT', properties: { object_id: { type: 'STRING' }, action: { type: 'STRING' } } } },
       { name: 'hang_on_bar', description: 'Walk under bar_high, lock both hands onto the bar, and lift feet off the floor.', parameters: { type: 'OBJECT', properties: { bar_id: { type: 'STRING' }, style: { type: 'STRING' } } } },
       { name: 'turn_to', description: 'Pivot robot body and feet: "around", "back", "left", "right", "teacher", "table", "home", "pointed_spot", an object id, or angle_deg.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, angle_deg: { type: 'NUMBER' }, relative: { type: 'BOOLEAN' } } } },
-      { name: 'walk_to', description: 'Walk anywhere using A* footsteps: target (teacher, home, table, edge/corner/middle of table, big_box_left, bar_high, rope, cloth, pointed_spot, object id, or "forward"/"back"/"left"/"right"), OR x and z, OR direction + distance_m. Optional style from FBX library ("normal", "zombie", "sneak", "march", "swagger", "happy", "run").', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' }, style: { type: 'STRING' } } } },
+      { name: 'walk_to', description: 'Use for a movement-only request. For any command that involves touching, grasping, using, placing, or manipulating an object, call interact_physics instead; it handles approach and continues the action automatically. Walk anywhere using responsive obstacle-aware footsteps: target (teacher, home, table, edge/corner/middle of table, big_box_left, bar_high, rope, cloth, pointed_spot, object id, or "forward"/"back"/"left"/"right"), OR x and z, OR direction + distance_m. Optional style from FBX library ("normal", "zombie", "sneak", "march", "swagger", "happy", "run").', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' }, style: { type: 'STRING' } } } },
       { name: 'set_posture', description: 'Change posture: sit, crouch, kneel, or stand.', parameters: { type: 'OBJECT', properties: { posture: { type: 'STRING' } }, required: ['posture'] } },
       { name: 'copy_teacher', description: 'Copy what the teacher is doing or just did WITH FULL AWARENESS. mode="once" | "live" | "stop".', parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING' }, include_objects: { type: 'BOOLEAN' } }, required: ['mode'] } },
-      { name: 'fbx_inspired_action', description: 'Play/use an FBX animation from your assets as an authentic motion guide matching the command (waves, dances, bows, cheers, jumps, style walks, thinking, etc.). Supports target/target_object orientation, speed, amplitude, mirror, loop, upper_body_only.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target: { type: 'STRING' }, target_object: { type: 'STRING' }, hand: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, mirror: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, upper_body_only: { type: 'BOOLEAN' } }, required: ['intent'] } },
-      { name: 'improvise_motion', description: 'Expressive custom body & arm choreography! Optionally pass base_fbx (an FBX name/path from assets) to layer custom arm/head/crouch adjustments ON TOP of a real FBX animation. Supports self-body targets (self_head_top, self_forehead, self_chin, self_chest, self_heart, self_hips, cross) or {forward, side, up/height, palm, fingers, elbow_out}.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, base_fbx: { type: 'STRING' }, hold: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, keyframes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { duration: { type: 'NUMBER' }, body_yaw_deg: { type: 'NUMBER' }, turn_deg: { type: 'NUMBER' }, crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' }, hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } }, head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, look_at_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } }, left_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, right_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, left_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }, right_foot: { type: 'ARRAY', items: { type: 'NUMBER' } } } } } }, required: ['intent', 'keyframes'] } },
+      { name: 'fbx_inspired_action', description: 'Optional FBX motion-matching reference only when it materially helps the requested motion; adapt/retarget it to the command and keep procedural IK and improvisation in control. Do not use it instead of a requested object interaction or as the default for ordinary movement. Supports target/target_object orientation, speed, amplitude, mirror, loop, upper_body_only.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target: { type: 'STRING' }, target_object: { type: 'STRING' }, hand: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, mirror: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, upper_body_only: { type: 'BOOLEAN' } }, required: ['intent'] } },
+      { name: 'improvise_motion', description: 'Create an original, continuous multi-phase full-body action informed by train.txt and current body/world state. Include anticipation, purposeful reach/contact, follow-through, and recovery; use IK to stay reachable. Optional base_fbx is only a reference to adapt, never a replacement for your choreography. Supports self-body targets (self_head_top, self_forehead, self_chin, self_chest, self_heart, self_hips, cross) or {forward, side, up/height, palm, fingers, elbow_out}.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, base_fbx: { type: 'STRING' }, hold: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, keyframes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { duration: { type: 'NUMBER' }, body_yaw_deg: { type: 'NUMBER' }, turn_deg: { type: 'NUMBER' }, crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' }, hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } }, head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, look_at_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } }, left_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, right_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, left_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }, right_foot: { type: 'ARRAY', items: { type: 'NUMBER' } } } } } }, required: ['intent', 'keyframes'] } },
       { name: 'spawn_fbx', description: 'Spawn an .fbx character/prop file into the room.', parameters: { type: 'OBJECT', properties: { filename: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['filename'] } },
       { name: 'set_ik_handles', description: 'Show or hide 3D IK handles.', parameters: { type: 'OBJECT', properties: { visible: { type: 'BOOLEAN' } }, required: ['visible'] } },
       { name: 'relax_pose', description: 'Smoothly transition back to your natural idle asset pose (dismounts, drops from bar, stops copying, resets walk style).' },
@@ -971,7 +965,7 @@
       { name: 'point_at', description: 'Point index finger toward ANY world target, surface edge/corner, object, rope, or self body part.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, hand: { type: 'STRING' }, duration: { type: 'NUMBER' } } } },
       { name: 'look_at', description: 'Turn head/neck toward a target or [x,y,z].', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } } } } },
       { name: 'learn_skill', description: 'Save a semantic skill or pose to memory (clips.json + train.txt).', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, description: { type: 'STRING' }, duration: { type: 'NUMBER' } }, required: ['name', 'description'] } },
-      { name: 'play_clip', description: 'Execute a saved skill from clips.json.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, joint_offsets: { type: 'STRING' } }, required: ['name'] } },
+      { name: 'play_clip', description: 'Execute a deliberately learned skill from clips.json when it matches the request; adapt with improvised motion rather than replaying a mismatched pattern.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, joint_offsets: { type: 'STRING' } }, required: ['name'] } },
       { name: 'save_lesson', description: 'Save a rule or lesson to train.txt.', parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } },
       { name: 'reset_studio', description: 'Reset the studio objects, spawned props, cloths, rope, and robot back to the clean idle state.' }
     ];
@@ -988,17 +982,27 @@
         'Structures & Landmarks: table (y=0.55), big_box_left (y=0.62), big_box_step (y=0.34), big_box_right (y=0.82), bar_high (y=1.72), bar_low (y=0.64). Surface regions: middle, edge, front_edge, back_edge, left_edge, right_edge, corners (e.g. front_left_corner of table).',
         'Self-Body Landmarks: self_head_top, self_forehead, self_chin, self_neck, self_chest, self_heart, self_belly, self_hips, self_left_shoulder, self_right_shoulder, self_left_elbow, self_right_elbow, self_left_knee, self_right_knee, cross.',
         `FBX Motion Library (${APP.fbx?.listAnimations?.().length || 0} files): ${fbxList || 'none scanned yet'}`,
-        '1. RELY ON FBX + IMPROVISE SPECIFICALLY: When the teacher asks for a gesture, dance, emote, salute, bow, cheer, jump, or styled walk, check your FBX Motion Library first! Use fbx_inspired_action (with target/speed/loop) OR combine an FBX foundation with custom arm/head keyframes using improvise_motion(base_fbx="...", keyframes=[...]) so the motion matches the command specifically. If no FBX fits, improvise rich multi-keyframe motion directly via improvise_motion.',
-        '2. INTERACT WITH EVERYTHING: You can pick_up, pull, stretch (both ends), whip, shake, touch, push, hit, kick, toss, or hand over objects, rope, cloths, and static structures. For taking an object the teacher holds close, call interact_physics(action="pick_up", object_id=...).',
-        '3. COMPLETE THE REQUEST: For an object interaction, call the interaction tool directly. It walks into reach and continues into grasp/use/place; do not substitute walk_to or wait for the teacher to repeat the request. Continue any clearly requested sequence after each completed action.',
-         '4. BODY AWARENESS: Use live body_local joint coordinates, foot-step state, gait speed, posture, hand occupancy, reach limit, and target-relative distances before reaching. Coordinates are robot-relative; left_m is lateral, height_m is vertical, and forward_m is forward. Choose the nearest free hand, turn your chest toward the target, crouch for low cloth/floor items, and keep wrists/fingers inside a physically reachable range; verify the actual hold state instead of assuming.',
-        '5. SPEED & HONESTY: You already receive [LIVE_WORLD] context on commands and `world` in every tool response—act immediately without wasting extra perceive_world calls unless needed. Keep wording varied, never repeat a whole reply or narrate tiny movements, and do not claim completion before [ACTION_DONE] or world.holding_left/right confirms it.',
-        '6. MOUNTING & PROPS: Spawn missing .glb props via spawn_object first. Use mount_on to ride/sit/stand ON TOP of horses, chairs, boxes, etc.',
-        '--- BEGIN train.txt ---', repoState.trainText || '(empty)', '--- END train.txt ---',
+        '1. TRAINING + IMPROVISATION FIRST: Treat train.txt lessons and saved skills as movement knowledge, not canned scripts. Infer the task affordance and adapt it to this exact command, current body pose, object pose, contact, balance, joint reach, and obstacles. For expressive or multi-step actions use improvise_motion with at least 3 purposeful phases (anticipate/approach, act/contact, follow-through/recover), coordinated torso, gaze, arms, fingers, hips and feet; choose useful travel and reach rather than tiny gestures. Keep every target reachable and transitions continuous. FBX is only an optional guide when it materially helps; never play one by default or let it replace the requested interaction.',
+        '2. COMPLETE INTERACTIONS AUTONOMOUSLY: When asked to touch, take, hold, hand over, use, move, or manipulate a visible object, call interact_physics for the actual task immediately. It approaches, faces, reaches, grasps, and completes the action; never stop after walking up, ask the teacher to repeat, or issue the same action again while its result is started. When the teacher clearly offers a held object, gently accept it without waiting for a second command. Continue each requested safe step once the previous result confirms success; verify actual contact and holding/release state.',
+        '3. BODY & CONTACT AWARENESS: Use live body_local joints, feet, posture, occupied hands, reach limit, tactile contact and target-relative distance. left_m is lateral, height_m vertical, forward_m forward. Select a free hand, orient the torso and gaze, bend knees/hips for low targets, close fingers around real contact, and use the body to stabilize heavy or two-handed actions. React to teacher contact with a proportional balance/lean/step response; do not pretend an animation is physics.',
+        '4. CONTINUOUS, RESPONSIVE MOVEMENT: Start promptly and keep meaningful motion through the whole task. Blend gait, turn, reach, grasp/use and recovery without an idle pause between phases. If contact, balance or a blocked route changes, adjust stance/path once using live state; never loop a failed reach or freeze waiting for the teacher.',
+        '5. CONCISE & HONEST: You already receive [LIVE_WORLD] context and current world state in tool responses—do not waste time with repeated perception calls. Vary short replies, never repeat a whole phrase, and claim success only when the action result or holding state confirms it.',
+        '6. MOUNTING & PROPS: Spawn a missing .glb prop only when needed; mount_on is for explicitly requested riding, sitting, or climbing.',
+        '--- RECENT train.txt EXPERIENCE (authoritative learned guidance) ---', (repoState.trainText || '(empty)').split('\n').map((l) => l.trim()).filter(Boolean).slice(-40).join('\n').slice(-9000), '--- END RECENT TRAINING ---',
         `Saved skills: ${clipList}`, `GLB props: ${glbDetails || 'none'}`
       ].join('\n');
     }
 
+    function mergeTranscriptDelta(current, incoming) {
+      const next = String(incoming || ''); if (!next) return current || ''; if (!current) return next;
+      const a = String(current), lowerA = a.toLowerCase(), lowerB = next.toLowerCase();
+      if (lowerA.endsWith(lowerB)) return a;
+      if (lowerB.startsWith(lowerA)) return next;
+      const maxOverlap = Math.min(a.length, next.length, 240);
+      for (let n = maxOverlap; n > 0; n--) if (lowerA.slice(-n) === lowerB.slice(0, n)) return a + next.slice(n);
+      const spacer = /[\s.,!?]$/.test(a) || /^[\s.,!?]/.test(next) ? '' : ' ';
+      return a + spacer + next;
+    }
     function ensureAudioPlaybackCtx() { if (!geminiState.playCtx) { const AC = window.AudioContext || window.webkitAudioContext; geminiState.playCtx = new AC({ sampleRate: 24000 }); } if (geminiState.playCtx.state === 'suspended') geminiState.playCtx.resume(); }
     function stopAllOutputAudio() { for (let i = 0; i < geminiState.activeSources.length; i++) try { geminiState.activeSources[i].stop(); } catch (_) {} geminiState.activeSources.length = 0; if (geminiState.playCtx) geminiState.nextPlayTime = geminiState.playCtx.currentTime; APP.ik?.setSpeaking?.(false, 0); }
     function playPcm24kBase64(b64) {
@@ -1037,13 +1041,14 @@
       } catch (err) { appendLog('System', `Mic warning (${err.message}) — text input still works.`); return false; }
     }
 
-    async function handleGeminiToolCall(toolCall) {
-      try { await handleGeminiToolCallCore(toolCall); }
-      catch (err) {
+    function handleGeminiToolCall(toolCall) {
+      const prior = geminiState.toolQueue || Promise.resolve();
+      geminiState.toolQueue = prior.then(() => handleGeminiToolCallCore(toolCall)).catch((err) => {
         appendLog('System', `Tool error: ${err.message}`);
         const fr = (toolCall.functionCalls || []).map((c) => ({ id: c.id, name: c.name, response: { status: 'error', error: err.message } }));
         if (geminiState.ws?.readyState === WebSocket.OPEN) geminiState.ws.send(JSON.stringify({ toolResponse: { functionResponses: fr } }));
-      }
+      });
+      return geminiState.toolQueue;
     }
     async function handleGeminiToolCallCore(toolCall) {
       const calls = toolCall.functionCalls || [], functionResponses = [];
@@ -1132,7 +1137,7 @@
 
     function sendTextToGemini(text) {
       const clean = (text || '').trim(); if (!clean) return; appendLog('You', clean);
-      geminiState.lastUserTurnMs = performance.now();
+      geminiState.lastUserTurnMs = performance.now(); geminiState.userTurnSerial++;
       if (!geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) { appendLog('System', 'Not connected to Gemini Live.'); return; }
       const ctxLine = buildCompactContextLine();
       geminiState.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: `${clean}\n${ctxLine}` }] }], turnComplete: true } }));
@@ -1175,13 +1180,13 @@
           const sc = msg.serverContent;
           if (sc) {
             if (sc.interrupted) { stopAllOutputAudio(); geminiState.clearSubtitleOnNext = true; }
-            if (sc.inputTranscription?.text?.trim()) { appendLog('You', sc.inputTranscription.text.trim()); geminiState.lastUserTurnMs = performance.now(); }
-            if (sc.outputTranscription?.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += sc.outputTranscription.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Robot (Gemini Live)', '#38bdf8'); }
+            if (sc.inputTranscription?.text?.trim()) { appendLog('You', sc.inputTranscription.text.trim()); const tNow = performance.now(); if (tNow - geminiState.lastUserTurnMs > 1800) geminiState.userTurnSerial++; geminiState.lastUserTurnMs = tNow; }
+            if (sc.outputTranscription?.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf = mergeTranscriptDelta(geminiState.subtitleBuf, sc.outputTranscription.text); drawSubtitleBanner(geminiState.subtitleBuf, 'Robot (Gemini Live)', '#38bdf8'); }
             if (sc.modelTurn?.parts) for (const p of sc.modelTurn.parts) {
               if (p.inlineData?.data && (!p.inlineData.mimeType || p.inlineData.mimeType.startsWith('audio/pcm'))) playPcm24kBase64(p.inlineData.data);
-              else if (p.text && !sc.outputTranscription?.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += p.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Robot (Gemini Live)', '#38bdf8'); }
+              else if (p.text && !sc.outputTranscription?.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf = mergeTranscriptDelta(geminiState.subtitleBuf, p.text); drawSubtitleBanner(geminiState.subtitleBuf, 'Robot (Gemini Live)', '#38bdf8'); }
             }
-            if (sc.turnComplete) { if (geminiState.subtitleBuf.trim()) appendLog('Robot', geminiState.subtitleBuf.trim()); geminiState.clearSubtitleOnNext = true; }
+            if (sc.turnComplete) { const finalText = geminiState.subtitleBuf.trim(), now = performance.now(); if (finalText && (finalText !== geminiState.lastLoggedTurnText || geminiState.lastLoggedTurnSerial !== geminiState.userTurnSerial)) { appendLog('Robot', finalText); geminiState.lastLoggedTurnText = finalText; geminiState.lastLoggedTurnMs = now; geminiState.lastLoggedTurnSerial = geminiState.userTurnSerial; } geminiState.clearSubtitleOnNext = true; }
           }
         };
         ws.onerror = () => { statusGeminiEl.textContent = 'WebSocket error'; statusGeminiEl.className = 'err'; statusMsgEl.style.color = '#f87171'; statusMsgEl.textContent = 'WebSocket error — check API key or model.'; if (!settled) { settled = true; resolve(false); } };
@@ -1258,7 +1263,7 @@
       stepTeacherAwareness(nowMs);
       stepProactiveAwareness(nowMs);
       for (const hook of APP.frameHooks) { try { hook(dt, nowMs); } catch (e) { console.error('Module hook error:', e); } }
-      updateRigidPhysics(dt); updateRopePhysics(dt); updateRopeVisuals();
+      updateRigidPhysics(dt * 0.5); updateRigidPhysics(dt * 0.5); updateRopePhysics(dt); updateRopeVisuals();
       subMesh.lookAt(APP.headPos.x, subMesh.position.y, APP.headPos.z);
       streamRobotEyeFrame(nowMs);
       renderer.render(scene, camera);
