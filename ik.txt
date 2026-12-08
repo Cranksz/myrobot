@@ -148,6 +148,7 @@
       right: [[0.8,0.8,0.6],[0.9,0.9,0.7],[0.9,0.9,0.7],[0.9,0.9,0.7],[0.9,0.9,0.7]]
     },
     heldHistory: [],
+    offHand: null,
 
     reflexTimer: 0, reflexDirX: 0,
     curHipCrouch: 0, curHipLateral: 0, curHipFore: 0,
@@ -569,7 +570,7 @@
     if (!APP.bvh) return;
     const allEnts = APP.bvh.getInteractiveEntities();
     for (let i = 0; i < allEnts.length; i++) {
-      const ent = allEnts[i]; if (ent === robot.heldObj) continue;
+      const ent = allEnts[i]; if (ent === robot.heldObj || ent === robot.offHand?.obj) continue;
       const col = APP.bvh.getEntityCollider(ent); if (!col.parts.length) continue;
       if (APP.bvh.testMeshContactFast(handWorldPos, 0.036, ent, _robHit, true)) {
         const isMovable = ent.grabbable !== false && !ent.meta?.isStatic && !ent.isHeld;
@@ -832,11 +833,78 @@
     }
     if (robot.heldRopeIdx !== -1) { APP.rope.pinnedBy[robot.heldRopeIdx] = null; robot.heldRopeIdx = -1; }
     robot.heldHistory.length = 0;
+    if (robot.offHand) {
+      const o = robot.offHand; robot.offHand = null;
+      robot.heldObj = o.obj; robot.heldRopeIdx = o.ropeIdx; robot.heldSide = o.side;
+      robot.heldRelPos.copy(o.relPos); robot.heldRelQuat.copy(o.relQuat); robot.heldHistory = o.history || [];
+    }
+  }
+
+  // ---- two-handed holding helpers: heldObj/heldSide = active hold, offHand = the other hand's hold ----
+  function holdSides() {
+    const r = [];
+    if (robot.heldObj || robot.heldRopeIdx !== -1) r.push(robot.heldSide);
+    if (robot.offHand) r.push(robot.offHand.side);
+    return r;
+  }
+  function holdingOnSide(side) {
+    if ((robot.heldObj || robot.heldRopeIdx !== -1) && robot.heldSide === side) return robot.heldObj?.id || 'rope';
+    if (robot.offHand && robot.offHand.side === side) return robot.offHand.obj?.id || 'rope';
+    return null;
+  }
+  function stashActiveToOffHand() {
+    robot.offHand = { side: robot.heldSide, obj: robot.heldObj, ropeIdx: robot.heldRopeIdx, relPos: robot.heldRelPos.clone(), relQuat: robot.heldRelQuat.clone(), history: robot.heldHistory };
+    robot.heldObj = null; robot.heldRopeIdx = -1; robot.heldHistory = [];
+  }
+  function swapActiveHold() {
+    if (!robot.offHand) return;
+    const o = robot.offHand;
+    robot.offHand = { side: robot.heldSide, obj: robot.heldObj, ropeIdx: robot.heldRopeIdx, relPos: robot.heldRelPos.clone(), relQuat: robot.heldRelQuat.clone(), history: robot.heldHistory };
+    robot.heldObj = o.obj; robot.heldRopeIdx = o.ropeIdx; robot.heldSide = o.side;
+    robot.heldRelPos.copy(o.relPos); robot.heldRelQuat.copy(o.relQuat); robot.heldHistory = o.history || [];
+  }
+  function activateHold(objectId, hand) {
+    if (!robot.offHand) return false;
+    const id = String(objectId || '').toLowerCase(), h = String(hand || '').toLowerCase();
+    const idMatch = (o) => !!(id && o && (o.id === id || o.id.includes(id)));
+    const matchOff = (h && robot.offHand.side === h) || idMatch(robot.offHand.obj);
+    const matchPrim = (h && robot.heldSide === h) || idMatch(robot.heldObj);
+    if (matchOff && !matchPrim) { swapActiveHold(); return true; }
+    return false;
+  }
+  function releaseAllHeld(applyMomentum = true) { releaseRobotHeldItem(applyMomentum); releaseRobotHeldItem(applyMomentum); }
+  function followHeldItem(handBone, obj, ropeIdx, relPos, relQuat, history, nowMs) {
+    if (!handBone) return;
+    if (obj) {
+      handBone.updateMatrixWorld(true);
+      handBone.getWorldPosition(_v1); handBone.getWorldQuaternion(_q1);
+      obj.mesh.position.copy(relPos).applyQuaternion(_q1).add(_v1);
+      obj.mesh.quaternion.copy(_q1).multiply(relQuat);
+      if (APP.bvh) APP.bvh.resolveEntityWorldCollisions(obj, APP.bvh.getInteractiveEntities(), 0);
+      history.push({ p: obj.mesh.position.clone(), t: nowMs });
+      if (history.length > 6) history.shift();
+    }
+    if (ropeIdx !== -1) {
+      handBone.getWorldPosition(_v1);
+      APP.rope.pos[ropeIdx].copy(_v1).addScaledVector(_bodyFwd, 0.04);
+      APP.rope.prev[ropeIdx].copy(APP.rope.pos[ropeIdx]);
+    }
   }
 
   // Computes the exact hand-to-object lock WITHOUT snapping or teleporting the object!
   function lockGraspAtCurrentContact(side, targetObj, targetRopeIdx) {
     const b = robot.bones, isLeft = side === 'left';
+    // Same hand already holding something -> drop it. Other hand holding -> keep it, this becomes the active hold.
+    if (robot.offHand && robot.offHand.side === side) {
+      const o = robot.offHand; robot.offHand = null;
+      if (o.obj) { o.obj.isHeld = false; o.obj.heldBy = null; o.obj.physics.enabled = true; o.obj.physics.gravity = true; o.obj.physics.vel.set(0, -0.05, 0); }
+      if (o.ropeIdx !== -1) APP.rope.pinnedBy[o.ropeIdx] = null;
+    }
+    if ((robot.heldObj || robot.heldRopeIdx !== -1) && robot.heldSide === side) releaseRobotHeldItem(false);
+    if ((robot.heldObj || robot.heldRopeIdx !== -1) && robot.heldSide !== side) {
+      if (robot.offHand) { const o = robot.offHand; robot.offHand = null; if (o.obj) { o.obj.isHeld = false; o.obj.heldBy = null; o.obj.physics.enabled = true; o.obj.physics.gravity = true; } if (o.ropeIdx !== -1) APP.rope.pinnedBy[o.ropeIdx] = null; }
+      stashActiveToOffHand();
+    }
     const handBone = isLeft ? b.lefthand : b.righthand;
     if (targetObj) {
       if (targetObj.isHeld && targetObj.heldBy !== 'robot') APP.forceReleaseEntity?.(targetObj);
@@ -849,8 +917,7 @@
         handBone.getWorldQuaternion(_q1).invert();
         handBone.getWorldPosition(_v1);
         robot.heldRelPos.copy(targetObj.mesh.position).sub(_v1).applyQuaternion(_q1);
-        // Only gently pull in if an external lag left it slightly > 12cm away; never teleport!
-        if (robot.heldRelPos.length() > 0.13) robot.heldRelPos.setLength(0.11);
+        // Keep the object exactly where the fingers closed on it: no snapping toward the palm.
         robot.heldRelQuat.copy(_q1).multiply(targetObj.mesh.quaternion);
       }
     } else if (targetRopeIdx !== -1) {
@@ -924,25 +991,42 @@
 
   function relaxPose() { clearHandleOverrides(); robot.improvHoldingFinal = false; robot.mode = 'idle'; }
 
-  function interactPhysics(action, objectId, target, speed = 4.5) {
+  function interactPhysics(action, objectId, target, speed = 4.5, hand = null) {
     clearHandleOverrides();
     const act = String(action || 'pick_up').toLowerCase();
-    if (act === 'release') { releaseRobotHeldItem(true); robot.mode = 'idle'; return { status: 'ok' }; }
+    const reqHand = /^(left|right)$/.test(String(hand || '').toLowerCase()) ? String(hand).toLowerCase() : null;
+    if (act === 'release') {
+      const what = String(objectId || target || '').toLowerCase();
+      if (/\b(all|both|everything)\b/.test(what)) releaseAllHeld(true);
+      else { activateHold(objectId, reqHand); releaseRobotHeldItem(true); }
+      robot.mode = 'idle'; return { status: 'ok', holding: { left: holdingOnSide('left'), right: holdingOnSide('right') } };
+    }
 
     if (act === 'pick_up' || act === 'push') {
       const id = String(objectId || '').toLowerCase();
       let targetPos = null;
       if (id.includes('rope')) { robot.physRopeIdx = 7; robot.physTargetObj = null; targetPos = APP.rope.pos[7]; }
       else {
-        const obj = APP.rigidObjects.find((o) => o.id === id || o.id.includes(id)) || APP.rigidObjects[0];
-        if (!obj) return { status: 'error', error: 'Object not found' };
+        let obj = id ? APP.rigidObjects.find((o) => o.id === id || o.id.includes(id)) : null;
+        if (!obj && !id) {
+          let best = 1e9; // no name given: take the nearest free object
+          APP.rigidObjects.forEach((o) => { if (o.isHeld) return; const d = Math.hypot(o.mesh.position.x - robot.worldPos.x, o.mesh.position.z - robot.worldPos.z); if (d < best) { best = d; obj = o; } });
+        }
+        if (!obj) return { status: 'error', error: `No object named "${id}". Available: ${APP.rigidObjects.map((o) => o.id).join(', ')}` };
         robot.physTargetObj = obj; robot.physRopeIdx = -1; targetPos = obj.mesh.position;
+      }
+      if (act === 'pick_up') {
+        const used = holdSides();
+        if (used.length >= 2) return { status: 'error', error: 'Both hands are full. Place or release something first.' };
+        if (reqHand && used.includes(reqHand)) return { status: 'error', error: `The ${reqHand} hand is already holding ${holdingOnSide(reqHand)}.` };
+        if (robot.physTargetObj && (robot.physTargetObj === robot.heldObj || robot.physTargetObj === robot.offHand?.obj)) return { status: 'error', error: 'Already holding that object.' };
       }
       const dist = Math.hypot(targetPos.x - robot.worldPos.x, targetPos.z - robot.worldPos.z);
       const beginReach = () => {
         const p = robot.physTargetObj ? robot.physTargetObj.mesh.position : APP.rope.pos[robot.physRopeIdx];
         worldToRobotLocal(p.x, p.y, p.z, _v1);
-        robot.physSide = _v1.x >= 0 ? 'left' : 'right';
+        const usedNow = holdSides(), prefer = _v1.x >= 0 ? 'left' : 'right', otherSide = prefer === 'left' ? 'right' : 'left';
+        robot.physSide = reqHand || ((usedNow.includes(prefer) && !usedNow.includes(otherSide)) ? otherSide : prefer);
         robot.physAction = act; robot.physPhase = 'approach'; robot.physTimer = 0;
         robot.physWrapGoal = null; robot.physWrapT = 0;
         robot.mode = 'physics_action'; robot.lookTargetName = id || 'table';
@@ -951,6 +1035,8 @@
       beginReach();
       return { status: 'ok' };
     }
+
+    activateHold(objectId, reqHand);
 
     if (act === 'shake') {
       if (!robot.heldObj && robot.heldRopeIdx === -1 && objectId) {
@@ -1171,6 +1257,23 @@
     _bodyFwd.set(Math.sin(robot.bodyYaw), 0, Math.cos(robot.bodyYaw));
     _bodyRight.set(Math.cos(robot.bodyYaw), 0, -Math.sin(robot.bodyYaw));
 
+    if (APP.rigidObjects) {
+      for (let oi = 0; oi < APP.rigidObjects.length; oi++) {
+        const ob = APP.rigidObjects[oi];
+        if (!ob || ob.isHeld || !ob.physics || ob.physics.enabled === false || ob.grabbable === false) continue;
+        const op = ob.mesh.position; if (op.y > 1.55) continue;
+        const rBody = op.y < 0.60 ? 0.12 : 0.15, reach = rBody + (ob.halfExtent || 0.05);
+        const ox = op.x - robot.worldPos.x, oz = op.z - robot.worldPos.z, od = Math.hypot(ox, oz);
+        if (od < reach && od > 1e-4) {
+          const nx = ox / od, nz = oz / od;
+          op.x = robot.worldPos.x + nx * (reach + 0.004); op.z = robot.worldPos.z + nz * (reach + 0.004);
+          const push = Math.max(0, moveSpeed * (moveDirX * nx + moveDirZ * nz)) * 1.15 + 0.35;
+          ob.physics.vel.x += nx * push; ob.physics.vel.z += nz * push;
+          if (op.y < 0.30) ob.physics.vel.y = Math.max(ob.physics.vel.y, 0.25 * push);
+        }
+      }
+    }
+
     let tgtCrouch = moveSpeed > 0.05 ? 0.03 + Math.abs(Math.sin(elapsedSec * 7.5)) * 0.025 : 0.015;
     let tgtHipLat = robot.feet.left.stepping ? -0.03 : robot.feet.right.stepping ? 0.03 : Math.sin(elapsedSec * 0.6) * 0.012;
     let tgtHipFore = moveSpeed * 0.04, tgtLeanX = moveSpeed * 0.10 + Math.sin(elapsedSec * 1.4) * 0.015;
@@ -1191,6 +1294,12 @@
       const isL = robot.heldSide === 'left';
       (isL ? _tgtArmL : _tgtArmR).set(isL ? 0.20 : -0.20, 1.12, 0.34);
       applyPalmPresetLocal('inward', robot.heldSide, isL ? _hLFwd : _hRFwd, isL ? _hLPalm : _hRPalm);
+    }
+
+    if (robot.offHand && robot.mode !== 'ik_edit') {
+      const isLo = robot.offHand.side === 'left';
+      (isLo ? _tgtArmL : _tgtArmR).set(isLo ? 0.20 : -0.20, 1.12, 0.34);
+      applyPalmPresetLocal('inward', robot.offHand.side, isLo ? _hLFwd : _hRFwd, isLo ? _hLPalm : _hRPalm);
     }
 
     resolveLookTarget();
@@ -1538,6 +1647,10 @@
       const src = robot.heldFingerAngles[robot.heldSide], dst = robot.curFingerAngles[robot.heldSide];
       for (let f = 0; f < 5; f++) for (let j = 0; j < 3; j++) dst[f][j] = src[f][j];
     }
+    if (robot.offHand) {
+      const srcO = robot.heldFingerAngles[robot.offHand.side], dstO = robot.curFingerAngles[robot.offHand.side];
+      for (let f = 0; f < 5; f++) for (let j = 0; j < 3; j++) dstO[f][j] = srcO[f][j];
+    }
 
     const smoothRate = (robot.mode === 'ik_edit' || robot.mode === 'reflex_dodge' || (robot.mode === 'physics_action' && (robot.physPhase === 'throw' || robot.physPhase === 'wrap' || robot.physAction === 'shake'))) ? 22 : ((robot.mode === 'physics_action' && robot.physAction === 'pick_up' && robot.physPhase === 'approach') ? 7 : 10);
     const smooth = 1 - Math.exp(-smoothRate * dt);
@@ -1695,26 +1808,8 @@
     applyFingerBoneAngles('left', robot.curFingerAngles.left);
     applyFingerBoneAngles('right', robot.curFingerAngles.right);
 
-    if (robot.heldObj) {
-      const handBone = robot.heldSide === 'left' ? b.lefthand : b.righthand;
-      if (handBone) {
-        handBone.updateMatrixWorld(true);
-        handBone.getWorldPosition(_v1); handBone.getWorldQuaternion(_q1);
-        robot.heldObj.mesh.position.copy(robot.heldRelPos).applyQuaternion(_q1).add(_v1);
-        robot.heldObj.mesh.quaternion.copy(_q1).multiply(robot.heldRelQuat);
-        if (APP.bvh) APP.bvh.resolveEntityWorldCollisions(robot.heldObj, APP.bvh.getInteractiveEntities(), 0);
-        robot.heldHistory.push({ p: robot.heldObj.mesh.position.clone(), t: nowMs });
-        if (robot.heldHistory.length > 6) robot.heldHistory.shift();
-      }
-    }
-    if (robot.heldRopeIdx !== -1) {
-      const handBone = robot.heldSide === 'left' ? b.lefthand : b.righthand;
-      if (handBone) {
-        handBone.getWorldPosition(_v1);
-        APP.rope.pos[robot.heldRopeIdx].copy(_v1).addScaledVector(_bodyFwd, 0.04);
-        APP.rope.prev[robot.heldRopeIdx].copy(APP.rope.pos[robot.heldRopeIdx]);
-      }
-    }
+    if (robot.heldObj || robot.heldRopeIdx !== -1) followHeldItem(robot.heldSide === 'left' ? b.lefthand : b.righthand, robot.heldObj, robot.heldRopeIdx, robot.heldRelPos, robot.heldRelQuat, robot.heldHistory, nowMs);
+    if (robot.offHand) followHeldItem(robot.offHand.side === 'left' ? b.lefthand : b.righthand, robot.offHand.obj, robot.offHand.ropeIdx, robot.offHand.relPos, robot.offHand.relQuat, robot.offHand.history, nowMs);
 
     syncHandlesToBones();
   }
@@ -1763,6 +1858,8 @@
       body_yaw_deg: Math.round(THREE.MathUtils.radToDeg(robot.bodyYaw)),
       walking: robot.walkTarget.active, posture: (robot.mode === 'improvise' && robot.posture && robot.posture !== 'standing') ? robot.posture : 'standing', mode: robot.mode,
       holding_object: robot.heldObj?.id || (robot.heldRopeIdx !== -1 ? 'rope' : null),
+      holding: { left: holdingOnSide('left'), right: holdingOnSide('right') },
+      hands_world: (() => { const o = {}; ['left', 'right'].forEach((sd) => { const bn = robot.bones[sd + 'hand']; if (bn) { bn.getWorldPosition(_v1); o[sd] = [Number(_v1.x.toFixed(2)), Number(_v1.y.toFixed(2)), Number(_v1.z.toFixed(2))]; } }); return o; })(),
       looking_at: robot.lookTargetName, handles_visible: handlesGroup.visible,
       learned_pose_hints: robot.learnedPoseHints
     }),
@@ -1776,7 +1873,7 @@
       }
       return false;
     },
-    walkTo, walkRelative, setPosture, turnInPlace, turnTo, improviseMotion, relaxPose, interactPhysics, startImitation, stopImitation, playClip, startInspiredAction,
+    walkTo, walkRelative, setPosture, releaseAllHeld, turnInPlace, turnTo, improviseMotion, relaxPose, interactPhysics, startImitation, stopImitation, playClip, startInspiredAction,
     setHandlesVisible, toggleHandles, areHandlesVisible: () => handlesGroup.visible,
     tryGrabHandle, raycastHandles, moveHandle, releaseHandle
   };

@@ -821,15 +821,30 @@
         measureFingerCurls(hs.hand, _tempCurls);
         hs.handPoseLabel = classifyFingerShape(_tempCurls);
         hs.isWaving = (hs.handPoseLabel === 'open_palm' && hs.activePinchPos.y > 1.2 && hs.smoothVel.length() > 0.45);
-        hs.pointingAt = null;
+        hs.pointingAt = null; hs.pointHit = null; hs.pointDir = null;
         if (hs.handPoseLabel === 'pointing' && indexProx && indexProx.visible) {
           _handRay.origin.copy(indexTip.position); _handRay.direction.subVectors(indexTip.position, indexProx.position).normalize();
-          let bestRayDist = 0.22;
+          const _pv = new THREE.Vector3(), _rd = _handRay.direction, _ro = _handRay.origin;
+          let bestAng = 0.24;
           for (let i = 0; i < rigidObjects.length; i++) {
-            const d = _handRay.distanceToPoint(rigidObjects[i].mesh.position);
-            if (d < bestRayDist) { bestRayDist = d; hs.pointingAt = rigidObjects[i].id; }
+            _pv.subVectors(rigidObjects[i].mesh.position, _ro);
+            const proj = _pv.dot(_rd); if (proj < 0.08) continue;
+            const perp = Math.sqrt(Math.max(0, _pv.lengthSq() - proj * proj)), ang = Math.atan2(perp, proj);
+            if (ang < bestAng && perp < 0.35) { bestAng = ang; hs.pointingAt = rigidObjects[i].id; }
           }
           if (APP.ik && !hs.pointingAt && _handRay.distanceToPoint(APP.ik.getRobotPos()) < 0.50) hs.pointingAt = 'robot';
+          hs.pointDir = [Number(_rd.x.toFixed(2)), Number(_rd.y.toFixed(2)), Number(_rd.z.toFixed(2))];
+          if (_rd.y < -0.03) {
+            const tT = (_ro.y - TABLE.topY) / -_rd.y;
+            if (tT > 0) {
+              const hx = _ro.x + _rd.x * tT, hz = _ro.z + _rd.z * tT;
+              if (hx >= TABLE.minX && hx <= TABLE.maxX && hz >= TABLE.minZ && hz <= TABLE.maxZ) hs.pointHit = { surface: 'table', pos: [Number(hx.toFixed(2)), Number(TABLE.topY.toFixed(2)), Number(hz.toFixed(2))] };
+            }
+            if (!hs.pointHit) {
+              const tF = _ro.y / -_rd.y;
+              if (tF > 0 && tF < 12) hs.pointHit = { surface: 'floor', pos: [Number((_ro.x + _rd.x * tF).toFixed(2)), 0, Number((_ro.z + _rd.z * tF).toFixed(2))] };
+            }
+          }
         }
         if (hs.pointingAt && hs.pointingAt !== lastPointTarget && nowMs - lastPointAlertMs > 4000) {
           lastPointTarget = hs.pointingAt; lastPointAlertMs = nowMs;
@@ -910,8 +925,8 @@
         teacher: {
           head_pos: r3(_v1), dist_m: teacherRel.dist, relative_to_robot: teacherRel.dir,
           posture: _v1.y < 1.25 ? 'crouching' : 'standing', holding_any: getTeacherHeldItem(),
-          left_hand: hLeft?.isTracked ? { pos: r3(hLeft.activePinchPos), pose: hLeft.handPoseLabel, pointing_at: hLeft.pointingAt, waving: hLeft.isWaving } : 'not_visible',
-          right_hand: hRight?.isTracked ? { pos: r3(hRight.activePinchPos), pose: hRight.handPoseLabel, pointing_at: hRight.pointingAt, waving: hRight.isWaving } : 'not_visible'
+          left_hand: hLeft?.isTracked ? { pos: r3(hLeft.activePinchPos), pose: hLeft.handPoseLabel, pointing_at: hLeft.pointingAt, pointing_hit: hLeft.pointHit || null, pointing_dir: hLeft.pointDir || null, holding_object: hLeft.grabbedObj?.id || null, waving: hLeft.isWaving } : 'not_visible',
+          right_hand: hRight?.isTracked ? { pos: r3(hRight.activePinchPos), pose: hRight.handPoseLabel, pointing_at: hRight.pointingAt, pointing_hit: hRight.pointHit || null, pointing_dir: hRight.pointDir || null, holding_object: hRight.grabbedObj?.id || null, waving: hRight.isWaving } : 'not_visible'
         },
         robot: robStatus,
         learned_skills: Object.entries(repoState.clips || {}).map(([name, c]) => ({ name, description: c.description || '', object: c.interaction?.objectId || null })),
@@ -1100,7 +1115,7 @@
           }
         },
         { name: 'relax_pose', description: 'Return smoothly to relaxed standing pose.' },
-        { name: 'interact_physics', description: 'Realistic BVH physics actions (hand moves to object and wraps fingers around BVH surface): pick_up (even from teacher hand), shake, place_on_table, place_on_object, hand_to_teacher, toss_to_teacher, push, release.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, object_id: { type: 'STRING' }, target: { type: 'STRING' }, speed: { type: 'NUMBER' } }, required: ['action'] } },
+        { name: 'interact_physics', description: 'Realistic BVH physics actions (hand moves to object and wraps fingers around its real surface): pick_up (even from teacher hand), shake, place_on_table, place_on_object, hand_to_teacher, toss_to_teacher, push, release. Xbot can hold one object in EACH hand: pick_up automatically uses the free hand (or pass hand=left/right); to act on the object in a specific hand pass hand or its object_id; release with object_id=all to drop both. Unknown object names return an error listing the real object ids.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, object_id: { type: 'STRING' }, target: { type: 'STRING' }, speed: { type: 'NUMBER' }, hand: { type: 'STRING' } }, required: ['action'] } },
         { name: 'look_at', description: 'Turn head/neck toward: forward, teacher, teacher_hand, table, sky, floor, rope, or object id.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' } }, required: ['target'] } },
         { name: 'start_imitation', description: 'Anatomically mirror teacher movements (right=right, left=left) on request.', parameters: { type: 'OBJECT', properties: { clip_name: { type: 'STRING' } }, required: ['clip_name'] } },
         { name: 'stop_imitation', description: 'Stop imitation, analyze intent/object, and save skill.' },
@@ -1120,6 +1135,7 @@
         'CORE INTELLIGENCE & LEARNING RULES:',
         '1. Call perceive_world() only when you need object or teacher positions for an action. Do not call it before every reply or movement.',
         'TRUTHFULNESS: never say you are walking, sitting, turning, grabbing or doing any action unless you called the matching tool in this turn and its result says status ok. Sitting/crouching/kneeling/standing = set_posture. Relative walking ("step back", "walk forward 2 meters") = walk_to with direction + distance_m. If a result has status error, say in a few words what failed and try the closest working alternative. Check the "world" field in results (robot.walking, robot.posture, robot.holding_object) to confirm what actually happened.',
+        'AWARENESS: you are in a room with a human teacher. "That", "this one", "there" and "over here" mean what the teacher is pointing at: read world.teacher.left_hand / right_hand (pointing_at = object id or "robot", pointing_hit = where the finger ray lands on the table or floor). If the teacher points at the floor or table spot and says "go there" or "put it there", use pointing_hit as x,z for walk_to or as the place target. You can hold one object in each hand (world.robot.holding.left / .right); use the free hand for the next pick_up and do not drop the first object. Your hands bump and push objects for real, and your body and feet push loose objects when you walk into them.',
         'SPEECH RULES: Speak only when the teacher talks to you or asks a question. Never narrate or describe your own movements. Ignore [WORLD_EVENT] messages unless they need a reply, and never reply to them with more than a few words. Keep spoken replies to one short sentence.',
         '2. When asked to turn around, face left/right, face away, or face a target: ALWAYS call turn_to(target=...) — e.g. turn_to(target="around") for 180 degrees. NEVER fake a turn with improvise_motion or fbx_inspired_action!',
         '3. When asked to pick up, grab, place, shake, hand over, or toss an object: ALWAYS use interact_physics (or fbx_inspired_action if an appropriate .fbx exists). Your hand moves physically to the object and wraps its fingers using real BVH collision.',
@@ -1243,7 +1259,7 @@
         } else if (call.name === 'relax_pose') {
           APP.ik?.relaxPose?.(); resultObj = { status: 'relaxed' };
         } else if (call.name === 'interact_physics') {
-          resultObj = APP.ik?.interactPhysics ? APP.ik.interactPhysics(args.action, args.object_id, args.target, args.speed) : { error: 'ik.txt not loaded' };
+          resultObj = APP.ik?.interactPhysics ? APP.ik.interactPhysics(args.action, args.object_id, args.target, args.speed, args.hand) : { error: 'ik.txt not loaded' };
         } else if (call.name === 'look_at') {
           APP.ik?.setLookTarget?.(args.target); resultObj = { status: 'looking_at', target: args.target };
         } else if (call.name === 'start_imitation') {
@@ -1263,7 +1279,7 @@
             const w = buildWorldPerceptionSnapshot();
             resultObj = Object.assign({}, resultObj, { world: {
               robot: w.robot,
-              teacher: { dist_m: w.teacher.dist_m, dir: w.teacher.relative_to_robot, posture: w.teacher.posture, holding: w.teacher.holding_any },
+              teacher: { dist_m: w.teacher.dist_m, dir: w.teacher.relative_to_robot, posture: w.teacher.posture, holding: w.teacher.holding_any, left_hand: typeof w.teacher.left_hand === 'object' ? { pose: w.teacher.left_hand.pose, pointing_at: w.teacher.left_hand.pointing_at, pointing_hit: w.teacher.left_hand.pointing_hit, waving: w.teacher.left_hand.waving } : 'not_visible', right_hand: typeof w.teacher.right_hand === 'object' ? { pose: w.teacher.right_hand.pose, pointing_at: w.teacher.right_hand.pointing_at, pointing_hit: w.teacher.right_hand.pointing_hit, waving: w.teacher.right_hand.waving } : 'not_visible' },
               objects: w.objects.map((o) => ({ id: o.id, dist_m: o.dist_m, dir: o.relative_to_robot, state: o.state }))
             } });
           } catch (_) {}

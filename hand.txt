@@ -27,6 +27,7 @@
     bodyYaw: 0,
     yawInit: false,
     loggedErr: false,
+    anyMesh: false,
     trackWatch: {
       left:  { lastPos: new THREE.Vector3(), lastQuat: new THREE.Quaternion(), staleFrames: 0, lostFrames: 0 },
       right: { lastPos: new THREE.Vector3(), lastQuat: new THREE.Quaternion(), staleFrames: 0, lostFrames: 0 }
@@ -1700,7 +1701,7 @@
     armState.spinningEnts.clear();
     setDefaultHandModelVisible(APP.hands?.left, true); setDefaultHandModelVisible(APP.hands?.right, true);
     if (armState.root) { if (armState.root.parent) armState.root.parent.remove(armState.root); APP.disposeObject3D?.(armState.root); }
-    armState.root = null; armState.loaded = false; armState.hasConnectedTorso = false;
+    armState.root = null; armState.loaded = false; armState.hasConnectedTorso = false; armState.anyMesh = false;
     armState.sideMeshes = { left: [], right: [] }; armState.rigs = { left: null, right: null };
     armState.fingerGuards = { left: [], right: [] }; armState.guardTTL = { left: 0, right: 0 };
     armState.fingerAngles = { left: {}, right: {} }; armState.localPads = { left: null, right: null };
@@ -1723,7 +1724,7 @@
       const allBones = [], sideMeshes = { left: [], right: [] };
       root.traverse((c) => {
         if (c.isBone) allBones.push(c);
-        if (c.isMesh || c.isSkinnedMesh) { c.castShadow = true; c.receiveShadow = true; c.frustumCulled = false; const mSide = detectSide(c.name); if (mSide) sideMeshes[mSide].push(c); }
+        if (c.isMesh || c.isSkinnedMesh) { armState.anyMesh = true; c.castShadow = true; c.receiveShadow = true; c.frustumCulled = false; const mSide = detectSide(c.name); if (mSide) sideMeshes[mSide].push(c); }
       });
       APP.scene.add(root); armState.root = root; armState.loaded = true; armState.sourceName = found.name; armState.sideMeshes = sideMeshes;
       const rigL = mapSideRig(allBones, 'left'), rigR = mapSideRig(allBones, 'right');
@@ -1744,6 +1745,13 @@
     });
   }
 
+  // Hide the grey default hand whenever arms.glb is actually drawing that side (named per-side meshes, or one shared arms mesh)
+  function hideGreyHand(side, sideVisible) {
+    if (!armState.enabled || !sideVisible) return false;
+    if (armState.sideMeshes[side].length) return true;
+    return !armState.sideMeshes.left.length && !armState.sideMeshes.right.length && armState.anyMesh;
+  }
+
   function updateVRArms(rawDt) {
     try {
       const dt = THREE.MathUtils.clamp(rawDt || 0.016, 0.004, 0.05);
@@ -1758,8 +1766,8 @@
       if (armState.root) {
         const leftVis = hasLeftRig && leftPhysicsActive, rightVis = hasRightRig && rightPhysicsActive;
         armState.root.visible = leftVis || rightVis;
-        setDefaultHandModelVisible(leftSlot, !(armState.enabled && leftVis && armState.sideMeshes.left.length));
-        setDefaultHandModelVisible(rightSlot, !(armState.enabled && rightVis && armState.sideMeshes.right.length));
+        setDefaultHandModelVisible(leftSlot, !hideGreyHand('left', leftVis));
+        setDefaultHandModelVisible(rightSlot, !hideGreyHand('right', rightVis));
         armState.sideMeshes.left.forEach((m) => { m.visible = leftVis; });
         armState.sideMeshes.right.forEach((m) => { m.visible = rightVis; });
       }
