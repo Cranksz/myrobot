@@ -2,7 +2,7 @@
 
 /* ======================================================================
  * hand.txt — Realistic BVH Hand/Finger Physics, ./assets/arms.glb Driver,
- *   & Shared BVH Surface/Contact/Handover Bridge for Xbot
+ *   & Shared BVH Surface/Contact/Grasp Bridge for Xbot
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -498,6 +498,38 @@
     return buildEntityCollider(ent);
   }
 
+  function getEntityBoundsWorld(ent) {
+    if (!ent?.group) return null;
+    ent.group.updateMatrixWorld(true);
+    const col = getEntityCollider(ent);
+    if (!col.parts.length) {
+      const p = ent.group.position;
+      const r = ent.halfExtent || ent.radius || 0.05;
+      return { min: [p.x - r, p.y - r, p.z - r], max: [p.x + r, p.y + r, p.z + r], center: [p.x, p.y, p.z], size: [r * 2, r * 2, r * 2], radius: r, minY: p.y - r, maxY: p.y + r };
+    }
+    let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < col.parts.length; i++) {
+      const { mesh, instanceIndex, bvh } = col.parts[i];
+      if (instanceIndex >= 0) { mesh.getMatrixAt(instanceIndex, cInstM); cWorldM.multiplyMatrices(mesh.matrixWorld, cInstM); } else cWorldM.copy(mesh.matrixWorld);
+      const e = cWorldM.elements;
+      const cx = e[0] * bvh.centerX + e[4] * bvh.centerY + e[8] * bvh.centerZ + e[12];
+      const cy = e[1] * bvh.centerX + e[5] * bvh.centerY + e[9] * bvh.centerZ + e[13];
+      const cz = e[2] * bvh.centerX + e[6] * bvh.centerY + e[10] * bvh.centerZ + e[14];
+      const ex = Math.abs(e[0]) * bvh.hx + Math.abs(e[4]) * bvh.hy + Math.abs(e[8]) * bvh.hz;
+      const ey = Math.abs(e[1]) * bvh.hx + Math.abs(e[5]) * bvh.hy + Math.abs(e[9]) * bvh.hz;
+      const ez = Math.abs(e[2]) * bvh.hx + Math.abs(e[6]) * bvh.hy + Math.abs(e[10]) * bvh.hz;
+      if (cx - ex < minX) minX = cx - ex; if (cx + ex > maxX) maxX = cx + ex;
+      if (cy - ey < minY) minY = cy - ey; if (cy + ey > maxY) maxY = cy + ey;
+      if (cz - ez < minZ) minZ = cz - ez; if (cz + ez > maxZ) maxZ = cz + ez;
+    }
+    const sx = maxX - minX, sy = maxY - minY, sz = maxZ - minZ;
+    return {
+      min: [minX, minY, minZ], max: [maxX, maxY, maxZ],
+      center: [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5],
+      size: [sx, sy, sz], radius: Math.max(sx, sy, sz) * 0.5, minY, maxY
+    };
+  }
+
   function getEntityMinY(ent) {
     ent.group.updateMatrixWorld(true);
     const col = getEntityCollider(ent); if (!col.parts.length) return ent.group.position.y;
@@ -626,11 +658,11 @@
 
     if (found) {
       const dist = Math.sqrt(bestDistSq);
-      if (bestCrossed) return { pen: radius + dist, pt: cBestPt, n: cBestN };
+      if (bestCrossed) return { pen: radius + dist, dist, pt: cBestPt, n: cBestN };
       if (allowInside && cLocalPt.x >= nMinX[0] && cLocalPt.x <= nMaxX[0] && cLocalPt.y >= nMinY[0] && cLocalPt.y <= nMaxY[0] && cLocalPt.z >= nMinZ[0] && cLocalPt.z <= nMaxZ[0] && isPointInsideBVHParity3Axis(bvh, cLocalPt.x, cLocalPt.y, cLocalPt.z)) {
-        if (!usedFaceNormal) cBestN.negate(); return { pen: radius + dist, pt: cBestPt, n: cBestN };
+        if (!usedFaceNormal) cBestN.negate(); return { pen: radius + dist, dist, pt: cBestPt, n: cBestN };
       }
-      return { pen: radius - dist, pt: cBestPt, n: cBestN };
+      return { pen: radius - dist, dist, pt: cBestPt, n: cBestN };
     }
 
     if (allowInside && cLocalPt.x >= nMinX[0] && cLocalPt.x <= nMaxX[0] && cLocalPt.y >= nMinY[0] && cLocalPt.y <= nMaxY[0] && cLocalPt.z >= nMinZ[0] && cLocalPt.z <= nMaxZ[0] && isPointInsideBVHParity3Axis(bvh, cLocalPt.x, cLocalPt.y, cLocalPt.z)) {
@@ -661,7 +693,7 @@
           }
         } else if (sp < 252) { cStack[sp++] = nLeft[ni]; cStack[sp++] = nRight[ni]; }
       }
-      if (hitAny) return { pen: Math.sqrt(minDSq) + radius, pt: cBestPt, n: cBestN };
+      if (hitAny) { const d = Math.sqrt(minDSq); return { pen: d + radius, dist: d, pt: cBestPt, n: cBestN }; }
     }
     return null;
   }
@@ -673,13 +705,32 @@
     ent.group.getWorldPosition(cWPos);
     const maxReach = col.broadR + probeRadius + 0.08;
     if (probePtW.distanceToSquared(cWPos) > maxReach * maxReach) return false;
-    let bestPen = 0; const savedPt = new THREE.Vector3(), savedN = new THREE.Vector3();
+    let bestPen = 0, bestDist = probeRadius; const savedPt = new THREE.Vector3(), savedN = new THREE.Vector3();
     for (let i = 0; i < col.parts.length; i++) {
       const hit = queryPartBVH(col.parts[i], probePtW, probeRadius, checkInside, prevProbePtW);
-      if (hit && hit.pen > bestPen) { bestPen = hit.pen; savedPt.copy(hit.pt); savedN.copy(hit.n); }
+      if (hit && hit.pen > bestPen) { bestPen = hit.pen; bestDist = hit.dist; savedPt.copy(hit.pt); savedN.copy(hit.n); }
     }
     if (bestPen <= 0) return false;
-    outHit.point.copy(savedPt); outHit.normal.copy(savedN); outHit.pen = bestPen;
+    outHit.point.copy(savedPt); outHit.normal.copy(savedN); outHit.pen = bestPen; outHit.dist = bestDist;
+    return true;
+  }
+
+  function getClosestSurfacePoint(queryPtW, maxRadius, ent, outHit) {
+    if (!ent?.group) return false;
+    ent.group.updateMatrixWorld(true);
+    const col = getEntityCollider(ent); if (!col.parts.length) return false;
+    let bestDist = Infinity;
+    const savedPt = new THREE.Vector3(), savedN = new THREE.Vector3();
+    for (let i = 0; i < col.parts.length; i++) {
+      const hit = queryPartBVH(col.parts[i], queryPtW, maxRadius, false, null);
+      if (hit && hit.dist < bestDist) {
+        bestDist = hit.dist;
+        savedPt.copy(hit.pt);
+        savedN.copy(hit.n);
+      }
+    }
+    if (!Number.isFinite(bestDist)) return false;
+    outHit.point.copy(savedPt); outHit.normal.copy(savedN); outHit.dist = bestDist; outHit.pen = Math.max(0, maxRadius - bestDist);
     return true;
   }
 
@@ -715,7 +766,7 @@
   // ====================================================================
   // 5. RIGID-BODY TORQUE, FRICTION & OBSTACLE RESOLUTION
   // ====================================================================
-  const hitTmp = { point: new THREE.Vector3(), normal: new THREE.Vector3(), pen: 0 };
+  const hitTmp = { point: new THREE.Vector3(), normal: new THREE.Vector3(), pen: 0, dist: 0 };
   const tmpCenter = new THREE.Vector3(), tmpTorque = new THREE.Vector3(), tmpRotQ = new THREE.Quaternion(), tmpAxis = new THREE.Vector3();
 
   function addEntitySpin(ent, contactPtW, deltaVel) {
@@ -818,7 +869,7 @@
   }
 
   function applyContactPhysics(ent, hit, vHand, handDelta, compliance, allEntities, dt, gentleGrab = false) {
-    const intoObj = hit.normal.clone().negate(), effCompliance = gentleGrab ? Math.min(compliance, 0.55) : compliance;
+    const intoObj = hit.normal.clone().negate(), effCompliance = gentleGrab ? Math.min(compliance, 0.38) : compliance;
     const pushVec = intoObj.clone().multiplyScalar(hit.pen * effCompliance);
     ent.group.position.add(pushVec);
     const envPushBack = resolveEntityWorldCollisions(ent, allEntities, 0);
@@ -829,7 +880,7 @@
       let normalImp = 0;
       if (vHandInto > vObjInto) {
         const restitution = (!gentleGrab && vHandInto > 0.9) ? 0.22 * effCompliance : 0.0;
-        const dv = Math.min(8.5, (vHandInto * (1.0 + restitution) - vObjInto) * Math.min(1.0, effCompliance * (gentleGrab ? 0.65 : 1.12)));
+        const dv = Math.min(8.5, (vHandInto * (1.0 + restitution) - vObjInto) * Math.min(1.0, effCompliance * (gentleGrab ? 0.45 : 1.12)));
         if (dv > 0.004) { ent.physics.vel.addScaledVector(intoObj, dv); addEntitySpin(ent, hit.point, intoObj.clone().multiplyScalar(dv)); normalImp = dv; }
       }
       const tangentHandVel = vHand.clone().addScaledVector(intoObj, -vHand.dot(intoObj));
@@ -953,9 +1004,74 @@
     return contacts;
   }
 
+  // Test a single bone/phalanx segment (used by Xbot's fingers in ik.txt too!)
+  function testSegmentAgainstEntities(pStart, dir, segLen, segRad, entities, outHit, skipEnt = null, prevDir = null) {
+    const fracs = [0.35, 0.65, 0.96];
+    let worstPen = 0, worstEnt = null;
+    const worstPt = new THREE.Vector3(), worstN = new THREE.Vector3();
+    for (let f = 0; f < fracs.length; f++) {
+      const frac = fracs[f];
+      segPt.copy(pStart).addScaledVector(dir, segLen * frac);
+      if (prevDir) prevSegPt.copy(pStart).addScaledVector(prevDir, segLen * frac);
+      if (segPt.y < segRad) {
+        const pen = segRad - segPt.y;
+        if (pen > worstPen) { worstPen = pen; worstEnt = null; worstPt.set(segPt.x, 0, segPt.z); worstN.set(0, 1, 0); }
+      }
+      for (let e = 0; e < entities.length; e++) {
+        const ent = entities[e];
+        if (!ent || ent === skipEnt) continue;
+        if (testMeshContactFast(segPt, segRad, ent, outHit, true, prevDir ? prevSegPt : null) && outHit.pen > worstPen) {
+          worstPen = outHit.pen; worstEnt = ent; worstPt.copy(outHit.point); worstN.copy(outHit.normal);
+        }
+      }
+    }
+    if (worstPen > 0) {
+      outHit.pen = worstPen; outHit.ent = worstEnt; outHit.point.copy(worstPt); outHit.normal.copy(worstN);
+      return true;
+    }
+    return false;
+  }
+
+  // Exact same opposition & palm-wrap grasp test used by VR hands, exposed for Xbot!
+  function testRobotHandContact(palmPtW, thumbPts, fingerGroups, ent) {
+    if (!ent) return { canGrasp: false, palmHit: false, thumbHit: false, fingerTouches: 0, score: 0 };
+    const hit = { point: new THREE.Vector3(), normal: new THREE.Vector3(), pen: 0, dist: 0 };
+    const palmN = palmPtW && testMeshContactFast(palmPtW, 0.036, ent, hit, true) ? hit.normal.clone() : null;
+
+    const testPts = (pts, rad) => {
+      if (!pts) return null;
+      for (let i = pts.length - 1; i >= 0; i--) {
+        if (testMeshContactFast(pts[i], rad, ent, hit, true)) return hit.normal.clone();
+      }
+      return null;
+    };
+
+    const thumbN = testPts(thumbPts, 0.020);
+    let fingerTouches = 0, minThumbDot = 1.0, minPalmDot = 1.0;
+    for (let fi = 0; fi < fingerGroups.length; fi++) {
+      const fn = testPts(fingerGroups[fi], 0.018);
+      if (fn) {
+        fingerTouches++;
+        if (thumbN) minThumbDot = Math.min(minThumbDot, thumbN.dot(fn));
+        if (palmN) minPalmDot = Math.min(minPalmDot, palmN.dot(fn));
+      }
+    }
+
+    const opposedWrap = !!(thumbN && fingerTouches >= 1 && minThumbDot < 0.45);
+    const powerPalm = !!(palmN && fingerTouches >= 2 && minPalmDot < 0.65);
+    const cradleGrasp = !!(thumbN && palmN && fingerTouches >= 1);
+    const canGrasp = opposedWrap || powerPalm || cradleGrasp;
+    const score = (palmN ? 1.5 : 0) + (thumbN ? 2.0 : 0) + fingerTouches;
+    return { canGrasp, palmHit: !!palmN, thumbHit: !!thumbN, fingerTouches, minThumbDot, minPalmDot, score };
+  }
+
   // Expose full BVH & contact engine for Xbot's realistic hands, feet & limbs
   APP.bvh = {
     testMeshContactFast,
+    getClosestSurfacePoint,
+    getEntityBoundsWorld,
+    testSegmentAgainstEntities,
+    testRobotHandContact,
     getEntityCollider,
     getEntityWorldCenter,
     getEntityMinY,
@@ -1176,6 +1292,11 @@
           if (!prev || hit.pen > prev.pen) entContacts.get(ent)[side] = hit;
         }
       }
+
+      // Physical contact between VR hand and Xbot's body
+      const robPush = APP.ik?.collideVRHandWithRobot?.(side, rp.palmCenter, armState.handVel[side]);
+      if (robPush) rp.vWrist.add(robPush);
+
       clampWristTether(rp.vWrist, rp.wPos, 0.16);
       rp.palmCenter.copy(rp.vWrist).addScaledVector(rp.palmFwd, 0.062).addScaledVector(rp.palmDown, 0.015);
     }
@@ -1769,7 +1890,6 @@
         rigL.upperArm.getWorldPosition(pL); rigR.upperArm.getWorldPosition(pR);
         armState.torsoShoulderLocalMid.copy(pL).add(pR).multiplyScalar(0.5); root.worldToLocal(armState.torsoShoulderLocalMid);
       }
-      // Hide default grey WebXR hand meshes immediately so only arms.glb renders
       APP.setDefaultHandVisible?.('left', false);
       APP.setDefaultHandVisible?.('right', false);
       setDefaultHandModelVisible(APP.hands?.left, false);
@@ -1797,7 +1917,6 @@
       if (armState.root) {
         const leftVis = hasLeftRig && leftPhysicsActive, rightVis = hasRightRig && rightPhysicsActive;
         armState.root.visible = armState.enabled && (leftVis || rightVis);
-        // Never show the grey Quest hand meshes whenever arms.glb is loaded & enabled
         const showDefaultL = !(armState.enabled && armState.loaded && hasLeftRig);
         const showDefaultR = !(armState.enabled && armState.loaded && hasRightRig);
         APP.setDefaultHandVisible?.('left', showDefaultL);
@@ -1866,5 +1985,4 @@
 
   loadRiggedArms();
 })();
-
 
