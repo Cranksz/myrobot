@@ -1,6 +1,6 @@
 /* ======================================================================
- * fbx.txt — Optional *.fbx Guide Discovery, Style-Guided Locomotion,
- *   Root-Normalized Track Extraction & Clean Reset
+ * fbx.txt — Optional *.fbx Guide Discovery, Idle Asset Loader,
+ *   Style-Guided Locomotion & Root-Normalized Track Extraction
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -13,25 +13,27 @@
     spawned: [],
     scanned: false,
     scanPromise: null,
+    idlePromise: null,
     lastSource: 'none'
   };
 
   const INTENT_SYNONYMS = {
     walk:    ['walk', 'walking', 'strut', 'swagger', 'catwalk', 'zombie', 'sneak', 'sneaking', 'tiptoe', 'limp', 'limping', 'march', 'marching', 'run', 'running', 'jog', 'jogging', 'sprint', 'stroll', 'stride', 'happy', 'sad', 'drunk', 'skip', 'skipping', 'creep', 'prowl', 'patrol'],
     grab:    ['grab', 'grabbing', 'pickup', 'pick', 'picking', 'grasp', 'reach', 'reaching', 'catch', 'lift', 'lifting'],
+    pull:    ['pull', 'pulling', 'tug', 'tugging', 'drag', 'dragging', 'yank', 'rope'],
     wave:    ['wave', 'waving', 'hello', 'greet', 'greeting', 'salute', 'bye', 'goodbye', 'welcome'],
     kick:    ['kick', 'kicking', 'punt', 'karate'],
-    dance:   ['dance', 'dancing', 'boogie', 'groove', 'party', 'salsa', 'hiphop', 'macarena', 'gangnam', 'flair', 'twist', 'samba', 'moonwalk', 'breakdance', 'shuffle'],
+    dance:   ['dance', 'dancing', 'boogie', 'groove', 'party', 'salsa', 'hiphop', 'macarena', 'gangnam', 'flair', 'twist', 'samba', 'moonwalk', 'breakdance', 'shuffle', 'spin'],
     jump:    ['jump', 'jumping', 'cheer', 'cheering', 'celebrate', 'victory', 'excited', 'clap', 'clapping'],
     bow:     ['bow', 'bowing', 'polite', 'thank', 'thanks', 'respect'],
     throw:   ['throw', 'throwing', 'toss', 'tossing', 'pitch', 'fling'],
-    push:    ['push', 'pushing', 'shove', 'poke', 'punch', 'punching', 'box', 'boxing'],
+    push:    ['push', 'pushing', 'shove', 'poke', 'punch', 'punching', 'box', 'boxing', 'hit', 'slap'],
     sit:     ['sit', 'sitting', 'crouch', 'crouching', 'squat', 'kneel'],
     hang:    ['hang', 'hanging', 'pullup', 'pull_up', 'chinup', 'bar'],
-    guitar:  ['guitar', 'strum', 'strumming', 'band'],
+    guitar:  ['guitar', 'strum', 'strumming', 'band', 'play'],
     point:   ['point', 'pointing', 'indicate'],
-    stretch: ['stretch', 'stretching', 'yawn', 'warmup', 'shrug', 'flex'],
-    idle:    ['idle', 'breathing']
+    stretch: ['stretch', 'stretching', 'yawn', 'warmup', 'shrug', 'flex', 'think', 'thinking'],
+    idle:    ['idle', 'breathing', 'standing', 'neutral', 'wait', 'waiting']
   };
 
   const LOCOMOTION_REGEX = /(walk|run|jog|sprint|march|sneak|tiptoe|limp|strut|swagger|catwalk|zombie|stroll|stride|skip|creep|prowl|drunk)/i;
@@ -135,7 +137,7 @@
   }
 
   async function scanViaStaticManifests(repo, found) {
-    const manifestUrls = ['animations/index.json', 'animations.json', 'assets/index.json', 'assets/animations.json'];
+    const manifestUrls = ['animations/index.json', 'animations.json', 'assets/index.json', 'assets/animations.json', 'fbx/index.json'];
     for (const rel of manifestUrls) {
       try {
         const res = await fetch(encodeRelPath(rel), { cache: 'no-store' });
@@ -153,12 +155,28 @@
   }
 
   async function probeCommonFiles(repo, found) {
-    const names = ['Waving.fbx', 'Dancing.fbx', 'Bowing.fbx', 'Zombie Walk.fbx', 'Sneak Walk.fbx', 'Running.fbx', 'Hanging Idle.fbx'];
-    await Promise.all(names.map((n) =>
-      fetch(encodeRelPath(`animations/${n}`), { method: 'HEAD', cache: 'no-store' })
-        .then((r) => { if (r.ok) addEntry(found, `animations/${n}`, repo); })
-        .catch(() => {})
-    ));
+    const names = [
+      'Idle.fbx', 'Breathing Idle.fbx', 'Standing Idle.fbx', 'Happy Idle.fbx',
+      'Walking.fbx', 'Walk.fbx', 'Running.fbx', 'Zombie Walk.fbx', 'Sneak Walk.fbx',
+      'Sneaking Forward.fbx', 'Swagger Walk.fbx', 'Catwalk Walk.fbx', 'Marching.fbx',
+      'Waving.fbx', 'Dancing.fbx', 'Salsa Dancing.fbx', 'Hip Hop Dancing.fbx',
+      'Samba Dancing.fbx', 'Bowing.fbx', 'Jumping.fbx', 'Cheering.fbx', 'Clapping.fbx',
+      'Kicking.fbx', 'Punching.fbx', 'Throwing.fbx', 'Picking Up.fbx', 'Pulling.fbx',
+      'Pushing.fbx', 'Sitting.fbx', 'Pointing.fbx', 'Thinking.fbx', 'Salute.fbx',
+      'Shrug.fbx', 'Hanging Idle.fbx'
+    ];
+    const folders = ['animations', 'assets'];
+    const checks = [];
+    for (const dir of folders) {
+      for (const n of names) {
+        checks.push(
+          fetch(encodeRelPath(`${dir}/${n}`), { method: 'HEAD', cache: 'no-store' })
+            .then((r) => { if (r.ok) addEntry(found, `${dir}/${n}`, repo); })
+            .catch(() => {})
+        );
+      }
+    }
+    await Promise.all(checks);
   }
 
   function updateFbxStatusUI(count, sourceLabel) {
@@ -209,6 +227,9 @@
         fbxState.scanPromise = null;
         fbxState.lastSource = sourceLabel;
         updateFbxStatusUI(found.length, sourceLabel);
+        if (found.length && APP.ik?.onFbxCatalogReady) {
+          try { APP.ik.onFbxCatalogReady(found); } catch (_) {}
+        }
       }
       return found;
     })();
@@ -241,9 +262,10 @@
         if (expanded.has(tag)) score += 1.6;
         if (qTokens.includes(tag)) score += 3.0;
       }
+      if (base.includes('hang') && !q.includes('hang') && !q.includes('bar')) score -= 6.0;
       if (score > bestScore) { bestScore = score; best = entry; }
     }
-    return bestScore >= 3.0 ? best : null;
+    return bestScore >= 2.8 ? best : null;
   }
 
   function canonBone(name) {
@@ -303,13 +325,14 @@
     let headFwdLocalAxis = null;
     if (bones.head) {
       bones.head.getWorldQuaternion(qHeadTmp);
-      const charFwdW = new THREE.Vector3(rotSin, 0, rotCos).normalize();
+      // Forward axis perpendicular to Left=(rotCos, 0, rotSin) is (-rotSin, 0, rotCos)
+      const charFwdW = new THREE.Vector3(-rotSin, 0, rotCos).normalize();
       const candidates = [new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1), new THREE.Vector3(0,1,0), new THREE.Vector3(0,-1,0), new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0)];
       let bestDot = 0.65;
       for (const c of candidates) { const dot = _tV1.copy(c).applyQuaternion(qHeadTmp).dot(charFwdW); if (dot > bestDot) { bestDot = dot; headFwdLocalAxis = c.clone(); } }
     }
 
-    const duration = Math.max(0.25, Math.min(9.0, clip.duration || 1.5)), step = 0.05;
+    const duration = Math.max(0.25, Math.min(10.0, clip.duration || 1.5)), step = 0.05;
     const vHipsStart = new THREE.Vector3(), vHipsEnd = new THREE.Vector3();
     mixer.setTime(0); fbxObj.updateMatrixWorld(true); if (bones.hips) bones.hips.getWorldPosition(vHipsStart);
     mixer.setTime(duration); fbxObj.updateMatrixWorld(true); if (bones.hips) bones.hips.getWorldPosition(vHipsEnd);
@@ -334,8 +357,10 @@
       if (idxB && pkyB) {
         const iV = side === 'left' ? vLIdx : vRIdx, pV = side === 'left' ? vLPky : vRPky;
         idxB.getWorldPosition(iV); pkyB.getWorldPosition(pV);
-        const across = _tV2.subVectors(pV, iV).normalize(), dorsal = _tV4.crossVectors(fwd, across).normalize();
-        if (dorsal.y < 0) dorsal.negate();
+        const across = _tV2.subVectors(pV, iV).normalize();
+        const dorsal = _tV4.crossVectors(fwd, across).normalize();
+        // Preserve real hand chirality (left: fwd x (pky-idx) = dorsal; right: opposite)
+        if (side === 'right') dorsal.negate();
         if (dorsal.lengthSq() > 1e-5) palm.copy(dorsal).negate();
       }
       return { fwd: dirToLocal(fwd), palm: dirToLocal(palm) };
@@ -400,7 +425,25 @@
         return [Number(fx.toFixed(3)), Number(THREE.MathUtils.clamp(v.y - restFootY, 0, 0.55).toFixed(3)), Number(THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.45, 0.52).toFixed(3))];
       };
 
-      frames.push({ t: Number(clampedT.toFixed(3)), crouch: Number(crouch.toFixed(3)), leanF: Number(leanF.toFixed(3)), leanS: Number(leanS.toFixed(3)), twist: Number(twist.toFixed(3)), headYaw: Number(headYaw.toFixed(3)), headPitch: Number(headPitch.toFixed(3)), hipX: Number(clampedHipX.toFixed(3)), hipZ: Number(clampedHipZ.toFixed(3)), lArm: toLocal(vLHand, true), rArm: toLocal(vRHand, false), lFwd: lOrient.fwd, lPalm: lOrient.palm, rFwd: rOrient.fwd, rPalm: rOrient.palm, lFoot: toFoot(vLFoot, 'left'), rFoot: toFoot(vRFoot, 'right') });
+      frames.push({
+        t: Number(clampedT.toFixed(3)),
+        crouch: Number(crouch.toFixed(3)),
+        leanF: Number(leanF.toFixed(3)),
+        leanS: Number(leanS.toFixed(3)),
+        twist: Number(twist.toFixed(3)),
+        headYaw: Number(headYaw.toFixed(3)),
+        headPitch: Number(headPitch.toFixed(3)),
+        hipX: Number(clampedHipX.toFixed(3)),
+        hipZ: Number(clampedHipZ.toFixed(3)),
+        lArm: toLocal(vLHand, true),
+        rArm: toLocal(vRHand, false),
+        lFwd: lOrient.fwd,
+        lPalm: lOrient.palm,
+        rFwd: rOrient.fwd,
+        rPalm: rOrient.palm,
+        lFoot: toFoot(vLFoot, 'left'),
+        rFoot: toFoot(vRFoot, 'right')
+      });
     }
 
     const guideIndices = [0, Math.floor(frames.length * 0.25), Math.floor(frames.length * 0.5), Math.floor(frames.length * 0.75), frames.length - 1].filter((i, idx, arr) => i >= 0 && i < frames.length && arr.indexOf(i) === idx);
@@ -451,21 +494,49 @@
     } catch (_) { return null; }
   }
 
+  async function getIdleTracks() {
+    if (fbxState.idlePromise) return fbxState.idlePromise;
+    fbxState.idlePromise = (async () => {
+      await scanAssetsFolder();
+      if (!fbxState.catalog.length) return null;
+      const idleCandidates = fbxState.catalog.filter((c) => {
+        const low = c.name.toLowerCase();
+        return (low.includes('idle') || low.includes('breathing')) && !low.includes('hang');
+      });
+      if (!idleCandidates.length) return null;
+      idleCandidates.sort((a, b) => {
+        const score = (n) => {
+          const l = n.toLowerCase();
+          if (l === 'idle.fbx') return 10;
+          if (l.includes('breathing')) return 9;
+          if (l.includes('standing')) return 8;
+          return 5;
+        };
+        return score(b.name) - score(a.name);
+      });
+      for (const entry of idleCandidates) {
+        try {
+          const tracks = await loadAnimationEntry(entry, false);
+          return { match: entry, tracks };
+        } catch (_) {}
+      }
+      return null;
+    })();
+    return fbxState.idlePromise;
+  }
+
   async function playAsInspiration(intent, goalSpec = {}) {
     const low = String(intent || '').toLowerCase().trim();
 
-    // Rational-Logic-First Guard 1: Physical body pivot
     if (/(turn|pivot|spin_around|180)/i.test(low) && !/dance/i.test(low)) {
       const target = low.includes('left') ? 'left' : low.includes('right') ? 'right' : low.includes('teacher') ? 'teacher' : 'around';
       if (APP.ik?.turnTo) return Object.assign({}, APP.ik.turnTo(target), { note: 'Executed real physical body turn.' });
     }
 
-    // Rational-Logic-First Guard 2: Bar hanging physically aligns & grips bar_high
     if (/(hang|pullup|pull_up|chinup)/i.test(low)) {
       if (APP.ik?.hangOnBar) return await APP.ik.hangOnBar('bar_high', intent, goalSpec);
     }
 
-    // Rational-Logic-First Guard 3: Physical kick, mount, or prop use on real scene objects
     if (/kick/i.test(low) && goalSpec.objectId && APP.ik?.interactPhysics) return APP.ik.interactPhysics('kick', goalSpec.objectId);
     if (/(ride|mount|sit_on|sit on)/i.test(low) && APP.ik?.mountOnEntity) {
       const entHit = (APP.entities || []).find((e) => e.category !== 'wall' && (low.includes(e.id) || (e.affordance?.kind && low.includes(e.affordance.kind.split('_')[0]))));
@@ -476,7 +547,6 @@
       if (propHit) return APP.ik.useObject(propHit.id);
     }
 
-    // Plain walking without a specific style -> direct A* walk
     if (/^(walk|walking|walk forward|step forward|move forward)$/i.test(low)) {
       if (APP.ik?.walkTo) return APP.ik.walkTo(goalSpec.target || 'forward');
     }
@@ -494,16 +564,30 @@
     }
 
     if (!loaded) {
-      return { found: false, available: fbxState.catalog.map((c) => c.path), instruction: 'No matching .fbx found. Improvise this creatively using improvise_motion!' };
+      return {
+        found: false,
+        available: fbxState.catalog.map((c) => c.path),
+        instruction: 'No matching .fbx found. Improvise this creatively right away using improvise_motion!'
+      };
     }
 
     const { match, tracks } = loaded;
-    const autoLoop = goalSpec.loop !== undefined ? !!goalSpec.loop : /(dance|groove|party|samba|hiphop|salsa|boogie|macarena|gangnam)/i.test(low + ' ' + match.name);
+    const autoLoop = goalSpec.loop !== undefined
+      ? !!goalSpec.loop
+      : /(dance|groove|party|samba|hiphop|salsa|boogie|macarena|gangnam|idle|breathing)/i.test(low + ' ' + match.name);
     const finalSpec = Object.assign({}, goalSpec, { loop: autoLoop });
     if (APP.ik?.startInspiredAction) APP.ik.startInspiredAction(match.name, tracks, finalSpec);
     APP.appendLog?.('System', `FBX guide: ${match.path} (loop=${autoLoop}, speed=${finalSpec.speed || 1})`);
 
-    return { status: 'started', found: true, fbx_used: match.path, duration: Number(tracks.duration.toFixed(2)), looping: autoLoop, summary: tracks.summary, motion_guide: tracks.motion_guide };
+    return {
+      status: 'started',
+      found: true,
+      fbx_used: match.path,
+      duration: Number(tracks.duration.toFixed(2)),
+      looping: autoLoop,
+      summary: tracks.summary,
+      motion_guide: tracks.motion_guide
+    };
   }
 
   async function spawnFBX(filename, x = 0.6, y = 0, z = -1.2) {
@@ -541,7 +625,10 @@
   let rescanTimer = null;
   ['gh-repo', 'gh-token'].forEach((id) => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener('input', () => { clearTimeout(rescanTimer); rescanTimer = setTimeout(() => { fbxState.scanned = false; scanAssetsFolder(true); }, 500); });
+    if (el) el.addEventListener('input', () => {
+      clearTimeout(rescanTimer);
+      rescanTimer = setTimeout(() => { fbxState.scanned = false; fbxState.idlePromise = null; scanAssetsFolder(true); }, 500);
+    });
   });
 
   APP.fbx = {
@@ -549,7 +636,7 @@
     listAnimations: () => fbxState.catalog.map((c) => c.path),
     getCatalogDetails: () => fbxState.catalog.map((c) => ({ name: c.name, path: c.path, tags: c.tags.slice(0, 10) })),
     getDiagnostics: () => ({ repo: resolveRepoSlug(), source: fbxState.lastSource, count: fbxState.catalog.length, files: fbxState.catalog.map((c) => c.path) }),
-    findBestMatch, findAndLoadTracks, playAsInspiration, spawnFBX, clearSpawned
+    findBestMatch, findAndLoadTracks, getIdleTracks, playAsInspiration, spawnFBX, clearSpawned
   };
 
   scanAssetsFolder();
