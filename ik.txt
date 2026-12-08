@@ -3064,7 +3064,6 @@
     solveArmWithBVHAndSelfCollision('right', robot.curRArmLocal, robot.curRFwdLocal, robot.curRPalmLocal, _prevArmWR, _handVelR, -0.46);
 
     ['left', 'right'].forEach((side) => {
-      const slot['left', 'right'].forEach((side) => {
       const slot = robot.held[side];
       const handBone = side === 'left' ? b.lefthand : b.righthand;
       if (slot.obj && handBone) {
