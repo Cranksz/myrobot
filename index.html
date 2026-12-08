@@ -492,7 +492,7 @@
         const msg = res.success
           ? `[ACTION_DONE] ${res.type} on ${res.targetId || 'target'} succeeded.`
           : `[ACTION_FAILED] ${res.type} on ${res.targetId || 'target'} failed: ${res.reason || 'could not complete'}.`;
-        notifyWorldEvent(msg);
+        notifyWorldEvent(msg, true);
       },
       ui: { toast(msg) { appendLog('System', msg); drawSubtitleBanner(msg, 'Notice', '#38bdf8'); } },
       disposeObject3D(obj) { obj.traverse((c) => { if (c.geometry) c.geometry.dispose?.(); if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => m.dispose?.()); }); }
@@ -915,9 +915,13 @@
     }
 
     const worldQueue = { items: [], timer: null, lastSentMs: 0 };
-    function notifyWorldEvent(eventText) {
+    function notifyWorldEvent(eventText, immediate = false) {
       appendLog('System', eventText);
       if (!(geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN)) return;
+      if (immediate) {
+        try { geminiState.ws.send(JSON.stringify({ realtimeInput: { text: '[WORLD_EVENT] ' + eventText } })); } catch (_) {}
+        return;
+      }
       if (!worldQueue.items.includes(eventText)) worldQueue.items.push(eventText);
       if (worldQueue.items.length > 8) worldQueue.items.shift();
       flushWorldQueue();
@@ -974,8 +978,9 @@
         `FBX Motion Library (${APP.fbx?.listAnimations?.().length || 0} files): ${fbxList || 'none scanned yet'}`,
         '1. RELY ON FBX + IMPROVISE SPECIFICALLY: When the teacher asks for a gesture, dance, emote, salute, bow, cheer, jump, or styled walk, check your FBX Motion Library first! Use fbx_inspired_action (with target/speed/loop) OR combine an FBX foundation with custom arm/head keyframes using improvise_motion(base_fbx="...", keyframes=[...]) so the motion matches the command specifically. If no FBX fits, improvise rich multi-keyframe motion directly via improvise_motion.',
         '2. INTERACT WITH EVERYTHING: You can pick_up, pull, stretch (both ends), whip, shake, touch, push, hit, kick, toss, or hand over objects, rope, cloths, and static structures. For taking an object the teacher holds close, call interact_physics(action="pick_up", object_id=...).',
-        '3. SPEED & HONESTY: You already receive [LIVE_WORLD] context on commands and `world` in every tool response—act immediately without wasting extra perceive_world calls unless you need deep details! Do NOT claim a long action finished ("I grabbed it") until [ACTION_DONE] confirms it or world.holding_left/right shows it.',
-        '4. MOUNTING & PROPS: Spawn missing .glb props via spawn_object first. Use mount_on to ride/sit/stand ON TOP of horses, chairs, boxes, etc.',
+        '3. COMPLETE THE REQUEST: For an object interaction, call the interaction tool directly. It walks into reach and continues into grasp/use/place; do not substitute walk_to or wait for the teacher to repeat the request. Continue any clearly requested sequence after each completed action.',
+        '4. SPEED & HONESTY: You already receive [LIVE_WORLD] context on commands and `world` in every tool response—act immediately without wasting extra perceive_world calls unless needed. Keep wording varied, never repeat a whole reply or narrate tiny movements, and do not claim completion before [ACTION_DONE] or world.holding_left/right confirms it.',
+        '5. MOUNTING & PROPS: Spawn missing .glb props via spawn_object first. Use mount_on to ride/sit/stand ON TOP of horses, chairs, boxes, etc.',
         '--- BEGIN train.txt ---', repoState.trainText || '(empty)', '--- END train.txt ---',
         `Saved skills: ${clipList}`, `GLB props: ${glbDetails || 'none'}`
       ].join('\n');
@@ -996,7 +1001,8 @@
     function sendAudioBufferToGemini(ab) { if (!geminiState.connected || !geminiState.setupDone || !geminiState.micEnabled || geminiState.ws?.readyState !== WebSocket.OPEN) return;
       const i16 = new Int16Array(ab); let sq = 0; for (let i = 0; i < i16.length; i++) { const v = i16[i] / 32768; sq += v * v; }
       const rms = Math.sqrt(sq / Math.max(1, i16.length));
-      if (geminiState.activeSources.length > 0 && rms < 0.18) return; // half-duplex: ignore speaker echo, allow loud barge-in
+      // Avoid feeding synthesized robot speech back into Gemini as a new command.
+      if (geminiState.activeSources.length > 0) return;
       const b = new Uint8Array(ab); let bin = ''; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]); geminiState.ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } } })); }
     async function startMicrophone() {
       if (geminiState.micStream) return true;
@@ -1160,7 +1166,7 @@
             if (sc.outputTranscription?.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += sc.outputTranscription.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Robot (Gemini Live)', '#38bdf8'); }
             if (sc.modelTurn?.parts) for (const p of sc.modelTurn.parts) {
               if (p.inlineData?.data && (!p.inlineData.mimeType || p.inlineData.mimeType.startsWith('audio/pcm'))) playPcm24kBase64(p.inlineData.data);
-              else if (p.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += p.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Robot (Gemini Live)', '#38bdf8'); }
+              else if (p.text && !sc.outputTranscription?.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += p.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Robot (Gemini Live)', '#38bdf8'); }
             }
             if (sc.turnComplete) { if (geminiState.subtitleBuf.trim()) appendLog('Robot', geminiState.subtitleBuf.trim()); geminiState.clearSubtitleOnNext = true; }
           }

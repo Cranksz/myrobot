@@ -106,12 +106,6 @@
     learnedPoseHints: {}
   };
 
-  function idleNoise(t, seed) { // smooth, non-repeating wander in [-1, 1]
-    const h = (n) => { const x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; };
-    const i = Math.floor(t), f = t - i, u = f * f * (3 - 2 * f);
-    return h(i) * (1 - u) + h(i + 1) * u;
-  }
-
   function setRobotMode(nextMode, blendDur = 0.34) {
     if (robot.mode !== nextMode) {
       robot.prevMode = robot.mode;
@@ -890,26 +884,25 @@
   }
   function clearWalkStyle() { robot.walkStyle = null; }
 
-  // A walk/turn that carries a continuation (onArrive) belongs to the task that scheduled it, so it must
-  // keep that task's epoch alive. Bumping here used to cancel "walk over, then grab" on arrival.
-  function beginMoveEpoch(onArrive) {
-    if (!onArrive) return bumpActionEpoch(true);
-    robot.handTasks.left = null; robot.handTasks.right = null; robot.dualTask = null; robot.kickTask = null; robot.propTask = null;
-    return robot.actionEpoch;
-  }
-
   function turnInPlace(targetYaw, onArrive = null) {
-    const epoch = beginMoveEpoch(onArrive); releaseBarHang(); clearHandleOverrides();
+    // Approach turns continue the task that requested them; preserve its epoch.
+    const continuingAction = typeof onArrive === 'function';
+    const epoch = continuingAction ? robot.actionEpoch : bumpActionEpoch(true);
+    releaseBarHang(); clearHandleOverrides();
     if (robot.mountTask) dismount(true); if (robot.mode !== 'idle') setRobotMode('idle', 0.25);
     robot.walkQueue = []; robot.walkTarget.active = true; robot.walkTarget.x = robot.worldPos.x; robot.walkTarget.z = robot.worldPos.z;
     robot.walkTarget.faceYaw = normalizeAngle(targetYaw);
     robot.walkTarget.onArrive = onArrive ? () => { if (robot.actionEpoch === epoch) onArrive(); } : null;
-    robot.walkTarget.stuckTimer = 0; robot.activeGoal = { type: 'turn', epoch };
+    robot.walkTarget.stuckTimer = 0;
+    if (!continuingAction) robot.activeGoal = { type: 'turn', epoch };
     return { status: 'ok', turning_to_deg: Math.round(THREE.MathUtils.radToDeg(robot.walkTarget.faceYaw)) };
   }
 
   function walkTo(targetOrX, optZ = null, onArrive = null, faceYawOverride = null, walkStyleName = null) {
-    const epoch = beginMoveEpoch(onArrive); releaseBarHang();
+    // Preserve the parent action while walking into reach for a callback task.
+    const continuingAction = typeof onArrive === 'function';
+    const epoch = continuingAction ? robot.actionEpoch : bumpActionEpoch(true);
+    releaseBarHang();
     if (robot.mountTask) dismount(true); if (walkStyleName) setWalkStyle(walkStyleName);
     const TABLE = APP.TABLE; if (robot.posture && robot.posture !== 'standing') robot.posture = 'standing';
     if (typeof targetOrX === 'number' && !(typeof optZ === 'number' && Number.isFinite(optZ))) return { status: 'error', error: 'walk_to needs both x and z, or a target name.' };
@@ -982,7 +975,7 @@
     robot.walkTarget.active = true; robot.walkTarget.x = first.x; robot.walkTarget.z = first.z;
     robot.walkTarget.faceYaw = first.final ? first.faceYaw : Math.atan2(first.x - robot.worldPos.x, first.z - robot.worldPos.z);
     robot.walkTarget.onArrive = first.final ? first.onArrive : null; robot.walkTarget.stuckTimer = 0;
-    robot.activeGoal = { type: 'walk', goalX: tx, goalZ: tz, epoch };
+    if (!continuingAction) robot.activeGoal = { type: 'walk', goalX: tx, goalZ: tz, epoch };
 
     const distGoal = Math.hypot(tx - robot.worldPos.x, tz - robot.worldPos.z);
     if (distGoal < 0.12 && !robot.walkQueue.length) {
@@ -1894,7 +1887,7 @@
     else if (g.type === 'mount') { success = robot.mode === 'mounted'; if (!success) reason = `Could not mount ${g.targetId}.`; }
     else if (g.type === 'walk' && g.goalX !== undefined) { const rem = Math.hypot(g.goalX - robot.worldPos.x, g.goalZ - robot.worldPos.z); if (rem > 0.55) { success = false; reason = `Stopped ${rem.toFixed(2)}m away from destination.`; } }
     robot.lastActionResult = { type: g.type, targetId: g.targetId || null, success, reason };
-    if (!success) APP.onGoalSettled?.(robot.lastActionResult);
+    APP.onGoalSettled?.(robot.lastActionResult);
     return { success, reason };
   }
 
@@ -1949,11 +1942,11 @@
     }
 
     _bodyFwd.set(Math.sin(robot.bodyYaw), 0, Math.cos(robot.bodyYaw)); _bodyRight.set(Math.cos(robot.bodyYaw), 0, -Math.sin(robot.bodyYaw));
-    const idleShift = (robot.mode === 'idle' && moveSpeed < 0.05) ? idleNoise(elapsedSec * 0.45, 1) * 0.026 : 0;
+    const idleShift = (robot.mode === 'idle' && moveSpeed < 0.05) ? Math.sin(elapsedSec * 0.72) * 0.022 : 0;
     const tgtState = {
       crouch: moveSpeed > 0.05 ? 0.03 + Math.abs(Math.sin(elapsedSec * 9.5)) * 0.028 : 0.022 + Math.sin(elapsedSec * 1.25) * 0.006,
       hipLat: robot.feet.left.stepping ? -0.035 : robot.feet.right.stepping ? 0.035 : idleShift, hipFore: moveSpeed * 0.05,
-      leanX: moveSpeed * 0.12 + Math.sin(elapsedSec * 1.25) * 0.015, leanYaw: robot.feet.left.stepping ? -0.07 : robot.feet.right.stepping ? 0.07 : idleNoise(elapsedSec * 0.38, 2) * 0.04, leanZ: -idleShift * 0.45
+      leanX: moveSpeed * 0.12 + Math.sin(elapsedSec * 1.25) * 0.015, leanYaw: robot.feet.left.stepping ? -0.07 : robot.feet.right.stepping ? 0.07 : Math.sin(elapsedSec * 0.52) * 0.03, leanZ: -idleShift * 0.45
     };
 
     if (robot.mode === 'idle' && !robot.lookUserForced) {
@@ -1962,8 +1955,8 @@
     }
 
     const talkAmt = robot.isSpeaking ? (0.04 + robot.audioLevel * 0.12) : 0, walkSwing = moveSpeed * 0.22 * (robot.feet.left.stepping ? 1 : robot.feet.right.stepping ? -1 : 0);
-    const armIdleL = (robot.mode === 'idle' && moveSpeed < 0.05) ? idleNoise(elapsedSec * 0.70, 3) * 0.02 : 0;
-    const armIdleR = (robot.mode === 'idle' && moveSpeed < 0.05) ? idleNoise(elapsedSec * 0.65, 4) * 0.02 : 0;
+    const armIdleL = (robot.mode === 'idle' && moveSpeed < 0.05) ? Math.sin(elapsedSec * 1.35) * 0.018 : 0;
+    const armIdleR = (robot.mode === 'idle' && moveSpeed < 0.05) ? Math.cos(elapsedSec * 1.25) * 0.018 : 0;
     _tgtArmL.set(0.24 + armIdleL * 0.4, 0.94 + Math.sin(elapsedSec * 1.45) * (0.014 + talkAmt * 0.40), 0.16 - walkSwing + talkAmt * 0.30 + armIdleL);
     _tgtArmR.set(-0.24 - armIdleR * 0.4, 0.94 + Math.cos(elapsedSec * 1.35) * (0.014 + talkAmt * 0.40), 0.16 + walkSwing + talkAmt * 0.30 + armIdleR);
     applyPalmPresetLocal('inward', 'left', _hLFwd, _hLPalm); applyPalmPresetLocal('inward', 'right', _hRFwd, _hRPalm);
@@ -2448,7 +2441,7 @@
           slot.seatTimer = Math.min(1, slot.seatTimer + dt * 5.5);
           slot.relPos.lerp(slot.targetRelPos, 1 - Math.exp(-12 * dt));
         }
-        (robot.root || handBone).updateMatrixWorld(true); handBone.getWorldPosition(_v1); handBone.getWorldQuaternion(_q1);
+        handBone.updateMatrixWorld(true); handBone.getWorldPosition(_v1); handBone.getWorldQuaternion(_q1);
         slot.obj.mesh.position.copy(slot.relPos).applyQuaternion(_q1).add(_v1);
         slot.obj.mesh.quaternion.copy(_q1).multiply(slot.relQuat);
         slot.history.push({ p: slot.obj.mesh.position.clone(), t: nowMs }); if (slot.history.length > 6) slot.history.shift();
