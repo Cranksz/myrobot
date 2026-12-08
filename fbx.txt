@@ -1,7 +1,7 @@
 /* ======================================================================
  * fbx.txt — GitHub & Quest-Browser *.fbx Discovery (Tree API + Contents API
  *   + Manifest + Probe), Full-Body Retargeting (Twist, Palms, Head, Limbs),
- *   Locomotion Guard & Creative Inspiration Guide
+ *   Locomotion Guard & Creative Choreography Inspiration Guide
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -242,7 +242,7 @@
     for (const entry of fbxState.catalog) {
       let score = 0;
       const base = entry.name.toLowerCase().replace(/\.fbx$/i, '');
-      if (q.includes(base) || base.includes(q)) score += 6;
+      if (q && (q.includes(base) || base.includes(q))) score += 6;
       for (const tag of entry.tags) {
         if (expanded.has(tag)) score += 2;
         if (qTokens.includes(tag)) score += 2;
@@ -333,7 +333,7 @@
     const vHead = new THREE.Vector3(), vHeadFwd = new THREE.Vector3();
     const qTmp = new THREE.Quaternion();
     let restHipsY = 0.94, restFootY = 0.08, originHipsX = 0, originHipsZ = 0;
-    let peakHandY = 0, maxCrouch = 0;
+    let peakLHandY = 0, peakRHandY = 0, maxCrouch = 0, maxTwist = 0, maxLeanF = 0;
 
     for (let t = 0; t <= duration + 1e-4; t += step) {
       mixer.setTime(Math.min(t, duration));
@@ -367,10 +367,10 @@
       const sdz = rotZ(vSpine.x - vHips.x, vSpine.z - vHips.z);
       const leanF = THREE.MathUtils.clamp(Math.atan2(sdz, sdy), -0.35, 0.60);
       const leanS = THREE.MathUtils.clamp(-Math.atan2(sdx, sdy), -0.35, 0.35);
-      const crouch = THREE.MathUtils.clamp(restHipsY - vHips.y, -0.04, 0.42);
+      const crouch = THREE.MathUtils.clamp(restHipsY - vHips.y, -0.04, 0.45);
       if (crouch > maxCrouch) maxCrouch = crouch;
+      if (Math.abs(leanF) > maxLeanF) maxLeanF = Math.abs(leanF);
 
-      // Extract torso twist from shoulder line
       let twist = 0;
       if (bLSh && bRSh) {
         bLSh.getWorldPosition(vLShFrame); bRSh.getWorldPosition(vRShFrame);
@@ -378,8 +378,8 @@
         const lz = rotZ(vLShFrame.x - vRShFrame.x, vLShFrame.z - vRShFrame.z);
         if (Math.hypot(lx, lz) > 0.05) twist = THREE.MathUtils.clamp(Math.atan2(-lz, lx), -0.65, 0.65);
       }
+      if (Math.abs(twist) > maxTwist) maxTwist = Math.abs(twist);
 
-      // Extract head yaw/pitch relative to body
       let headYaw = 0, headPitch = 0;
       if (bones.head) {
         bones.head.getWorldQuaternion(qTmp);
@@ -389,7 +389,6 @@
         headPitch = THREE.MathUtils.clamp(-Math.asin(THREE.MathUtils.clamp(vHeadFwd.y, -0.8, 0.8)), -0.40, 0.45);
       }
 
-      // Extract hand forward & palm inward vectors
       const extractHandOrient = (side) => {
         const hPos = side === 'left' ? vLHand : vRHand;
         const fPos = side === 'left' ? vLFore : vRFore;
@@ -404,8 +403,7 @@
           idxB.getWorldPosition(iV); pkyB.getWorldPosition(pV);
           const across = pV.clone().sub(iV).normalize();
           const dorsal = new THREE.Vector3().crossVectors(fwd, across).normalize();
-          if (side === 'right' && dorsal.y < 0) dorsal.negate();
-          if (side === 'left' && dorsal.y < 0) dorsal.negate();
+          if (dorsal.y < 0) dorsal.negate();
           if (dorsal.lengthSq() > 1e-5) palm.copy(dorsal).negate();
         }
         return { fwd: dirToLocal(fwd), palm: dirToLocal(palm) };
@@ -413,11 +411,12 @@
       const lOrient = extractHandOrient('left');
       const rOrient = extractHandOrient('right');
 
-      const toLocal = (v) => {
+      const toLocal = (v, isLeft) => {
         const lx = THREE.MathUtils.clamp(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX, -0.62, 0.62);
         const ly = THREE.MathUtils.clamp(v.y, 0.14, 2.05);
         const lz = THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.38, 0.65);
-        if (ly > peakHandY) peakHandY = ly;
+        if (isLeft && ly > peakLHandY) peakLHandY = ly;
+        if (!isLeft && ly > peakRHandY) peakRHandY = ly;
         return [Number(lx.toFixed(3)), Number(ly.toFixed(3)), Number(lz.toFixed(3))];
       };
       const toFoot = (v, side) => {
@@ -441,8 +440,8 @@
         headPitch: Number(headPitch.toFixed(3)),
         hipX: Number(clampedHipX.toFixed(3)),
         hipZ: Number(clampedHipZ.toFixed(3)),
-        lArm: toLocal(vLHand),
-        rArm: toLocal(vRHand),
+        lArm: toLocal(vLHand, true),
+        rArm: toLocal(vRHand, false),
         lFwd: lOrient.fwd,
         lPalm: lOrient.palm,
         rFwd: rOrient.fwd,
@@ -452,7 +451,7 @@
       });
     }
 
-    const guideIndices = [0, Math.floor(frames.length * 0.33), Math.floor(frames.length * 0.66), frames.length - 1]
+    const guideIndices = [0, Math.floor(frames.length * 0.25), Math.floor(frames.length * 0.5), Math.floor(frames.length * 0.75), frames.length - 1]
       .filter((i, idx, arr) => i >= 0 && i < frames.length && arr.indexOf(i) === idx);
     const motion_guide = guideIndices.map((i) => ({
       t: frames[i].t,
@@ -462,12 +461,27 @@
       rArm: frames[i].rArm
     }));
 
+    const dominantSide = Math.abs(peakLHandY - peakRHandY) < 0.14 ? 'bilateral' : (peakLHandY > peakRHandY ? 'left_led' : 'right_led');
+    const energyNotes = [];
+    if (Math.max(peakLHandY, peakRHandY) > 1.48) energyNotes.push('high overhead arm arcs');
+    if (maxTwist > 0.25) energyNotes.push('expressive torso twist');
+    if (maxCrouch > 0.12) energyNotes.push('dynamic knee dip');
+    if (maxLeanF > 0.25) energyNotes.push('forward torso lean');
+    if (!energyNotes.length) energyNotes.push('balanced mid-level posture');
+
     APP.disposeObject3D?.(fbxObj);
     return {
       duration,
       frames,
       motion_guide,
-      summary: { peak_hand_y: Number(peakHandY.toFixed(2)), max_crouch: Number(maxCrouch.toFixed(2)) }
+      summary: {
+        peak_left_hand_y: Number(peakLHandY.toFixed(2)),
+        peak_right_hand_y: Number(peakRHandY.toFixed(2)),
+        max_crouch_m: Number(maxCrouch.toFixed(2)),
+        max_twist_rad: Number(maxTwist.toFixed(2)),
+        symmetry: dominantSide,
+        choreography_style: energyNotes.join(', ')
+      }
     };
   }
 
@@ -521,14 +535,14 @@
       return {
         found: false,
         available: fbxState.catalog.map((c) => c.path),
-        instruction: 'No matching .fbx found. Improvise creatively right now using improvise_motion and interact_physics!'
+        instruction: 'No matching .fbx found. Improvise creatively right now using improvise_motion (full-body keyframes + finger presets + head gaze)!'
       };
     }
 
     try {
       const tracks = await loadAnimationEntry(match);
       if (APP.ik?.startInspiredAction) APP.ik.startInspiredAction(match.name, tracks, goalSpec);
-      APP.appendLog?.('System', `Using ${match.path} as guide -> goal: ${goalSpec.objectId || 'expressive'}`);
+      APP.appendLog?.('System', `FBX guide: ${match.path} (speed=${goalSpec.speed || 1}, mirror=${!!goalSpec.mirror}, loop=${!!goalSpec.loop})`);
       return {
         status: 'ok',
         found: true,
@@ -536,8 +550,15 @@
         duration: Number(tracks.duration.toFixed(2)),
         summary: tracks.summary,
         motion_guide: tracks.motion_guide,
-        blended_with_goal: goalSpec.objectId || 'none',
-        creative_tip: 'This FBX guide is now playing! Feel free to improvise extra improvise_motion variations (fingers, head gaze, tempo, follow-up dance/pose) on top of it.'
+        modifiers_applied: {
+          speed: goalSpec.speed || 1,
+          amplitude: goalSpec.amplitude || 1,
+          mirror: !!goalSpec.mirror,
+          loop: !!goalSpec.loop,
+          upper_body_only: !!goalSpec.upperBodyOnly,
+          blended_with_goal: goalSpec.objectId || 'none'
+        },
+        creative_tip: 'Use this FBX guide creatively! You can remix it (mirror/speed/amplitude), inspect its motion_guide arcs, or layer custom improvise_motion finger shapes, head gaze, and follow-up flourishes.'
       };
     } catch (err) {
       return { found: false, error: err.message, instruction: 'FBX failed to load; improvise directly using improvise_motion and interact_physics!' };
