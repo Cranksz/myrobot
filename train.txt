@@ -1,2 +1,4 @@
 .
 2026-12-08 | pose_skill | Learned pose skill "crouch_reach_low": Crouching low to reach objects on the floor based on teacher instruction.
+2026-12-08 | pose_skill | Learned pose skill "grasp_ball_assisted": Teacher adjusted right hand IK handle to successfully grasp the yellow ball.
+2026-12-08 | pose_skill | Learned pose skill "fine_tune_ball_grip": Fine-tuned right hand grasp on the yellow ball assisted by teacher.
