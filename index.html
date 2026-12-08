@@ -1,39 +1,25 @@
 
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>VR Robot Teacher — Modular AI + IK + FBX + GLB Props + Cloth + Extensions</title>
+  <title>VR Robot Teacher — Spacious Studio + Cloth/Props + Plugins</title>
   <style>
-    :root {
-      --bg:#0f131c; --card:#181f2e; --border:#2a354d; --accent:#38bdf8;
-      --accent-hover:#0ea5e9; --text:#e2e8f0; --muted:#94a3b8;
-      --ok:#34d399; --warn:#fbbf24; --err:#f87171;
-    }
+    :root { --bg:#0f131c; --card:#181f2e; --border:#2a354d; --accent:#38bdf8; --accent-hover:#0ea5e9; --text:#e2e8f0; --muted:#94a3b8; --ok:#34d399; --warn:#fbbf24; --err:#f87171; }
     * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
     html,body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:var(--bg); color:var(--text); }
     canvas { display:block; }
-    #setup-overlay {
-      position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
-      padding:16px; background:rgba(15,19,28,0.9); backdrop-filter:blur(8px); z-index:20; overflow-y:auto;
-    }
+    #setup-overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(15,19,28,0.9); backdrop-filter:blur(8px); z-index:20; overflow-y:auto; }
     #setup-overlay.hidden { display:none; }
-    .card {
-      width:100%; max-width:630px; background:var(--card); border:1px solid var(--border);
-      border-radius:16px; padding:20px; box-shadow:0 20px 50px rgba(0,0,0,0.5);
-    }
+    .card { width:100%; max-width:620px; background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; box-shadow:0 20px 50px rgba(0,0,0,0.5); }
     .header-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:6px; }
     h1 { font-size:1.2rem; margin:0; }
-    .badge { font-size:0.73rem; font-weight:600; padding:4px 10px; border-radius:999px; background:rgba(52,211,153,0.15); color:var(--ok); border:1px solid rgba(52,211,153,0.35); }
+    .badge { font-size:0.74rem; font-weight:600; padding:4px 10px; border-radius:999px; background:rgba(52,211,153,0.15); color:var(--ok); border:1px solid rgba(52,211,153,0.35); }
     .subtitle { margin:0 0 12px; font-size:0.84rem; color:var(--muted); line-height:1.42; }
     .field { margin-bottom:10px; }
     label { display:block; font-size:0.78rem; color:var(--muted); margin-bottom:4px; }
-    input[type="text"],input[type="password"] {
-      width:100%; padding:9px 11px; border-radius:8px; border:1px solid var(--border);
-      background:#0d121c; color:var(--text); font-size:0.88rem; outline:none;
-    }
+    input[type="text"],input[type="password"] { width:100%; padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:#0d121c; color:var(--text); font-size:0.88rem; outline:none; }
     input:focus { border-color:var(--accent); }
     .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
     @media (max-width:520px) { .grid-2 { grid-template-columns:1fr; } }
@@ -41,7 +27,7 @@
     .status-line { display:flex; justify-content:space-between; gap:8px; }
     .ok { color:var(--ok); } .warn { color:var(--warn); } .err { color:var(--err); }
     .btn-row { display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; }
-    button { flex:1; padding:11px 14px; border:none; border-radius:10px; min-width:130px; font-size:0.92rem; font-weight:600; cursor:pointer; transition:background 0.15s ease, opacity 0.15s ease; }
+    button { flex:1; padding:11px 14px; border:none; border-radius:10px; min-width:130px; font-size:0.92rem; font-weight:600; cursor:pointer; }
     .primary-btn { background:var(--accent); color:#06131f; }
     .primary-btn:hover:not(:disabled) { background:var(--accent-hover); }
     .primary-btn:disabled { opacity:0.45; cursor:not-allowed; }
@@ -56,7 +42,7 @@
     #top-bar-desktop { position:fixed; top:14px; right:14px; z-index:12; display:none; gap:8px; }
     #top-bar-desktop.active { display:flex; }
     #top-bar-desktop button { flex:none; padding:8px 13px; border-radius:8px; font-size:0.84rem; min-width:auto; }
-    .security-note { margin-top:8px; font-size:0.73rem; color:var(--muted); text-align:center; }
+    .security-note { margin-top:10px; font-size:0.74rem; color:var(--muted); text-align:center; }
   </style>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/" } }
@@ -67,23 +53,21 @@
     <div class="card">
       <div class="header-row">
         <h1>VR Robot Teacher</h1>
-        <span class="badge">Modular + Extensible .txt Plugins</span>
+        <span class="badge">14m Studio + GLB/Cloth + .txt Plugins</span>
       </div>
-      <p class="subtitle">
-        Drop custom <code>.txt</code> scripts into <code>plugins/</code> (or list them in <code>extensions.txt</code>) to extend the scene or add AI tools without editing HTML.
-      </p>
+      <p class="subtitle">Click <strong>Connect Gemini</strong> first to grant mic permission, then press <strong>Enter VR (Hands Only)</strong>.</p>
       <div class="grid-2">
         <div class="field"><label for="gemini-key">Gemini API Key *</label><input id="gemini-key" type="password" placeholder="AIza..." autocomplete="off" /></div>
         <div class="field"><label for="gemini-model">Gemini Live Model</label><input id="gemini-model" type="text" value="gemini-4-live" /></div>
       </div>
       <div class="grid-2">
-        <div class="field"><label for="gh-token">GitHub Token (memory, assets, plugins)</label><input id="gh-token" type="password" placeholder="github_pat_..." autocomplete="off" /></div>
+        <div class="field"><label for="gh-token">GitHub Token</label><input id="gh-token" type="password" placeholder="github_pat_..." autocomplete="off" /></div>
         <div class="field"><label for="gh-repo">GitHub Repo (owner/name)</label><input id="gh-repo" type="text" placeholder="auto-detected on github.io" /></div>
       </div>
       <div class="field">
         <label for="setup-text-msg">Optional Starter Prompt</label>
         <div style="display:flex; gap:8px;">
-          <input id="setup-text-msg" type="text" placeholder="Make a piece of cloth, spawn a horse, or play the guitar!" />
+          <input id="setup-text-msg" type="text" placeholder="Make a flowing cloth, spawn a horse/cat, or hang on bar_high!" />
           <button id="setup-send-btn" class="secondary-btn" style="flex:none; min-width:auto; padding:9px 14px;">Connect &amp; Send</button>
         </div>
       </div>
@@ -91,11 +75,11 @@
         <div class="status-line"><span>WebXR VR:</span><span id="status-xr" class="warn">Checking...</span></div>
         <div class="status-line"><span>External Xbot (CDN):</span><span id="status-robot" class="warn">Loading...</span></div>
         <div class="status-line"><span>Hand Physics (<code>./hand.txt</code>):</span><span id="status-handfile" class="warn">Loading...</span></div>
-        <div class="status-line"><span>IK &amp; Handles (<code>./ik.txt</code>):</span><span id="status-ikfile" class="warn">Loading...</span></div>
+        <div class="status-line"><span>IK Engine (<code>./ik.txt</code>):</span><span id="status-ikfile" class="warn">Loading...</span></div>
         <div class="status-line"><span>FBX Guides (<code>./fbx.txt</code>):</span><span id="status-fbxfile" class="warn">Loading...</span></div>
         <div class="status-line"><span>GLB Props &amp; Cloth (<code>./props.txt</code>):</span><span id="status-propsfile" class="warn">Loading...</span></div>
         <div class="status-line"><span>Personality (<code>./personality.txt</code>):</span><span id="status-personality" class="warn">Loading...</span></div>
-        <div class="status-line"><span>Plugins (<code>plugins/*.txt</code> / <code>extensions.txt</code>):</span><span id="status-plugins" class="warn">Scanning...</span></div>
+        <div class="status-line"><span>Plugins (<code>plugins/*.txt</code> / <code>extensions.txt</code>):</span><span id="status-ext" class="warn">Scanning...</span></div>
         <div class="status-line"><span>Memory &amp; Skills:</span><span id="status-train" class="warn">Loading...</span></div>
         <div class="status-line"><span>Gemini Live (Voice + Eye):</span><span id="status-gemini" class="warn">Not connected</span></div>
         <div id="status-msg" style="margin-top:6px; color:var(--muted); word-break:break-word;"></div>
@@ -118,7 +102,7 @@
   <div id="desktop-hud">
     <div id="desktop-log"></div>
     <div id="desktop-controls">
-      <input id="desk-text-input" type="text" placeholder="Say 'make a cloth on the table', 'spawn a horse', 'spawn a guitar and play it', or 'hang on bar_high'..." />
+      <input id="desk-text-input" type="text" placeholder="Command Xbot: 'walk to me', 'make a cloth on the table', 'spawn a horse', 'play guitar', 'hang on bar_high'..." />
       <button id="desk-send-btn" class="primary-btn">Send</button>
     </div>
   </div>
@@ -139,27 +123,15 @@
 
     const STORAGE_KEY = 'vr_robot_teacher_config_v1', LOCAL_TRAIN_KEY = 'vr_robot_teacher_train_backup_v1', LOCAL_CLIPS_KEY = 'vr_robot_teacher_clips_backup_v1';
     const XBOT_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@master/examples/models/gltf/Xbot.glb';
-    const CORE_TXT_FILES = new Set(['hand.txt', 'ik.txt', 'fbx.txt', 'props.txt', 'personality.txt', 'train.txt', 'extensions.txt', 'plugins.txt', 'robots.txt', 'readme.txt', 'license.txt']);
-
-    const DEFAULT_PERSONALITY = [
-      'You are Xbot — agile, perceptive, physically grounded, and concise.',
-      'NEVER narrate your physical steps ("I am picking it up", "I walked to you"). Execute tools silently and speak briefly only when helpful.',
-      'RATIONAL LOGIC FIRST: Always use walk_to for walking, turn_to for turning, hang_on_bar for bar hanging, use_object for playing/using props, interact_physics for grabbing/placing/throwing. Only use fbx_inspired_action for dances/waves/greetings/cheers.',
-      'SIZE & PLACEMENT: Small objects (<=0.42m) belong on the table; large objects (cats >0.42m, horses ~2.2m, chairs, guitars, large creations) belong on the open floor.'
-    ].join('\n');
+    const DEFAULT_PERSONALITY = 'You are Xbot — agile, perceptive, helpful, and physically grounded in a 14m VR studio. Execute user commands directly without annoying play-by-play narration. Use rational logic (walk_to, turn_to, interact_physics, hang_on_bar, use_object) before FBX style clips. Trust only real world coordinates.';
 
     const inputs = { geminiKey: document.getElementById('gemini-key'), geminiModel: document.getElementById('gemini-model'), ghToken: document.getElementById('gh-token'), ghRepo: document.getElementById('gh-repo') };
-    const statusXrEl = document.getElementById('status-xr'), statusRobotEl = document.getElementById('status-robot');
-    const statusHandFileEl = document.getElementById('status-handfile'), statusIkFileEl = document.getElementById('status-ikfile');
-    const statusFbxFileEl = document.getElementById('status-fbxfile'), statusPropsFileEl = document.getElementById('status-propsfile');
-    const statusPersonalityEl = document.getElementById('status-personality'), statusPluginsEl = document.getElementById('status-plugins');
-    const statusTrainEl = document.getElementById('status-train'), statusGeminiEl = document.getElementById('status-gemini'), statusMsgEl = document.getElementById('status-msg');
-    const desktopLogEl = document.getElementById('desktop-log');
+    const statusXrEl = document.getElementById('status-xr'), statusRobotEl = document.getElementById('status-robot'), statusHandFileEl = document.getElementById('status-handfile');
+    const statusIkFileEl = document.getElementById('status-ikfile'), statusFbxFileEl = document.getElementById('status-fbxfile'), statusPropsFileEl = document.getElementById('status-propsfile');
+    const statusPersonalityEl = document.getElementById('status-personality'), statusExtEl = document.getElementById('status-ext'), statusTrainEl = document.getElementById('status-train');
+    const statusGeminiEl = document.getElementById('status-gemini'), statusMsgEl = document.getElementById('status-msg'), desktopLogEl = document.getElementById('desktop-log');
 
-    const geminiState = {
-      ws: null, connected: false, setupDone: false, micEnabled: true, micStream: null, micCtx: null, micNode: null, playCtx: null,
-      nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false, lastEyeSentMs: 0, lastWorldEventMs: 0
-    };
+    const geminiState = { ws: null, connected: false, setupDone: false, micEnabled: true, micStream: null, micCtx: null, micNode: null, playCtx: null, nextPlayTime: 0, activeSources: [], subtitleBuf: '', clearSubtitleOnNext: false, lastEyeSentMs: 0 };
 
     function detectGitHubRepoSlug() {
       if (location.hostname.endsWith('.github.io')) {
@@ -169,27 +141,19 @@
       return '';
     }
     function normalizeRepoSlug(raw) { return String(raw || '').replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '').trim(); }
-    function getConfig() {
-      return { geminiKey: inputs.geminiKey.value.trim(), geminiModel: inputs.geminiModel.value.trim() || 'gemini-4-live', ghToken: inputs.ghToken.value.trim(), ghRepo: normalizeRepoSlug(inputs.ghRepo.value) || detectGitHubRepoSlug() };
-    }
+    function getConfig() { return { geminiKey: inputs.geminiKey.value.trim(), geminiModel: inputs.geminiModel.value.trim() || 'gemini-4-live', ghToken: inputs.ghToken.value.trim(), ghRepo: normalizeRepoSlug(inputs.ghRepo.value) || detectGitHubRepoSlug() }; }
     function loadConfig() {
       try {
         const cfg = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-        if (cfg.geminiKey) inputs.geminiKey.value = cfg.geminiKey;
-        if (cfg.geminiModel) inputs.geminiModel.value = cfg.geminiModel;
-        if (cfg.ghToken) inputs.ghToken.value = cfg.ghToken;
-        inputs.ghRepo.value = normalizeRepoSlug(cfg.ghRepo) || detectGitHubRepoSlug();
+        if (cfg.geminiKey) inputs.geminiKey.value = cfg.geminiKey; if (cfg.geminiModel) inputs.geminiModel.value = cfg.geminiModel;
+        if (cfg.ghToken) inputs.ghToken.value = cfg.ghToken; inputs.ghRepo.value = normalizeRepoSlug(cfg.ghRepo) || detectGitHubRepoSlug();
       } catch (_) {}
     }
-
     let repoRefreshTimer = null;
     function saveConfig() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(getConfig())); } catch (_) {} }
     Object.values(inputs).forEach((el) => el.addEventListener('input', () => {
       saveConfig();
-      if (el === inputs.ghToken || el === inputs.ghRepo) {
-        clearTimeout(repoRefreshTimer);
-        repoRefreshTimer = setTimeout(() => { loadRepoFiles(); APP.fbx?.scanAssetsFolder?.(true); APP.props?.scanAssetsFolder?.(true); scanAndLoadExtensions(); }, 550);
-      }
+      if (el === inputs.ghToken || el === inputs.ghRepo) { clearTimeout(repoRefreshTimer); repoRefreshTimer = setTimeout(() => { loadRepoFiles(); APP.fbx?.scanAssetsFolder?.(true); APP.props?.scanAssetsFolder?.(true); scanAndLoadExtensions(); }, 550); }
     }));
     loadConfig();
 
@@ -205,90 +169,73 @@
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor');
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor');
     document.body.appendChild(renderer.domElement);
 
-    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x161b26); scene.fog = new THREE.Fog(0x161b26, 12, 30);
-    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 50);
-    camera.position.set(0, 1.65, 1.15);
-    const orbitControls = new OrbitControls(camera, renderer.domElement);
-    orbitControls.target.set(0, 1.0, -1.2); orbitControls.enableDamping = true; orbitControls.update();
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x161b26); scene.fog = new THREE.Fog(0x161b26, 12, 32);
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 60);
+    camera.position.set(0, 1.55, 0.90);
+    const orbitControls = new OrbitControls(camera, renderer.domElement); orbitControls.target.set(0, 1.0, -1.2); orbitControls.enableDamping = true; orbitControls.update();
 
     scene.add(new THREE.HemisphereLight(0xdbeafe, 0x292524, 1.25));
-    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.65);
-    dirLight.position.set(3.5, 6.5, 3.5); dirLight.castShadow = true; dirLight.shadow.mapSize.set(1024, 1024);
-    dirLight.shadow.camera.near = 0.5; dirLight.shadow.camera.far = 22;
-    dirLight.shadow.camera.left = -7.5; dirLight.shadow.camera.right = 7.5; dirLight.shadow.camera.top = 7.5; dirLight.shadow.camera.bottom = -7.5;
-    dirLight.shadow.bias = -0.0005; scene.add(dirLight);
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.65); dirLight.position.set(3.0, 6.0, 3.0); dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024); dirLight.shadow.camera.near = 0.5; dirLight.shadow.camera.far = 22;
+    dirLight.shadow.camera.left = -7.2; dirLight.shadow.camera.right = 7.2; dirLight.shadow.camera.top = 7.2; dirLight.shadow.camera.bottom = -7.2; dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
 
-    const EYE_W = 256, EYE_H = 192, eyeCamera = new THREE.PerspectiveCamera(74, EYE_W / EYE_H, 0.06, 28);
-    const eyeTarget = new THREE.WebGLRenderTarget(EYE_W, EYE_H, { depthBuffer: true }), eyePixels = new Uint8Array(EYE_W * EYE_H * 4);
-    const eyeCanvas = document.createElement('canvas'); eyeCanvas.width = EYE_W; eyeCanvas.height = EYE_H;
-    const eyeCtx = eyeCanvas.getContext('2d'), eyeImgData = eyeCtx.createImageData(EYE_W, EYE_H);
-    const gltfLoader = new GLTFLoader();
+    const EYE_W = 256, EYE_H = 192, eyeCamera = new THREE.PerspectiveCamera(74, EYE_W / EYE_H, 0.06, 26), eyeTarget = new THREE.WebGLRenderTarget(EYE_W, EYE_H, { depthBuffer: true });
+    const eyePixels = new Uint8Array(EYE_W * EYE_H * 4), eyeCanvas = document.createElement('canvas'); eyeCanvas.width = EYE_W; eyeCanvas.height = EYE_H;
+    const eyeCtx = eyeCanvas.getContext('2d'), eyeImgData = eyeCtx.createImageData(EYE_W, EYE_H), gltfLoader = new GLTFLoader();
 
     /* =========================================================================
-       SPACIOUS 14m x 14m STUDIO HALL (WALLS, CRATES, BARS, WIDE TABLE, PROPS)
+       SPACIOUS 14m x 14m STUDIO SCENE
        ========================================================================= */
     const ROOM_BOUNDS = { minX: -6.85, maxX: 6.85, minZ: -6.85, maxZ: 6.35 };
-    const WORLD_OBSTACLES = [], entities = [], rigidObjects = [];
+    const WORLD_OBSTACLES = [], entities = [];
 
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(14.2, 13.6), new THREE.MeshStandardMaterial({ color: 0x202736, roughness: 0.9, metalness: 0.05 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(14.2, 13.8), new THREE.MeshStandardMaterial({ color: 0x202736, roughness: 0.9, metalness: 0.05 }));
     floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, -0.25); floor.receiveShadow = true; scene.add(floor);
-    const grid = new THREE.GridHelper(14, 28, 0x38bdf8, 0x2a3449);
-    grid.position.set(0, 0.001, -0.25); grid.material.opacity = 0.28; grid.material.transparent = true; scene.add(grid);
+    const grid = new THREE.GridHelper(14.0, 28, 0x38bdf8, 0x2a3449); grid.position.set(0, 0.001, -0.25); grid.material.opacity = 0.32; grid.material.transparent = true; scene.add(grid);
 
     const TABLE = { x: 0, z: -0.85, width: 1.40, depth: 0.66, topY: 0.55, thickness: 0.04, minX: -0.70, maxX: 0.70, minZ: -1.18, maxZ: -0.52, bottomY: 0.51 };
     const tableGroup = new THREE.Group(); tableGroup.position.set(TABLE.x, 0, TABLE.z);
     const tableTop = new THREE.Mesh(new THREE.BoxGeometry(TABLE.width, TABLE.thickness, TABLE.depth), new THREE.MeshStandardMaterial({ color: 0x8b6243, roughness: 0.65, metalness: 0.05 }));
     tableTop.position.set(0, TABLE.topY - TABLE.thickness * 0.5, 0); tableTop.castShadow = true; tableTop.receiveShadow = true; tableGroup.add(tableTop);
-    const legGeo = new THREE.CylinderGeometry(0.024, 0.020, TABLE.bottomY, 12), legMat = new THREE.MeshStandardMaterial({ color: 0x2b3344, roughness: 0.5, metalness: 0.4 });
-    [[-0.62, -0.26], [0.62, -0.26], [-0.62, 0.26], [0.62, 0.26]].forEach(([ox, oz]) => {
-      const leg = new THREE.Mesh(legGeo, legMat); leg.position.set(ox, TABLE.bottomY * 0.5, oz); leg.castShadow = true; leg.receiveShadow = true; tableGroup.add(leg);
-    });
+    const legGeo = new THREE.CylinderGeometry(0.022, 0.018, TABLE.bottomY, 12), legMat = new THREE.MeshStandardMaterial({ color: 0x2b3344, roughness: 0.5, metalness: 0.4 });
+    [[-0.62, -0.26], [0.62, -0.26], [-0.62, 0.26], [0.62, 0.26]].forEach(([ox, oz]) => { const leg = new THREE.Mesh(legGeo, legMat); leg.position.set(ox, TABLE.bottomY * 0.5, oz); leg.castShadow = true; leg.receiveShadow = true; tableGroup.add(leg); });
     scene.add(tableGroup);
     entities.push({ id: 'table', category: 'furniture', group: tableGroup, grabbable: false, meta: { isStatic: true }, isHeld: false, heldBy: null, physics: { enabled: false, gravity: false, vel: new THREE.Vector3(), angVel: new THREE.Vector3(), mass: 100 } });
     WORLD_OBSTACLES.push({ id: 'table', kind: 'table', minX: TABLE.minX, maxX: TABLE.maxX, minZ: TABLE.minZ, maxZ: TABLE.maxZ, topY: TABLE.topY, bottomY: TABLE.bottomY, passUnder: false });
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x253044, roughness: 0.85, metalness: 0.08 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4, metalness: 0.3, emissive: 0x0c4a6e, emissiveIntensity: 0.35 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x283246, roughness: 0.85, metalness: 0.08 }), trimMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4, metalness: 0.3, emissive: 0x0c4a6e, emissiveIntensity: 0.35 });
     function addWall(id, x, z, w, h, d, trimAxis) {
       const grp = new THREE.Group(); grp.position.set(x, h * 0.5, z);
-      const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat); wallMesh.castShadow = true; wallMesh.receiveShadow = true; grp.add(wallMesh);
+      const wm = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat); wm.castShadow = true; wm.receiveShadow = true; grp.add(wm);
       const trim = new THREE.Mesh(trimAxis === 'z' ? new THREE.BoxGeometry(w - 0.1, 0.05, d + 0.02) : new THREE.BoxGeometry(w + 0.02, 0.05, d - 0.1), trimMat);
-      trim.position.y = -h * 0.5 + 1.05; grp.add(trim); scene.add(grp);
+      trim.position.y = -h * 0.5 + 1.0; grp.add(trim); scene.add(grp);
       entities.push({ id, category: 'wall', group: grp, grabbable: false, meta: { isStatic: true }, isHeld: false, heldBy: null, physics: { enabled: false, gravity: false, vel: new THREE.Vector3(), angVel: new THREE.Vector3(), mass: 1000 } });
     }
-    addWall('wall_back', 0, -7.00, 14.20, 3.20, 0.20, 'z');
-    addWall('wall_left', 7.00, -0.25, 0.20, 3.20, 13.60, 'x');
-    addWall('wall_right', -7.00, -0.25, 0.20, 3.20, 13.60, 'x');
+    addWall('wall_back', 0, -7.0, 14.2, 3.2, 0.18, 'z'); addWall('wall_left', 7.0, -0.25, 0.18, 3.2, 13.7, 'x'); addWall('wall_right', -7.0, -0.25, 0.18, 3.2, 13.7, 'x');
 
-    function addStaticBox({ id, x, z, w = 0.7, h = 0.6, d = 0.7, color = 0x9a6b42, kind = 'big_box' }) {
+    function addBigBox(id, x, z, w, h, d, colorHex) {
       const grp = new THREE.Group(); grp.position.set(x, h * 0.5, z);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0.08 }));
-      box.castShadow = true; box.receiveShadow = true; grp.add(box);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.015, 0.035, d + 0.015), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 }));
-      cap.position.y = h * 0.5 - 0.018; cap.castShadow = true; cap.receiveShadow = true; grp.add(cap);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.72, metalness: 0.08 })); box.castShadow = true; box.receiveShadow = true; grp.add(box);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 0.04, d + 0.02), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 })); cap.position.y = h * 0.5 - 0.02; cap.castShadow = true; cap.receiveShadow = true; grp.add(cap);
       scene.add(grp);
-      const ent = { id, category: kind, group: grp, grabbable: false, meta: { isStatic: true }, isHeld: false, heldBy: null, physics: { enabled: false, gravity: false, vel: new THREE.Vector3(), angVel: new THREE.Vector3(), mass: 200 } };
-      entities.push(ent);
-      WORLD_OBSTACLES.push({ id, kind, minX: x - w * 0.5, maxX: x + w * 0.5, minZ: z - d * 0.5, maxZ: z + d * 0.5, topY: h, bottomY: 0, passUnder: false });
-      return ent;
+      entities.push({ id, category: 'big_box', group: grp, grabbable: false, meta: { isStatic: true }, isHeld: false, heldBy: null, physics: { enabled: false, gravity: false, vel: new THREE.Vector3(), angVel: new THREE.Vector3(), mass: 200 } });
+      WORLD_OBSTACLES.push({ id, kind: 'big_box', minX: x - w * 0.5, maxX: x + w * 0.5, minZ: z - d * 0.5, maxZ: z + d * 0.5, topY: h, bottomY: 0, passUnder: false });
     }
-    addStaticBox({ id: 'big_box_left', x: 2.65, z: -2.20, w: 0.76, h: 0.60, d: 0.76, color: 0x9a6b42 });
-    addStaticBox({ id: 'big_box_step', x: 2.65, z: -1.38, w: 0.64, h: 0.32, d: 0.64, color: 0x7c5836 });
-    addStaticBox({ id: 'big_box_right', x: -2.65, z: -2.00, w: 0.72, h: 0.82, d: 0.72, color: 0x475569 });
+    addBigBox('big_box_left', 2.60, -2.20, 0.85, 0.62, 0.85, 0x9a6b42);
+    addBigBox('big_box_step', 2.60, -1.25, 0.70, 0.34, 0.70, 0x7c5836);
+    addBigBox('big_box_right', -2.60, -2.00, 0.80, 0.82, 0.80, 0x475569);
 
-    const barMetalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.75 });
-    const barPostMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.5 });
+    const barMetalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.75 }), barPostMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.5 });
     function addBarStructure(id, x, z, spanW, barHeight, passUnder) {
       const grp = new THREE.Group(); grp.position.set(x, 0, z);
-      const postGeo = new THREE.CylinderGeometry(0.034, 0.038, barHeight + 0.06, 12);
+      const postGeo = new THREE.CylinderGeometry(0.032, 0.036, barHeight + 0.06, 12);
       const pL = new THREE.Mesh(postGeo, barPostMat); pL.position.set(spanW * 0.5, (barHeight + 0.06) * 0.5, 0); pL.castShadow = true; pL.receiveShadow = true;
       const pR = new THREE.Mesh(postGeo, barPostMat); pR.position.set(-spanW * 0.5, (barHeight + 0.06) * 0.5, 0); pR.castShadow = true; pR.receiveShadow = true;
-      const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, spanW + 0.08, 14), barMetalMat);
-      cross.rotation.z = Math.PI * 0.5; cross.position.set(0, barHeight, 0); cross.castShadow = true; cross.receiveShadow = true;
+      const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, spanW + 0.08, 14), barMetalMat); cross.rotation.z = Math.PI * 0.5; cross.position.set(0, barHeight, 0); cross.castShadow = true; cross.receiveShadow = true;
       grp.add(pL, pR, cross); scene.add(grp);
       entities.push({ id, category: 'bar', group: grp, grabbable: false, meta: { isStatic: true }, isHeld: false, heldBy: null, physics: { enabled: false, gravity: false, vel: new THREE.Vector3(), angVel: new THREE.Vector3(), mass: 150 } });
       if (passUnder) {
@@ -298,63 +245,48 @@
         WORLD_OBSTACLES.push({ id, kind: 'bar', minX: x - spanW * 0.5 - 0.06, maxX: x + spanW * 0.5 + 0.06, minZ: z - 0.07, maxZ: z + 0.07, topY: barHeight + 0.03, bottomY: 0, passUnder: false });
       }
     }
-    addBarStructure('bar_high', -2.70, -4.20, 1.15, 1.72, true);
-    addBarStructure('bar_low', 2.70, -4.20, 1.05, 0.64, false);
+    addBarStructure('bar_high', -2.80, -4.20, 1.25, 1.72, true);
+    addBarStructure('bar_low', 2.80, -4.20, 1.15, 0.64, false);
 
-    const BALL_RADIUS = 0.045, CUBE_SIZE = 0.08, CUBE_HALF = 0.04;
+    const rigidObjects = [], BALL_RADIUS = 0.045, CUBE_SIZE = 0.08, CUBE_HALF = 0.04;
     const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 20, 16), cubeGeo = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
     [
-      { id: 'ball_red', type: 'ball', color: 0xef4444, x: -0.45, y: TABLE.topY + BALL_RADIUS, z: -0.95, mass: 0.45 },
-      { id: 'ball_blue', type: 'ball', color: 0x38bdf8, x: -0.25, y: TABLE.topY + BALL_RADIUS, z: -0.95, mass: 0.45 },
-      { id: 'ball_yellow', type: 'ball', color: 0xfacc15, x: -0.05, y: TABLE.topY + BALL_RADIUS, z: -0.95, mass: 0.45 },
-      { id: 'cube_green', type: 'cube', color: 0x34d399, x: 0.16, y: TABLE.topY + CUBE_HALF, z: -0.95, mass: 0.65 },
-      { id: 'cube_purple', type: 'cube', color: 0xa78bfa, x: 0.35, y: TABLE.topY + CUBE_HALF, z: -0.95, mass: 0.65 },
+      { id: 'ball_red', type: 'ball', color: 0xef4444, x: -0.45, y: TABLE.topY + BALL_RADIUS, z: -0.98, mass: 0.45 },
+      { id: 'ball_blue', type: 'ball', color: 0x38bdf8, x: -0.25, y: TABLE.topY + BALL_RADIUS, z: -0.98, mass: 0.45 },
+      { id: 'ball_yellow', type: 'ball', color: 0xfacc15, x: -0.05, y: TABLE.topY + BALL_RADIUS, z: -0.98, mass: 0.45 },
+      { id: 'cube_green', type: 'cube', color: 0x34d399, x: 0.16, y: TABLE.topY + CUBE_HALF, z: -0.98, mass: 0.65 },
+      { id: 'cube_purple', type: 'cube', color: 0xa78bfa, x: 0.36, y: TABLE.topY + CUBE_HALF, z: -0.98, mass: 0.65 },
       { id: 'cube_orange', type: 'cube', color: 0xfb923c, x: 0.52, y: TABLE.topY + CUBE_HALF, z: -0.82, mass: 0.65 }
     ].forEach((def) => {
-      const isBall = def.type === 'ball';
-      const mesh = new THREE.Mesh(isBall ? ballGeo : cubeGeo, new THREE.MeshStandardMaterial({ color: def.color, roughness: isBall ? 0.35 : 0.45, metalness: 0.08 }));
+      const isBall = def.type === 'ball', mesh = new THREE.Mesh(isBall ? ballGeo : cubeGeo, new THREE.MeshStandardMaterial({ color: def.color, roughness: isBall ? 0.35 : 0.45, metalness: 0.08 }));
       mesh.position.set(def.x, def.y, def.z); mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
       const ent = { id: def.id, category: def.type, group: mesh, mesh, type: def.type, radius: isBall ? BALL_RADIUS : CUBE_HALF, halfExtent: isBall ? BALL_RADIUS : CUBE_HALF, grabbable: true, meta: { isStatic: false }, isHeld: false, heldBy: null, grabbedByHand: false, physics: { enabled: true, gravity: true, vel: new THREE.Vector3(), angVel: new THREE.Vector3(), mass: def.mass } };
       rigidObjects.push(ent); entities.push(ent);
     });
 
-    function removeEntity(id) {
-      const idxE = entities.findIndex((e) => e.id === id);
-      if (idxE !== -1) { const e = entities[idxE]; if (e.group?.parent) e.group.parent.remove(e.group); APP.disposeObject3D?.(e.group); entities.splice(idxE, 1); }
-      const idxR = rigidObjects.findIndex((e) => e.id === id); if (idxR !== -1) rigidObjects.splice(idxR, 1);
-      const idxO = WORLD_OBSTACLES.findIndex((o) => o.id === id); if (idxO !== -1) WORLD_OBSTACLES.splice(idxO, 1);
-    }
     function isHeldByRobot(obj) { return !!(obj && (obj.heldBy === 'robot' || obj.heldBy === 'robot_left' || obj.heldBy === 'robot_right')); }
     function getSupportHalfHeight(obj) {
+      if (obj.meta?.exactBoxHalfH) return obj.meta.exactBoxHalfH;
       if (obj.type === 'ball') return obj.radius;
       const e = obj.mesh.matrixWorld.elements; return (Math.abs(e[1]) + Math.abs(e[5]) + Math.abs(e[9])) * obj.halfExtent;
     }
     function computePairContact(a, b, outNormal, outDepth) {
       const pa = a.mesh.position, pb = b.mesh.position;
-      if (a.type === 'ball' && b.type === 'ball') {
-        _v1.subVectors(pb, pa); const dSq = _v1.lengthSq(), minD = a.radius + b.radius;
-        if (dSq >= minD * minD || dSq < 1e-10) return false;
-        const d = Math.sqrt(dSq); outNormal.copy(_v1).divideScalar(d); outDepth.val = minD - d; return true;
-      }
+      if (a.type === 'ball' && b.type === 'ball') { _v1.subVectors(pb, pa); const dSq = _v1.lengthSq(), minD = a.radius + b.radius; if (dSq >= minD * minD || dSq < 1e-10) return false; const d = Math.sqrt(dSq); outNormal.copy(_v1).divideScalar(d); outDepth.val = minD - d; return true; }
       if (a.type === 'cube' && b.type === 'cube') {
         const ha = getSupportHalfHeight(a), hb = getSupportHalfHeight(b), eA = a.mesh.matrixWorld.elements, eB = b.mesh.matrixWorld.elements;
         const hxA = (Math.abs(eA[0]) + Math.abs(eA[4]) + Math.abs(eA[8])) * a.halfExtent, hzA = (Math.abs(eA[2]) + Math.abs(eA[6]) + Math.abs(eA[10])) * a.halfExtent;
         const hxB = (Math.abs(eB[0]) + Math.abs(eB[4]) + Math.abs(eB[8])) * b.halfExtent, hzB = (Math.abs(eB[2]) + Math.abs(eB[6]) + Math.abs(eB[10])) * b.halfExtent;
-        const dx = pb.x - pa.x, dy = pb.y - pa.y, dz = pb.z - pa.z;
-        const ox = (hxA + hxB) - Math.abs(dx), oy = (ha + hb) - Math.abs(dy), oz = (hzA + hzB) - Math.abs(dz);
+        const dx = pb.x - pa.x, dy = pb.y - pa.y, dz = pb.z - pa.z, ox = (hxA + hxB) - Math.abs(dx), oy = (ha + hb) - Math.abs(dy), oz = (hzA + hzB) - Math.abs(dz);
         if (ox <= 0 || oy <= 0 || oz <= 0) return false;
-        if (oy <= ox && oy <= oz) { outNormal.set(0, dy >= 0 ? 1 : -1, 0); outDepth.val = oy; }
-        else if (ox <= oz) { outNormal.set(dx >= 0 ? 1 : -1, 0, 0); outDepth.val = ox; }
-        else { outNormal.set(0, 0, dz >= 0 ? 1 : -1); outDepth.val = oz; }
+        if (oy <= ox && oy <= oz) { outNormal.set(0, dy >= 0 ? 1 : -1, 0); outDepth.val = oy; } else if (ox <= oz) { outNormal.set(dx >= 0 ? 1 : -1, 0, 0); outDepth.val = ox; } else { outNormal.set(0, 0, dz >= 0 ? 1 : -1); outDepth.val = oz; }
         return true;
       }
       const ball = a.type === 'ball' ? a : b, cube = a.type === 'cube' ? a : b;
       _q2.copy(cube.mesh.quaternion).invert(); _v2.subVectors(ball.mesh.position, cube.mesh.position).applyQuaternion(_q2);
-      const h = cube.halfExtent;
-      _v3.set(_v2.x - THREE.MathUtils.clamp(_v2.x, -h, h), _v2.y - THREE.MathUtils.clamp(_v2.y, -h, h), _v2.z - THREE.MathUtils.clamp(_v2.z, -h, h));
+      const h = cube.halfExtent; _v3.set(_v2.x - THREE.MathUtils.clamp(_v2.x, -h, h), _v2.y - THREE.MathUtils.clamp(_v2.y, -h, h), _v2.z - THREE.MathUtils.clamp(_v2.z, -h, h));
       const dSq = _v3.lengthSq(); if (dSq >= ball.radius * ball.radius) return false;
-      if (dSq > 1e-10) { const d = Math.sqrt(dSq); outNormal.copy(_v3).divideScalar(d).applyQuaternion(cube.mesh.quaternion).normalize(); outDepth.val = ball.radius - d; }
-      else { outNormal.set(0, 1, 0); outDepth.val = ball.radius * 0.5; }
+      if (dSq > 1e-10) { const d = Math.sqrt(dSq); outNormal.copy(_v3).divideScalar(d).applyQuaternion(cube.mesh.quaternion).normalize(); outDepth.val = ball.radius - d; } else { outNormal.set(0, 1, 0); outDepth.val = ball.radius * 0.5; }
       if (a === ball) outNormal.negate(); return true;
     }
 
@@ -365,30 +297,25 @@
         const vel = obj.physics.vel; if (obj.physics.gravity) vel.y -= 9.81 * dt;
         obj.mesh.position.addScaledVector(vel, dt);
         const angVel = obj.physics.angVel, angSq = angVel.lengthSq();
-        if (angSq > 1e-6) { const s = Math.sqrt(angSq); _v1.copy(angVel).divideScalar(s); _q1.setFromAxisAngle(_v1, s * dt); obj.mesh.quaternion.premultiply(_q1).normalize(); angVel.multiplyScalar(Math.exp(-dt * 4.0)); }
+        if (angSq > 1e-6) { const angSpd = Math.sqrt(angSq); _v1.copy(angVel).divideScalar(angSpd); _q1.setFromAxisAngle(_v1, angSpd * dt); obj.mesh.quaternion.premultiply(_q1).normalize(); angVel.multiplyScalar(Math.exp(-dt * 4.0)); }
         obj.mesh.updateMatrixWorld(false);
-        const halfH = getSupportHalfHeight(obj), pos = obj.mesh.position, rHoriz = obj.halfExtent;
-        let grounded = false; const bounce = obj.type === 'ball' ? 0.55 : 0.20;
+        const halfH = getSupportHalfHeight(obj), pos = obj.mesh.position, rHoriz = obj.halfExtent, bounce = obj.type === 'ball' ? 0.55 : 0.20;
+        let grounded = false;
+
         if (pos.x - rHoriz < ROOM_BOUNDS.minX) { pos.x = ROOM_BOUNDS.minX + rHoriz; if (vel.x < 0) vel.x = -vel.x * bounce; }
         if (pos.x + rHoriz > ROOM_BOUNDS.maxX) { pos.x = ROOM_BOUNDS.maxX - rHoriz; if (vel.x > 0) vel.x = -vel.x * bounce; }
         if (pos.z - rHoriz < ROOM_BOUNDS.minZ) { pos.z = ROOM_BOUNDS.minZ + rHoriz; if (vel.z < 0) vel.z = -vel.z * bounce; }
         if (pos.z + rHoriz > ROOM_BOUNDS.maxZ) { pos.z = ROOM_BOUNDS.maxZ - rHoriz; if (vel.z > 0) vel.z = -vel.z * bounce; }
 
-        const margin = obj.type === 'ball' ? obj.radius * 0.4 : obj.halfExtent * 0.5;
+        const margin = obj.type === 'ball' ? obj.radius * 0.4 : obj.halfExtent * 0.4;
         for (let k = 0; k < WORLD_OBSTACLES.length; k++) {
           const T = WORLD_OBSTACLES[k];
-          if (pos.x > T.minX - margin && pos.x < T.maxX + margin && pos.z > T.minZ - margin && pos.z < T.maxZ + margin) {
-            if (pos.y - halfH < T.topY && pos.y > T.bottomY - halfH * 0.5) {
-              if (pos.y - halfH >= T.topY - 0.08 && vel.y <= 0.35) {
-                pos.y = T.topY + halfH; if (vel.y < -0.5) vel.y = -vel.y * (obj.type === 'ball' ? 0.35 : 0.14); else { vel.y = 0; grounded = true; }
-              } else if (T.kind !== 'table') {
-                const dL = Math.abs(pos.x - (T.minX - rHoriz)), dR = Math.abs((T.maxX + rHoriz) - pos.x), dB = Math.abs(pos.z - (T.minZ - rHoriz)), dF = Math.abs((T.maxZ + rHoriz) - pos.z);
-                const m = Math.min(dL, dR, dB, dF);
-                if (m === dL) { pos.x = T.minX - rHoriz; if (vel.x > 0) vel.x = -vel.x * bounce; }
-                else if (m === dR) { pos.x = T.maxX + rHoriz; if (vel.x < 0) vel.x = -vel.x * bounce; }
-                else if (m === dB) { pos.z = T.minZ - rHoriz; if (vel.z > 0) vel.z = -vel.z * bounce; }
-                else { pos.z = T.maxZ + rHoriz; if (vel.z < 0) vel.z = -vel.z * bounce; }
-              }
+          if (pos.x > T.minX - margin && pos.x < T.maxX + margin && pos.z > T.minZ - margin && pos.z < T.maxZ + margin && pos.y - halfH < T.topY && pos.y > T.bottomY - halfH * 0.5) {
+            if (pos.y - halfH >= T.topY - 0.08 && vel.y <= 0.35) {
+              pos.y = T.topY + halfH; if (vel.y < -0.5) vel.y = -vel.y * (obj.type === 'ball' ? 0.35 : 0.14); else { vel.y = 0; grounded = true; }
+            } else if (T.kind !== 'table') {
+              const dL = Math.abs(pos.x - (T.minX - rHoriz)), dR = Math.abs((T.maxX + rHoriz) - pos.x), dB = Math.abs(pos.z - (T.minZ - rHoriz)), dF = Math.abs((T.maxZ + rHoriz) - pos.z), m = Math.min(dL, dR, dB, dF);
+              if (m === dL) { pos.x = T.minX - rHoriz; if (vel.x > 0) vel.x = -vel.x * bounce; } else if (m === dR) { pos.x = T.maxX + rHoriz; if (vel.x < 0) vel.x = -vel.x * bounce; } else if (m === dB) { pos.z = T.minZ - rHoriz; if (vel.z > 0) vel.z = -vel.z * bounce; } else { pos.z = T.maxZ + rHoriz; if (vel.z < 0) vel.z = -vel.z * bounce; }
             }
           }
         }
@@ -402,7 +329,7 @@
           }
         }
         if (grounded) {
-          const fr = obj.type === 'ball' ? 0.94 : 0.76; vel.x *= fr; vel.z *= fr; angVel.multiplyScalar(0.80);
+          const friction = obj.type === 'ball' ? 0.94 : 0.76; vel.x *= friction; vel.z *= friction; angVel.multiplyScalar(0.80);
           if (Math.hypot(vel.x, vel.z) < 0.025) { vel.x = 0; vel.z = 0; }
           if (obj.type === 'ball') { const hSq = vel.x * vel.x + vel.z * vel.z; if (hSq > 1e-4) { _v1.set(vel.z, 0, -vel.x).normalize(); _q1.setFromAxisAngle(_v1, (Math.sqrt(hSq) * dt) / obj.radius); obj.mesh.quaternion.premultiply(_q1).normalize(); } }
         } else { vel.x *= 0.996; vel.z *= 0.996; }
@@ -421,48 +348,21 @@
       }
     }
 
-    const ROPE_NODES = 15, ROPE_SEGS = 14, ROPE_SEG_LEN = 0.044, ROPE_RADIUS = 0.015;
-    const ropePos = [], ropePrev = [], ropePinnedBy = new Array(ROPE_NODES).fill(null);
-    for (let i = 0; i < ROPE_NODES; i++) {
-      const t = i / (ROPE_NODES - 1), p = new THREE.Vector3(-0.32 + t * 0.60, TABLE.topY + ROPE_RADIUS, -0.68 + Math.sin(t * Math.PI * 2) * 0.045);
-      ropePos.push(p); ropePrev.push(p.clone());
-    }
-    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.7 });
-    const ropeNodeMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(ROPE_RADIUS, 10, 8), ropeMat, ROPE_NODES);
-    const ropeSegMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(ROPE_RADIUS * 0.9, ROPE_RADIUS * 0.9, 1, 10, 1), ropeMat, ROPE_SEGS);
-    ropeNodeMesh.frustumCulled = false; ropeSegMesh.frustumCulled = false; ropeNodeMesh.castShadow = true; ropeSegMesh.castShadow = true;
-    scene.add(ropeNodeMesh, ropeSegMesh);
+    const ROPE_NODES = 15, ROPE_SEGS = 14, ROPE_SEG_LEN = 0.044, ROPE_RADIUS = 0.015, ropePos = [], ropePrev = [], ropePinnedBy = new Array(ROPE_NODES).fill(null);
+    for (let i = 0; i < ROPE_NODES; i++) { const t = i / (ROPE_NODES - 1), p = new THREE.Vector3(-0.32 + t * 0.60, TABLE.topY + ROPE_RADIUS, -0.68 + Math.sin(t * Math.PI * 2) * 0.045); ropePos.push(p); ropePrev.push(p.clone()); }
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.7 }), ropeNodeMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(ROPE_RADIUS, 10, 8), ropeMat, ROPE_NODES), ropeSegMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(ROPE_RADIUS * 0.9, ROPE_RADIUS * 0.9, 1, 10, 1), ropeMat, ROPE_SEGS);
+    ropeNodeMesh.frustumCulled = false; ropeSegMesh.frustumCulled = false; ropeNodeMesh.castShadow = true; ropeSegMesh.castShadow = true; scene.add(ropeNodeMesh, ropeSegMesh);
 
     function updateRopePhysics(dt) {
-      const substeps = 2, subDt = dt / substeps, gTerm = -9.81 * subDt * subDt, r = ROPE_RADIUS;
-      for (let s = 0; s < substeps; s++) {
-        for (let i = 0; i < ROPE_NODES; i++) {
-          if (ropePinnedBy[i]) { ropePrev[i].copy(ropePos[i]); continue; }
-          const p = ropePos[i], prev = ropePrev[i], vx = (p.x - prev.x) * 0.985, vy = (p.y - prev.y) * 0.985, vz = (p.z - prev.z) * 0.985;
-          prev.copy(p); p.x += vx; p.y += vy + gTerm; p.z += vz;
-        }
+      const subDt = dt / 2, gTerm = -9.81 * subDt * subDt, r = ROPE_RADIUS;
+      for (let s = 0; s < 2; s++) {
+        for (let i = 0; i < ROPE_NODES; i++) { if (ropePinnedBy[i]) { ropePrev[i].copy(ropePos[i]); continue; } const p = ropePos[i], prev = ropePrev[i], vx = (p.x - prev.x) * 0.985, vy = (p.y - prev.y) * 0.985, vz = (p.z - prev.z) * 0.985; prev.copy(p); p.x += vx; p.y += vy + gTerm; p.z += vz; }
         for (let iter = 0; iter < 8; iter++) {
-          for (let i = 0; i < ROPE_SEGS; i++) {
-            const pA = ropePos[i], pB = ropePos[i + 1], pinA = ropePinnedBy[i] !== null, pinB = ropePinnedBy[i + 1] !== null;
-            if (pinA && pinB) continue; _v1.subVectors(pB, pA); const dist = _v1.length(); if (dist < 1e-6) continue;
-            const diff = (dist - ROPE_SEG_LEN) / dist;
-            if (!pinA && !pinB) { pA.addScaledVector(_v1, diff * 0.5); pB.addScaledVector(_v1, -diff * 0.5); } else if (pinA) pB.addScaledVector(_v1, -diff); else pA.addScaledVector(_v1, diff);
-          }
+          for (let i = 0; i < ROPE_SEGS; i++) { const pA = ropePos[i], pB = ropePos[i + 1], pinA = ropePinnedBy[i] !== null, pinB = ropePinnedBy[i + 1] !== null; if (pinA && pinB) continue; _v1.subVectors(pB, pA); const dist = _v1.length(); if (dist < 1e-6) continue; const diff = (dist - ROPE_SEG_LEN) / dist; if (!pinA && !pinB) { pA.addScaledVector(_v1, diff * 0.5); pB.addScaledVector(_v1, -diff * 0.5); } else if (pinA) pB.addScaledVector(_v1, -diff); else pA.addScaledVector(_v1, diff); }
           for (let i = 0; i < ROPE_NODES; i++) {
-            if (ropePinnedBy[i]) continue;
-            const p = ropePos[i], prev = ropePrev[i]; let touch = false;
-            if (p.y < r) { p.y = r; touch = true; }
-            p.x = THREE.MathUtils.clamp(p.x, ROOM_BOUNDS.minX + r, ROOM_BOUNDS.maxX - r);
-            p.z = THREE.MathUtils.clamp(p.z, ROOM_BOUNDS.minZ + r, ROOM_BOUNDS.maxZ - r);
-            for (let k = 0; k < WORLD_OBSTACLES.length; k++) {
-              const T = WORLD_OBSTACLES[k];
-              if (p.x > T.minX - r && p.x < T.maxX + r && p.z > T.minZ - r && p.z < T.maxZ + r && p.y > T.bottomY - r && p.y < T.topY + r) {
-                const dTop = (T.topY + r) - p.y, dBot = p.y - (T.bottomY - r), dL = p.x - (T.minX - r), dR = (T.maxX + r) - p.x, dB = p.z - (T.minZ - r), dF = (T.maxZ + r) - p.z;
-                const m = Math.min(dTop, dBot, dL, dR, dB, dF);
-                if (m === dTop) { p.y = T.topY + r; touch = true; } else if (m === dBot) p.y = T.bottomY - r;
-                else if (m === dL) p.x = T.minX - r; else if (m === dR) p.x = T.maxX + r; else if (m === dB) p.z = T.minZ - r; else p.z = T.maxZ + r;
-              }
-            }
+            if (ropePinnedBy[i]) continue; const p = ropePos[i], prev = ropePrev[i]; let touch = false; if (p.y < r) { p.y = r; touch = true; }
+            p.x = THREE.MathUtils.clamp(p.x, ROOM_BOUNDS.minX + r, ROOM_BOUNDS.maxX - r); p.z = THREE.MathUtils.clamp(p.z, ROOM_BOUNDS.minZ + r, ROOM_BOUNDS.maxZ - r);
+            for (let k = 0; k < WORLD_OBSTACLES.length; k++) { const T = WORLD_OBSTACLES[k]; if (p.x > T.minX - r && p.x < T.maxX + r && p.z > T.minZ - r && p.z < T.maxZ + r && p.y > T.bottomY - r && p.y < T.topY + r) { const dTop = (T.topY + r) - p.y, dBot = p.y - (T.bottomY - r), dL = p.x - (T.minX - r), dR = (T.maxX + r) - p.x, dB = p.z - (T.minZ - r), dF = (T.maxZ + r) - p.z, m = Math.min(dTop, dBot, dL, dR, dB, dF); if (m === dTop) { p.y = T.topY + r; touch = true; } else if (m === dBot) p.y = T.bottomY - r; else if (m === dL) p.x = T.minX - r; else if (m === dR) p.x = T.maxX + r; else if (m === dB) p.z = T.minZ - r; else p.z = T.maxZ + r; } }
             if (touch) { p.x += (prev.x - p.x) * 0.35; p.z += (prev.z - p.z) * 0.35; }
           }
         }
@@ -471,91 +371,56 @@
     function updateRopeVisuals() {
       for (let i = 0; i < ROPE_NODES; i++) { _m1.compose(ropePos[i], _q1.identity(), _scaleOne); ropeNodeMesh.setMatrixAt(i, _m1); }
       ropeNodeMesh.instanceMatrix.needsUpdate = true;
-      for (let i = 0; i < ROPE_SEGS; i++) {
-        _v1.addVectors(ropePos[i], ropePos[i + 1]).multiplyScalar(0.5); _v2.subVectors(ropePos[i + 1], ropePos[i]);
-        const len = Math.max(_v2.length(), 1e-5); _v2.divideScalar(len);
-        _q1.setFromUnitVectors(_up, _v2); _segScale.set(1, len, 1); _m1.compose(_v1, _q1, _segScale); ropeSegMesh.setMatrixAt(i, _m1);
-      }
+      for (let i = 0; i < ROPE_SEGS; i++) { _v1.addVectors(ropePos[i], ropePos[i + 1]).multiplyScalar(0.5); _v2.subVectors(ropePos[i + 1], ropePos[i]); const len = Math.max(_v2.length(), 1e-5); _v2.divideScalar(len); _q1.setFromUnitVectors(_up, _v2); _segScale.set(1, len, 1); _m1.compose(_v1, _q1, _segScale); ropeSegMesh.setMatrixAt(i, _m1); }
       ropeSegMesh.instanceMatrix.needsUpdate = true;
     }
     updateRopeVisuals();
 
     const subCanvas = document.createElement('canvas'); subCanvas.width = 1024; subCanvas.height = 256;
     const subCtx = subCanvas.getContext('2d'), subTex = new THREE.CanvasTexture(subCanvas); subTex.colorSpace = THREE.SRGBColorSpace;
-    const subMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.36), new THREE.MeshBasicMaterial({ map: subTex, transparent: true, opacity: 0.95 }));
-    subMesh.position.set(0, 2.15, -1.5); scene.add(subMesh);
-
+    const subMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.36), new THREE.MeshBasicMaterial({ map: subTex, transparent: true, opacity: 0.95 })); subMesh.position.set(0, 2.15, -1.75); scene.add(subMesh);
     function drawSubtitleBanner(text, header = 'Xbot (Gemini Live)', accent = '#38bdf8') {
-      const ctx = subCtx, W = 1024, H = 256; ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)'; ctx.beginPath(); ctx.roundRect(10, 10, W - 20, H - 20, 24); ctx.fill();
-      ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.stroke();
-      ctx.fillStyle = accent; ctx.font = '700 24px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(header, W / 2, 48);
-      ctx.fillStyle = '#f1f5f9'; ctx.font = '500 32px system-ui, sans-serif';
+      const ctx = subCtx, W = 1024, H = 256; ctx.clearRect(0, 0, W, H); ctx.fillStyle = 'rgba(15, 23, 42, 0.84)'; ctx.beginPath(); ctx.roundRect(10, 10, W - 20, H - 20, 24); ctx.fill(); ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = accent; ctx.font = '700 24px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(header, W / 2, 48); ctx.fillStyle = '#f1f5f9'; ctx.font = '500 32px system-ui, sans-serif';
       const words = (text || '...').split(/\s+/), lines = []; let cur = '';
       for (let i = 0; i < words.length; i++) { const t = cur ? cur + ' ' + words[i] : words[i]; if (ctx.measureText(t).width > W - 80) { lines.push(cur); cur = words[i]; } else cur = t; }
-      if (cur) lines.push(cur);
-      const vis = lines.slice(-3), sy = 104 + (3 - vis.length) * 20;
-      for (let i = 0; i < vis.length; i++) ctx.fillText(vis[i], W / 2, sy + i * 44, W - 64);
-      subTex.needsUpdate = true;
+      if (cur) lines.push(cur); const vis = lines.slice(-3), sy = 104 + (3 - vis.length) * 20;
+      for (let i = 0; i < vis.length; i++) ctx.fillText(vis[i], W / 2, sy + i * 44, W - 64); subTex.needsUpdate = true;
     }
-    drawSubtitleBanner('Loading modular studio & extensions...', 'Xbot');
+    drawSubtitleBanner('Loading Xbot, hand, ik, fbx, props & plugins...', 'Xbot');
 
     const repoState = { trainText: '', trainSha: null, lastLesson: '', clips: {}, clipsSha: null, personalityText: '' };
     function utf8ToBase64(str) { const b = new TextEncoder().encode(str); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
     function base64ToUtf8(b64) { const bin = atob(b64.replace(/\s+/g, '')), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return new TextDecoder().decode(b); }
-
     async function fetchRepoFile(path) {
       const { ghToken, ghRepo } = getConfig();
-      if (ghRepo && ghRepo.includes('/')) {
-        try {
-          const headers = { Accept: 'application/vnd.github+json' }; if (ghToken) headers.Authorization = `Bearer ${ghToken}`;
-          const res = await fetch(`https://api.github.com/repos/${ghRepo}/contents/${path}`, { headers, cache: 'no-store' });
-          if (res.ok) { const d = await res.json(); return { text: base64ToUtf8(d.content || ''), sha: d.sha }; }
-        } catch (_) {}
-      }
-      try { const res = await fetch(`./${path}`, { cache: 'no-store' }); if (res.ok) return { text: await res.text(), sha: null }; } catch (_) {}
+      if (ghRepo && ghRepo.includes('/')) { try { const h = { Accept: 'application/vnd.github+json' }; if (ghToken) h.Authorization = `Bearer ${ghToken}`; const r = await fetch(`https://api.github.com/repos/${ghRepo}/contents/${path}`, { headers: h, cache: 'no-store' }); if (r.ok) { const d = await r.json(); return { text: base64ToUtf8(d.content || ''), sha: d.sha }; } } catch (_) {} }
+      try { const r = await fetch(`./${path}`, { cache: 'no-store' }); if (r.ok) return { text: await r.text(), sha: null }; } catch (_) {}
       return null;
     }
-
-    async function commitRepoFile(path, contentText, shaKey, commitMessage) {
-      const { ghToken, ghRepo } = getConfig();
-      if (!ghToken || !ghRepo || !ghRepo.includes('/')) return { ok: true, remote: false };
-      const url = `https://api.github.com/repos/${ghRepo}/contents/${path}`;
-      const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${ghToken}`, 'Content-Type': 'application/json' };
-      const putOnce = async () => { const body = { message: commitMessage, content: utf8ToBase64(contentText) }; if (repoState[shaKey]) body.sha = repoState[shaKey]; return fetch(url, { method: 'PUT', headers, body: JSON.stringify(body) }); };
+    async function commitRepoFile(path, contentText, shaKey, msg) {
+      const { ghToken, ghRepo } = getConfig(); if (!ghToken || !ghRepo || !ghRepo.includes('/')) return { ok: true, remote: false };
+      const url = `https://api.github.com/repos/${ghRepo}/contents/${path}`, headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${ghToken}`, 'Content-Type': 'application/json' };
+      const putOnce = async () => { const body = { message: msg, content: utf8ToBase64(contentText) }; if (repoState[shaKey]) body.sha = repoState[shaKey]; return fetch(url, { method: 'PUT', headers, body: JSON.stringify(body) }); };
       try {
         if (!repoState[shaKey]) { const g = await fetch(url, { headers }); if (g.ok) repoState[shaKey] = (await g.json()).sha; }
-        let res = await putOnce();
-        if (res.status === 409) { const g = await fetch(url, { headers }); if (g.ok) { repoState[shaKey] = (await g.json()).sha; res = await putOnce(); } }
-        if (!res.ok) throw new Error(`GitHub ${res.status}`);
-        const saved = await res.json(); repoState[shaKey] = saved.content?.sha || repoState[shaKey];
-        return { ok: true, remote: true };
+        let res = await putOnce(); if (res.status === 409) { const g = await fetch(url, { headers }); if (g.ok) { repoState[shaKey] = (await g.json()).sha; res = await putOnce(); } }
+        if (!res.ok) throw new Error(`GitHub ${res.status}`); const saved = await res.json(); repoState[shaKey] = saved.content?.sha || repoState[shaKey]; return { ok: true, remote: true };
       } catch (e) { appendLog('System', `GitHub push ${path} failed: ${e.message}`); return { ok: false, error: e.message }; }
     }
-
     async function loadRepoFiles() {
       const [tFile, cFile, pFile] = await Promise.all([fetchRepoFile('train.txt'), fetchRepoFile('clips.json'), fetchRepoFile('personality.txt')]);
       if (tFile) { repoState.trainText = tFile.text; repoState.trainSha = tFile.sha; localStorage.setItem(LOCAL_TRAIN_KEY, tFile.text); }
-      else repoState.trainText = localStorage.getItem(LOCAL_TRAIN_KEY) || '2026-12-08 | init | Rational logic first, no play-by-play narration.';
-      let loadedClips = {};
-      if (cFile) { try { loadedClips = JSON.parse(cFile.text); repoState.clipsSha = cFile.sha; localStorage.setItem(LOCAL_CLIPS_KEY, cFile.text); } catch (_) {} }
-      else { try { loadedClips = JSON.parse(localStorage.getItem(LOCAL_CLIPS_KEY) || '{}'); } catch (_) {} }
+      else repoState.trainText = localStorage.getItem(LOCAL_TRAIN_KEY) || '2026-12-08 | init | Rational logic first, FBX as style touch, no play-by-play narration.';
+      let loadedClips = {}; if (cFile) { try { loadedClips = JSON.parse(cFile.text); repoState.clipsSha = cFile.sha; localStorage.setItem(LOCAL_CLIPS_KEY, cFile.text); } catch (_) {} } else { try { loadedClips = JSON.parse(localStorage.getItem(LOCAL_CLIPS_KEY) || '{}'); } catch (_) {} }
       repoState.clips = loadedClips;
-      if (pFile && pFile.text.trim()) {
-        repoState.personalityText = pFile.text.trim();
-        statusPersonalityEl.textContent = `Loaded ./personality.txt (${repoState.personalityText.split('\n').length} lines)`; statusPersonalityEl.className = 'ok';
-      } else {
-        repoState.personalityText = DEFAULT_PERSONALITY;
-        statusPersonalityEl.textContent = 'Default built-in (missing ./personality.txt)'; statusPersonalityEl.className = 'warn';
-      }
+      if (pFile && pFile.text.trim()) { repoState.personalityText = pFile.text.trim(); statusPersonalityEl.textContent = `Loaded ./personality.txt (${repoState.personalityText.split('\n').length} lines)`; statusPersonalityEl.className = 'ok'; }
+      else { repoState.personalityText = DEFAULT_PERSONALITY; statusPersonalityEl.textContent = 'Default built-in (missing ./personality.txt)'; statusPersonalityEl.className = 'warn'; }
       statusTrainEl.textContent = `${repoState.trainText.split('\n').filter(Boolean).length} lessons, ${Object.keys(repoState.clips).length} skills`; statusTrainEl.className = 'ok';
     }
-
     async function appendLesson(lessonText, context = 'voice_lesson') {
-      const dateStr = new Date().toISOString().slice(0, 10), clean = String(lessonText || '').replace(/\r?\n/g, ' ').trim();
-      if (!clean) return { ok: false };
-      const line = `${dateStr} | ${context} | ${clean}`;
-      repoState.trainText = repoState.trainText.trimEnd() ? `${repoState.trainText.trimEnd()}\n${line}\n` : `${line}\n`;
+      const dateStr = new Date().toISOString().slice(0, 10), clean = String(lessonText || '').replace(/\r?\n/g, ' ').trim(); if (!clean) return { ok: false };
+      repoState.trainText = repoState.trainText.trimEnd() ? `${repoState.trainText.trimEnd()}\n${dateStr} | ${context} | ${clean}\n` : `${dateStr} | ${context} | ${clean}\n`;
       repoState.lastLesson = clean; localStorage.setItem(LOCAL_TRAIN_KEY, repoState.trainText);
       statusTrainEl.textContent = `${repoState.trainText.split('\n').filter(Boolean).length} lessons, ${Object.keys(repoState.clips).length} skills`;
       appendLog('System', `Saved lesson: "${clean}"`); drawSubtitleBanner(`Lesson saved: "${clean}"`, 'train.txt updated', '#34d399');
@@ -567,310 +432,162 @@
       return commitRepoFile('clips.json', jsonStr, 'clipsSha', `Save learned skill ${clipName}`);
     }
 
-    /* =========================================================================
-       EXTENSIBLE .TXT PLUGIN SYSTEM (EDIT SCENE OR ADD AI TOOLS WITHOUT HTML!)
-       ========================================================================= */
-    const customTools = new Map();       // name -> { decl, handler }
-    const perceptionHooks = new Set();   // fn(snapshot) => object|void
-    const loadedExtensionPaths = new Set();
-
+    // Standalone .txt Plugin & Extension System
+    const customTools = new Map(), perceptionHooks = new Map(), loadedExtSet = new Set();
     let lastPointedWorldPos = null;
     const APP = (window.APP = {
       THREE, scene, camera, renderer, gltfLoader, FBXLoader: null, fbxLoader: null,
       TABLE, WORLD_OBSTACLES, ROOM_BOUNDS, entities, rigidObjects, subMesh,
-      addStaticBox, removeEntity,
       rope: { pos: ropePos, prev: ropePrev, pinnedBy: ropePinnedBy, radius: ROPE_RADIUS, nodes: ROPE_NODES },
       headPos: new THREE.Vector3(0, 1.55, 0.90), headFwd: new THREE.Vector3(0, 0, -1),
-      hands: {
-        left: { active: false, isHand: true, xrHand: null, pinching: false, pinchPos: new THREE.Vector3(), defaultModel: null },
-        right: { active: false, isHand: true, xrHand: null, pinching: false, pinchPos: new THREE.Vector3(), defaultModel: null }
-      },
+      hands: { left: { active: false, isHand: true, xrHand: null, pinching: false, pinchPos: new THREE.Vector3(), defaultModel: null }, right: { active: false, isHand: true, xrHand: null, pinching: false, pinchPos: new THREE.Vector3(), defaultModel: null } },
       hideDefaultHandModels: { left: false, right: false },
-      setDefaultHandVisible(side, visible) {
-        APP.hideDefaultHandModels[side] = !visible; const slot = APP.hands[side];
-        if (slot?.defaultModel) { slot.defaultModel.visible = !!visible; slot.defaultModel.traverse?.((c) => { if (c.isMesh) c.visible = !!visible; }); }
-      },
-      isHeldByRobot,
-      getLastPointedSpot: () => (lastPointedWorldPos ? [Number(lastPointedWorldPos.x.toFixed(3)), Number(lastPointedWorldPos.y.toFixed(3)), Number(lastPointedWorldPos.z.toFixed(3))] : null),
-      robotModel: null, frameHooks: new Set(),
-      onUpdate(fn) { APP.frameHooks.add(fn); return () => APP.frameHooks.delete(fn); },
-      registerTool(declaration, handlerFn) { if (declaration?.name && typeof handlerFn === 'function') customTools.set(declaration.name, { decl: declaration, handler: handlerFn }); },
-      registerPerceptionHook(fn) { if (typeof fn === 'function') perceptionHooks.add(fn); return () => perceptionHooks.delete(fn); },
-      extensions: { list: () => Array.from(loadedExtensionPaths), reload: () => scanAndLoadExtensions(true) },
-      handPhysicsActive: false, repoState,
-      getConfig, appendLog, drawSubtitleBanner, appendLesson, saveClipsToRepo,
-      notifyWorldEvent, buildWorldPerceptionSnapshot,
+      setDefaultHandVisible(side, visible) { APP.hideDefaultHandModels[side] = !visible; const slot = APP.hands[side]; if (slot?.defaultModel) { slot.defaultModel.visible = !!visible; slot.defaultModel.traverse?.((c) => { if (c.isMesh) c.visible = !!visible; }); } },
+      isHeldByRobot, getLastPointedSpot: () => (lastPointedWorldPos ? [Number(lastPointedWorldPos.x.toFixed(3)), Number(lastPointedWorldPos.y.toFixed(3)), Number(lastPointedWorldPos.z.toFixed(3))] : null),
+      robotModel: null, frameHooks: new Set(), onUpdate(fn) { APP.frameHooks.add(fn); return () => APP.frameHooks.delete(fn); },
+      registerTool(decl, handler) { if (decl?.name && typeof handler === 'function') customTools.set(decl.name, { decl, handler }); },
+      registerPerceptionHook(key, fn) { if (key && typeof fn === 'function') perceptionHooks.set(key, fn); },
+      handPhysicsActive: false, repoState, getConfig, appendLog, drawSubtitleBanner, appendLesson, saveClipsToRepo, notifyWorldEvent, buildWorldPerceptionSnapshot,
       ui: { toast(msg) { appendLog('System', msg); drawSubtitleBanner(msg, 'Notice', '#38bdf8'); } },
       disposeObject3D(obj) { obj.traverse((c) => { if (c.geometry) c.geometry.dispose?.(); if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => m.dispose?.()); }); }
     });
 
-    async function runTxtModuleCode(code, label) {
-      const cleaned = String(code).replace(/^\s*#.*$/gm, '').replace(/^\s*@(?:ability|autorun|pin|desc|match|code|end)\b.*$/gm, '');
-      const blobUrl = URL.createObjectURL(new Blob([cleaned], { type: 'text/javascript' }));
-      await new Promise((resolve, reject) => {
-        const s = document.createElement('script'); s.src = blobUrl;
-        s.onload = () => { URL.revokeObjectURL(blobUrl); resolve(); };
-        s.onerror = (e) => { URL.revokeObjectURL(blobUrl); reject(new Error(`Failed to execute ${label}`)); };
-        document.head.appendChild(s);
-      });
-    }
-
     async function loadExternalScript(path, statusEl, label, keepModuleStatus = false) {
       try {
         const res = await fetch(`./${path}`, { cache: 'no-store' }); if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        await runTxtModuleCode(await res.text(), path);
-        if (!keepModuleStatus) { statusEl.textContent = `Loaded ./${path}`; statusEl.className = 'ok'; }
+        let code = await res.text(); code = code.replace(/^\s*#.*$/gm, '').replace(/^\s*@(?:ability|autorun|pin|desc|match|code|end)\b.*$/gm, '');
+        const blobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+        await new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = blobUrl; s.onload = () => { URL.revokeObjectURL(blobUrl); resolve(); }; s.onerror = (e) => { URL.revokeObjectURL(blobUrl); reject(e); }; document.head.appendChild(s); });
+        if (!keepModuleStatus && statusEl) { statusEl.textContent = `Loaded ./${path}`; statusEl.className = 'ok'; }
+        return true;
       } catch (err) {
-        statusEl.textContent = `Missing ./${path}`; statusEl.className = 'warn';
+        if (!keepModuleStatus && statusEl) { statusEl.textContent = `Missing ./${path}`; statusEl.className = 'warn'; }
+        return false;
       }
     }
 
-    async function scanAndLoadExtensions(force = false) {
-      const { ghToken, ghRepo } = getConfig();
-      const candidates = new Set();
-
-      // 1. Check extensions.txt / plugins.txt manifest
-      for (const mName of ['extensions.txt', 'plugins.txt']) {
-        const mf = await fetchRepoFile(mName);
-        if (mf?.text) {
-          mf.text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && /\.txt$/i.test(l)).forEach((p) => candidates.add(p.replace(/^\/+/, '')));
-        }
-      }
-
-      // 2. Scan GitHub repo plugins/, mods/, scripts/, extensions/ or *.ext.txt / mod_*.txt
+    async function scanAndLoadExtensions() {
+      const paths = new Set(), { ghToken, ghRepo } = getConfig();
       if (ghRepo && ghRepo.includes('/')) {
-        const headers = { Accept: 'application/vnd.github+json' };
-        if (ghToken) headers.Authorization = `Bearer ${ghToken}`;
-        for (const ref of ['HEAD', 'main', 'master']) {
-          try {
-            const res = await fetch(`https://api.github.com/repos/${ghRepo}/git/trees/${ref}?recursive=1`, { headers, cache: 'no-store' });
-            if (!res.ok) continue;
-            const data = await res.json();
-            if (Array.isArray(data?.tree)) {
-              for (const item of data.tree) {
-                if (item.type !== 'blob' || !/\.txt$/i.test(item.path)) continue;
-                const low = item.path.toLowerCase(), base = low.split('/').pop();
-                if (CORE_TXT_FILES.has(base)) continue;
-                if (/^(plugins|mods|scripts|extensions)\//.test(low) || /\.ext\.txt$|^mod_.*\.txt$/i.test(base)) {
-                  candidates.add(item.path);
-                }
-              }
-            }
-            break;
-          } catch (_) {}
-        }
+        try {
+          const h = { Accept: 'application/vnd.github+json' }; if (ghToken) h.Authorization = `Bearer ${ghToken}`;
+          const r = await fetch(`https://api.github.com/repos/${ghRepo}/git/trees/HEAD?recursive=1`, { headers: h, cache: 'no-store' });
+          if (r.ok) { const d = await r.json(); (d?.tree || []).forEach((it) => { if (it.type === 'blob' && /^plugins\/.*\.txt$/i.test(it.path)) paths.add(it.path); }); }
+        } catch (_) {}
       }
-
-      let loadedCount = loadedExtensionPaths.size;
-      for (const path of Array.from(candidates).sort()) {
-        if (!force && loadedExtensionPaths.has(path)) continue;
-        const f = await fetchRepoFile(path);
-        if (f?.text) {
-          try {
-            await runTxtModuleCode(f.text, path);
-            loadedExtensionPaths.add(path);
-            loadedCount = loadedExtensionPaths.size;
-            appendLog('System', `Loaded extension: ${path}`);
-          } catch (e) { appendLog('System', `Extension error (${path}): ${e.message}`); }
-        }
+      const extList = await fetchRepoFile('extensions.txt');
+      if (extList?.text) extList.text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && /\.txt$/i.test(l)).forEach((p) => paths.add(p));
+      let loaded = 0;
+      for (const p of paths) {
+        if (loadedExtSet.has(p)) { loaded++; continue; }
+        if (await loadExternalScript(p, null, p, true)) { loadedExtSet.add(p); loaded++; }
       }
-      statusPluginsEl.textContent = loadedCount ? `Loaded ${loadedCount} .txt plugin(s)` : 'Ready (0 custom .txt plugins)';
-      statusPluginsEl.className = loadedCount ? 'ok' : 'warn';
+      statusExtEl.textContent = loaded ? `Loaded ${loaded} plugin(s)` : 'Ready (plugins/*.txt or extensions.txt)';
+      statusExtEl.className = 'ok';
     }
 
-    gltfLoader.load(XBOT_URL, (gltf) => {
-      APP.robotModel = gltf.scene; scene.add(APP.robotModel);
-      if (APP.ik?.initRobot) APP.ik.initRobot(APP.robotModel);
-      statusRobotEl.textContent = 'Xbot Loaded (CDN)'; statusRobotEl.className = 'ok';
-    }, undefined, (err) => { statusRobotEl.textContent = 'Failed to load Xbot'; statusRobotEl.className = 'err'; statusMsgEl.textContent = err.message; });
-
+    gltfLoader.load(XBOT_URL, (gltf) => { APP.robotModel = gltf.scene; scene.add(APP.robotModel); if (APP.ik?.initRobot) APP.ik.initRobot(APP.robotModel); statusRobotEl.textContent = 'Xbot Loaded (CDN)'; statusRobotEl.className = 'ok'; }, undefined, (err) => { statusRobotEl.textContent = 'Failed to load Xbot'; statusRobotEl.className = 'err'; statusMsgEl.textContent = err.message; });
     loadRepoFiles();
     loadExternalScript('hand.txt', statusHandFileEl, 'Hand Physics');
     loadExternalScript('ik.txt', statusIkFileEl, 'IK Engine');
     loadExternalScript('props.txt', statusPropsFileEl, 'GLB Props');
-    import('three/addons/loaders/FBXLoader.js')
-      .then((mod) => { APP.FBXLoader = mod.FBXLoader; APP.fbxLoader = new mod.FBXLoader(); })
-      .catch(() => {})
-      .finally(() => {
-        loadExternalScript('fbx.txt', statusFbxFileEl, 'FBX Inspiration', true);
-        scanAndLoadExtensions();
-      });
+    import('three/addons/loaders/FBXLoader.js').then((mod) => { APP.FBXLoader = mod.FBXLoader; APP.fbxLoader = new mod.FBXLoader(); }).catch(() => {}).finally(() => { loadExternalScript('fbx.txt', statusFbxFileEl, 'FBX Inspiration', true); });
+    scanAndLoadExtensions();
 
-    /* =========================================================================
-       WEBXR HANDS & RAY PERCEPTION
-       ========================================================================= */
     const handModelFactory = new XRHandModelFactory();
     const handStates = [0, 1].map((index) => {
-      const hand = renderer.xr.getHand(index), defaultModel = handModelFactory.createHandModel(hand, 'mesh');
-      hand.add(defaultModel); scene.add(hand);
-      const cursorMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthTest: false });
-      const cursor = new THREE.Mesh(new THREE.SphereGeometry(0.010, 12, 10), cursorMat); cursor.visible = false; cursor.renderOrder = 10; scene.add(cursor);
-      const state = {
-        index, hand, defaultModel, cursor, cursorMat, handedness: index === 0 ? 'left' : 'right',
-        isTracked: false, isPinching: false, activePinchPos: new THREE.Vector3(), prevPinchPos: new THREE.Vector3(), smoothVel: new THREE.Vector3(),
-        grabbedObj: null, grabLocalOffset: new THREE.Vector3(), grabLocalQuat: new THREE.Quaternion(), grabRopeIdx: -1,
-        ikHandle: null, pointingAt: null, pointingInfo: null, isWaving: false, handPoseLabel: 'relaxed', prevPoseLabel: 'relaxed'
-      };
-      hand.addEventListener('connected', (e) => {
-        if (e.data?.handedness) state.handedness = e.data.handedness;
-        const slot = APP.hands[state.handedness]; if (slot) slot.defaultModel = defaultModel;
-        if (APP.hideDefaultHandModels[state.handedness]) { defaultModel.visible = false; defaultModel.traverse?.((c) => { if (c.isMesh) c.visible = false; }); }
-      });
+      const hand = renderer.xr.getHand(index), defaultModel = handModelFactory.createHandModel(hand, 'mesh'); hand.add(defaultModel); scene.add(hand);
+      const cursorMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthTest: false }), cursor = new THREE.Mesh(new THREE.SphereGeometry(0.010, 12, 10), cursorMat);
+      cursor.visible = false; cursor.renderOrder = 10; scene.add(cursor);
+      const state = { index, hand, defaultModel, cursor, cursorMat, handedness: index === 0 ? 'left' : 'right', isTracked: false, isPinching: false, activePinchPos: new THREE.Vector3(), prevPinchPos: new THREE.Vector3(), smoothVel: new THREE.Vector3(), grabbedObj: null, grabLocalOffset: new THREE.Vector3(), grabLocalQuat: new THREE.Quaternion(), grabRopeIdx: -1, ikHandle: null, pointingAt: null, pointingInfo: null, isWaving: false, handPoseLabel: 'relaxed', prevPoseLabel: 'relaxed' };
+      hand.addEventListener('connected', (e) => { if (e.data?.handedness) state.handedness = e.data.handedness; const slot = APP.hands[state.handedness]; if (slot) slot.defaultModel = defaultModel; if (APP.hideDefaultHandModels[state.handedness]) { defaultModel.visible = false; defaultModel.traverse?.((c) => { if (c.isMesh) c.visible = false; }); } });
       hand.addEventListener('disconnected', () => { state.isTracked = false; state.cursor.visible = false; if (state.isPinching) { state.isPinching = false; releaseFallbackGrab(state); } });
       return state;
     });
-    APP.handStates = handStates;
-    APP.getHandStateBySide = (side) => handStates.find((h) => h.handedness === side) || null;
-
+    APP.handStates = handStates; APP.getHandStateBySide = (side) => handStates.find((h) => h.handedness === side) || null;
     const GRAB_RADIUS = 0.11, PINCH_START_DIST = 0.028, PINCH_END_DIST = 0.044;
     function tryFallbackGrab(hs, pos, handQuat) {
-      if (APP.ik?.tryGrabHandle) { const handle = APP.ik.tryGrabHandle(pos, handQuat, hs.handedness); if (handle) { hs.ikHandle = handle; return; } }
+      if (APP.ik?.tryGrabHandle) { const h = APP.ik.tryGrabHandle(pos, handQuat, hs.handedness); if (h) { hs.ikHandle = h; return; } }
       let bestDist = GRAB_RADIUS, bestObj = null, bestRopeIdx = -1;
-      for (let i = 0; i < ROPE_NODES; i++) { if (ropePinnedBy[i]) continue; const d = pos.distanceTo(ropePos[i]); if (d < bestDist) { bestDist = d; bestRopeIdx = i; } }
-      if (!APP.handPhysicsActive && bestRopeIdx === -1) {
-        for (let i = 0; i < rigidObjects.length; i++) { const obj = rigidObjects[i]; if (obj.isHeld) continue; const d = pos.distanceTo(obj.mesh.position); if (d < bestDist) { bestDist = d; bestObj = obj; } }
-      }
-      if (bestObj) {
-        bestObj.isHeld = true; bestObj.heldBy = hs; bestObj.physics.enabled = false; bestObj.physics.vel.set(0, 0, 0);
-        hs.grabbedObj = bestObj; _q1.copy(handQuat).invert();
-        hs.grabLocalOffset.subVectors(bestObj.mesh.position, pos).applyQuaternion(_q1); hs.grabLocalQuat.copy(_q1).multiply(bestObj.mesh.quaternion);
-      } else if (bestRopeIdx !== -1) { ropePinnedBy[bestRopeIdx] = hs; hs.grabRopeIdx = bestRopeIdx; }
+      for (let i = 0; i < ROPE_NODES; i++) { if (!ropePinnedBy[i]) { const d = pos.distanceTo(ropePos[i]); if (d < bestDist) { bestDist = d; bestRopeIdx = i; } } }
+      if (!APP.handPhysicsActive && bestRopeIdx === -1) for (let i = 0; i < rigidObjects.length; i++) { const o = rigidObjects[i]; if (!o.isHeld) { const d = pos.distanceTo(o.mesh.position); if (d < bestDist) { bestDist = d; bestObj = o; } } }
+      if (bestObj) { bestObj.isHeld = true; bestObj.heldBy = hs; bestObj.physics.enabled = false; bestObj.physics.vel.set(0, 0, 0); hs.grabbedObj = bestObj; _q1.copy(handQuat).invert(); hs.grabLocalOffset.subVectors(bestObj.mesh.position, pos).applyQuaternion(_q1); hs.grabLocalQuat.copy(_q1).multiply(bestObj.mesh.quaternion); }
+      else if (bestRopeIdx !== -1) { ropePinnedBy[bestRopeIdx] = hs; hs.grabRopeIdx = bestRopeIdx; }
     }
     function releaseFallbackGrab(hs) {
       if (hs.ikHandle) { APP.ik?.releaseHandle?.(hs.ikHandle); hs.ikHandle = null; }
-      if (hs.grabbedObj) {
-        const obj = hs.grabbedObj; obj.isHeld = false; obj.heldBy = null; obj.physics.enabled = true;
-        const spd = hs.smoothVel.length(); if (spd > 5.5) hs.smoothVel.multiplyScalar(5.5 / spd);
-        obj.physics.vel.copy(hs.smoothVel); hs.grabbedObj = null;
-      }
+      if (hs.grabbedObj) { const o = hs.grabbedObj; o.isHeld = false; o.heldBy = null; o.physics.enabled = true; const spd = hs.smoothVel.length(); if (spd > 5.5) hs.smoothVel.multiplyScalar(5.5 / spd); o.physics.vel.copy(hs.smoothVel); hs.grabbedObj = null; }
       if (hs.grabRopeIdx !== -1) { ropePinnedBy[hs.grabRopeIdx] = null; hs.grabRopeIdx = -1; }
     }
 
-    const FINGER_CHAINS = [
-      ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'],
-      ['index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-tip'],
-      ['middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-tip'],
-      ['ring-finger-metacarpal', 'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-tip'],
-      ['pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-tip']
-    ];
+    const FINGER_CHAINS = [['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'], ['index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-tip'], ['middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-tip'], ['ring-finger-metacarpal', 'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-tip'], ['pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-tip']];
     const _handRay = new THREE.Ray(), _tempCurls = [0, 0, 0, 0, 0], _rayHitPt = new THREE.Vector3();
     function classifyFingerShape(curls, isPinching = false) {
-      if (isPinching && curls[2] < 0.7 && curls[3] < 0.7) return 'ok_pinch';
-      if (isPinching) return 'pinch';
+      if (isPinching && curls[2] < 0.7 && curls[3] < 0.7) return 'ok_pinch'; if (isPinching) return 'pinch';
       if (curls[1] < 0.40 && curls[2] > 0.62 && curls[3] > 0.62) return 'pointing';
       if (curls[1] < 0.35 && curls[2] < 0.35 && curls[3] > 0.65 && curls[4] > 0.65) return 'peace_sign';
       if (curls[0] < 0.36 && curls[1] > 0.72 && curls[2] > 0.72 && curls[3] > 0.72) return 'thumbs_up';
       if (curls[1] > 0.85 && curls[2] > 0.85 && curls[3] > 0.85) return 'fist';
-      if (curls[0] < 0.45 && curls[1] < 0.35 && curls[2] < 0.35 && curls[3] < 0.35) return 'open_palm';
-      return 'relaxed';
+      if (curls[0] < 0.45 && curls[1] < 0.35 && curls[2] < 0.35 && curls[3] < 0.35) return 'open_palm'; return 'relaxed';
     }
     APP.classifyFingerShape = classifyFingerShape;
-
     function measureFingerCurls(hand, outCurls) {
       const j = hand.joints;
-      for (let f = 0; f < 5; f++) {
-        const ch = FINGER_CHAINS[f], j0 = j[ch[0]], j1 = j[ch[1]], j2 = j[ch[2]], j3 = j[ch[3]];
-        if (j0 && j1 && j2 && j3 && j1.visible && j2.visible && j3.visible) {
-          _v1.subVectors(j1.position, j0.position).normalize(); _v2.subVectors(j2.position, j1.position).normalize(); _v3.subVectors(j3.position, j2.position).normalize();
-          outCurls[f] = THREE.MathUtils.clamp((Math.acos(THREE.MathUtils.clamp(_v1.dot(_v2), -1, 1)) + Math.acos(THREE.MathUtils.clamp(_v2.dot(_v3), -1, 1))) * 0.72, 0.02, 1.45);
-        }
-      }
+      for (let f = 0; f < 5; f++) { const ch = FINGER_CHAINS[f], j0 = j[ch[0]], j1 = j[ch[1]], j2 = j[ch[2]], j3 = j[ch[3]]; if (j0 && j1 && j2 && j3 && j1.visible && j2.visible && j3.visible) { _v1.subVectors(j1.position, j0.position).normalize(); _v2.subVectors(j2.position, j1.position).normalize(); _v3.subVectors(j3.position, j2.position).normalize(); outCurls[f] = THREE.MathUtils.clamp((Math.acos(THREE.MathUtils.clamp(_v1.dot(_v2), -1, 1)) + Math.acos(THREE.MathUtils.clamp(_v2.dot(_v3), -1, 1))) * 0.72, 0.02, 1.45); } }
     }
-
     function computeRayTarget(origin, dir) {
       const ray = _handRay; ray.origin.copy(origin); ray.direction.copy(dir).normalize();
       const r3 = (v) => [Number(v.x.toFixed(2)), Number(v.y.toFixed(2)), Number(v.z.toFixed(2))];
       let bestT = 10.0, hitTarget = null, hitSurface = null, robotPart = null; const bestPos = new THREE.Vector3();
-
-      for (let i = 0; i < rigidObjects.length; i++) {
-        const obj = rigidObjects[i], proj = _v1.subVectors(obj.mesh.position, ray.origin).dot(ray.direction);
-        if (proj >= 0.04 && proj < bestT && ray.distanceToPoint(obj.mesh.position) < obj.halfExtent + 0.085) { bestT = proj; hitTarget = obj.id; hitSurface = 'object'; bestPos.copy(obj.mesh.position); }
-      }
+      for (let i = 0; i < rigidObjects.length; i++) { const o = rigidObjects[i], proj = _v1.subVectors(o.mesh.position, ray.origin).dot(ray.direction); if (proj >= 0.04 && proj < bestT && ray.distanceToPoint(o.mesh.position) < o.halfExtent + 0.085) { bestT = proj; hitTarget = o.id; hitSurface = 'object'; bestPos.copy(o.mesh.position); } }
       const parts = APP.ik?.getBodyPartsWorld?.();
-      if (parts) {
-        const partRadii = { head: 0.16, chest: 0.20, hips: 0.19, left_hand: 0.12, right_hand: 0.12, left_elbow: 0.11, right_elbow: 0.11, left_knee: 0.11, right_knee: 0.11, left_foot: 0.12, right_foot: 0.12 };
-        for (const [pName, pArr] of Object.entries(parts)) {
-          if (!Array.isArray(pArr) || pArr.length < 3) continue;
-          _v2.set(pArr[0], pArr[1], pArr[2]); const proj = _v1.subVectors(_v2, ray.origin).dot(ray.direction);
-          if (proj >= 0.08 && proj < bestT && ray.distanceToPoint(_v2) < (partRadii[pName] || 0.13)) { bestT = proj; hitTarget = `robot_${pName}`; hitSurface = 'robot'; robotPart = pName; bestPos.copy(_v2); }
-        }
-      }
-      if (Math.abs(ray.direction.y) > 0.01) {
-        for (const obs of WORLD_OBSTACLES) {
-          if (obs.kind !== 'table' && obs.kind !== 'big_box') continue;
-          const tTop = (obs.topY - ray.origin.y) / ray.direction.y;
-          if (tTop > 0.05 && tTop < bestT) {
-            _rayHitPt.copy(ray.origin).addScaledVector(ray.direction, tTop);
-            if (_rayHitPt.x >= obs.minX - 0.03 && _rayHitPt.x <= obs.maxX + 0.03 && _rayHitPt.z >= obs.minZ - 0.03 && _rayHitPt.z <= obs.maxZ + 0.03) { bestT = tTop; hitTarget = obs.id; hitSurface = obs.kind; bestPos.copy(_rayHitPt); }
-          }
-        }
-      }
-      for (const ent of entities) {
-        if (ent.category !== 'bar' && ent.category !== 'wall' && ent.category !== 'furniture') continue;
-        const b = APP.bvh?.getEntityBoundsWorld?.(ent); if (!b) continue;
-        const box3 = new THREE.Box3(new THREE.Vector3(b.min[0], b.min[1], b.min[2]), new THREE.Vector3(b.max[0], b.max[1], b.max[2]));
-        if (ray.intersectBox(box3, _rayHitPt)) { const d = ray.origin.distanceTo(_rayHitPt); if (d > 0.1 && d < bestT) { bestT = d; hitTarget = ent.id; hitSurface = ent.category; bestPos.copy(_rayHitPt); } }
-      }
-      if (ray.direction.y < -0.02) {
-        const tFloor = (0 - ray.origin.y) / ray.direction.y;
-        if (tFloor > 0.08 && tFloor < bestT && tFloor < 10.0) { _rayHitPt.copy(ray.origin).addScaledVector(ray.direction, tFloor); bestT = tFloor; hitTarget = 'floor_spot'; hitSurface = 'floor'; bestPos.copy(_rayHitPt); }
-      }
-      if (!hitTarget) return null;
-      return { target: hitTarget, surface: hitSurface, robot_part: robotPart, hit_pos: r3(bestPos), ray_dir: r3(ray.direction), dist_m: Number(bestT.toFixed(2)) };
+      if (parts) { for (const [pName, pArr] of Object.entries(parts)) { if (!Array.isArray(pArr) || pArr.length < 3) continue; _v2.set(pArr[0], pArr[1], pArr[2]); const proj = _v1.subVectors(_v2, ray.origin).dot(ray.direction); if (proj >= 0.08 && proj < bestT && ray.distanceToPoint(_v2) < 0.16) { bestT = proj; hitTarget = `robot_${pName}`; hitSurface = 'robot'; robotPart = pName; bestPos.copy(_v2); } } }
+      const ropeMid = ropePos[7], ropeProj = _v1.subVectors(ropeMid, ray.origin).dot(ray.direction);
+      if (ropeProj > 0.05 && ropeProj < bestT && ray.distanceToPoint(ropeMid) < 0.14) { bestT = ropeProj; hitTarget = 'rope'; hitSurface = 'rope'; bestPos.copy(ropeMid); }
+      if (Math.abs(ray.direction.y) > 0.01) { for (const obs of WORLD_OBSTACLES) { if (obs.kind !== 'table' && obs.kind !== 'big_box') continue; const tTop = (obs.topY - ray.origin.y) / ray.direction.y; if (tTop > 0.05 && tTop < bestT) { _rayHitPt.copy(ray.origin).addScaledVector(ray.direction, tTop); if (_rayHitPt.x >= obs.minX - 0.03 && _rayHitPt.x <= obs.maxX + 0.03 && _rayHitPt.z >= obs.minZ - 0.03 && _rayHitPt.z <= obs.maxZ + 0.03) { bestT = tTop; hitTarget = obs.id; hitSurface = obs.kind; bestPos.copy(_rayHitPt); } } } }
+      for (const ent of entities) { if (ent.category !== 'bar' && ent.category !== 'wall') continue; const b = APP.bvh?.getEntityBoundsWorld?.(ent); if (!b) continue; if (ray.intersectBox(new THREE.Box3(new THREE.Vector3(b.min[0], b.min[1], b.min[2]), new THREE.Vector3(b.max[0], b.max[1], b.max[2])), _rayHitPt)) { const d = ray.origin.distanceTo(_rayHitPt); if (d > 0.1 && d < bestT) { bestT = d; hitTarget = ent.id; hitSurface = ent.category; bestPos.copy(_rayHitPt); } } }
+      if (ray.direction.y < -0.02) { const tFloor = (0 - ray.origin.y) / ray.direction.y; if (tFloor > 0.08 && tFloor < bestT && tFloor < 9.5) { _rayHitPt.copy(ray.origin).addScaledVector(ray.direction, tFloor); bestT = tFloor; hitTarget = 'floor_spot'; hitSurface = 'floor'; bestPos.copy(_rayHitPt); } }
+      return hitTarget ? { target: hitTarget, surface: hitSurface, robot_part: robotPart, hit_pos: r3(bestPos), ray_dir: r3(ray.direction), dist_m: Number(bestT.toFixed(2)) } : null;
     }
     APP.computeRayTarget = computeRayTarget;
 
-    let vrNoHandTimer = 0, lastPointAlertMs = 0, lastPointKey = '';
+    let vrNoHandTimer = 0, lastOfferAlertMs = 0, lastPointAlertMs = 0, lastPointKey = '', lastSocialEventMs = 0;
     function updateVRHands(dt, nowMs) {
-      let leftWristPlaced = false, anyHandVisible = false;
-      APP.hands.left.active = false; APP.hands.right.active = false;
+      let leftWristPlaced = false, anyHandVisible = false; APP.hands.left.active = false; APP.hands.right.active = false;
       for (let h = 0; h < handStates.length; h++) {
-        const hs = handStates[h], thumbTip = hs.hand.joints['thumb-tip'], indexTip = hs.hand.joints['index-finger-tip'];
-        const indexInter = hs.hand.joints['index-finger-phalanx-intermediate'], indexProx = hs.hand.joints['index-finger-phalanx-proximal'], wrist = hs.hand.joints['wrist'];
+        const hs = handStates[h], thumbTip = hs.hand.joints['thumb-tip'], indexTip = hs.hand.joints['index-finger-tip'], indexInter = hs.hand.joints['index-finger-phalanx-intermediate'], indexProx = hs.hand.joints['index-finger-phalanx-proximal'], wrist = hs.hand.joints['wrist'];
         if (wrist && wrist.visible) anyHandVisible = true;
         hs.isTracked = !!(thumbTip && indexTip && thumbTip.visible && indexTip.visible);
         if (APP.hideDefaultHandModels[hs.handedness]) { hs.defaultModel.visible = false; hs.defaultModel.traverse?.((c) => { if (c.isMesh) c.visible = false; }); }
         else { hs.defaultModel.visible = true; hs.defaultModel.traverse?.((c) => { if (c.isMesh) c.visible = true; }); }
-
-        const appSlot = APP.hands[hs.handedness];
-        if (appSlot) { appSlot.xrHand = hs.hand; appSlot.active = hs.isTracked; appSlot.isHand = true; appSlot.defaultModel = hs.defaultModel; }
-        if (hs.handedness === 'left' && wrist && wrist.visible) {
-          wristGroup.visible = true; _v1.set(0, 0.08, -0.04).applyQuaternion(wrist.quaternion);
-          wristGroup.position.copy(wrist.position).add(_v1); renderer.xr.getCamera().getWorldPosition(_v2); wristGroup.lookAt(_v2); leftWristPlaced = true;
-        }
+        const appSlot = APP.hands[hs.handedness]; if (appSlot) { appSlot.xrHand = hs.hand; appSlot.active = hs.isTracked; appSlot.isHand = true; appSlot.defaultModel = hs.defaultModel; }
+        if (hs.handedness === 'left' && wrist && wrist.visible) { wristGroup.visible = true; _v1.set(0, 0.08, -0.04).applyQuaternion(wrist.quaternion); wristGroup.position.copy(wrist.position).add(_v1); renderer.xr.getCamera().getWorldPosition(_v2); wristGroup.lookAt(_v2); leftWristPlaced = true; }
         if (indexTip && indexTip.visible) checkVRPanelTouches(indexTip.position, nowMs);
         if (!hs.isTracked) { hs.cursor.visible = false; hs.pointingAt = null; hs.pointingInfo = null; hs.isWaving = false; if (appSlot) appSlot.pinching = false; if (hs.isPinching) { hs.isPinching = false; releaseFallbackGrab(hs); } continue; }
-
-        const pinchDist = thumbTip.position.distanceTo(indexTip.position);
-        hs.activePinchPos.addVectors(thumbTip.position, indexTip.position).multiplyScalar(0.5); _q2.copy(wrist ? wrist.quaternion : indexTip.quaternion);
-        const pinchedNow = hs.isPinching ? pinchDist < PINCH_END_DIST : pinchDist < PINCH_START_DIST;
-        if (appSlot) { appSlot.pinching = pinchedNow; appSlot.pinchPos.copy(hs.activePinchPos); }
-        if (dt > 1e-4) { _v3.subVectors(hs.activePinchPos, hs.prevPinchPos).divideScalar(dt); hs.smoothVel.lerp(_v3, 0.45); }
-        hs.prevPinchPos.copy(hs.activePinchPos);
-
-        measureFingerCurls(hs.hand, _tempCurls);
-        hs.prevPoseLabel = hs.handPoseLabel; hs.handPoseLabel = classifyFingerShape(_tempCurls, pinchedNow);
+        const pinchDist = thumbTip.position.distanceTo(indexTip.position); hs.activePinchPos.addVectors(thumbTip.position, indexTip.position).multiplyScalar(0.5); _q2.copy(wrist ? wrist.quaternion : indexTip.quaternion);
+        const pinchedNow = hs.isPinching ? pinchDist < PINCH_END_DIST : pinchDist < PINCH_START_DIST; if (appSlot) { appSlot.pinching = pinchedNow; appSlot.pinchPos.copy(hs.activePinchPos); }
+        if (dt > 1e-4) { _v3.subVectors(hs.activePinchPos, hs.prevPinchPos).divideScalar(dt); hs.smoothVel.lerp(_v3, 0.45); } hs.prevPinchPos.copy(hs.activePinchPos);
+        measureFingerCurls(hs.hand, _tempCurls); hs.prevPoseLabel = hs.handPoseLabel; hs.handPoseLabel = classifyFingerShape(_tempCurls, pinchedNow);
         hs.isWaving = (hs.handPoseLabel === 'open_palm' && hs.activePinchPos.y > 1.12 && hs.smoothVel.length() > 0.42);
+        if (nowMs - lastSocialEventMs > 9000 && hs.isWaving) { lastSocialEventMs = nowMs; APP.ik?.setLookTarget?.('teacher_hand'); notifyWorldEvent(`Teacher is waving their ${hs.handedness} hand at you.`); }
         hs.pointingAt = null; hs.pointingInfo = null;
         if (hs.handPoseLabel === 'pointing' && (indexInter?.visible || indexProx?.visible)) {
           const baseJoint = indexProx?.visible ? indexProx : indexInter; _v4.subVectors(indexTip.position, baseJoint.position);
-          if (_v4.lengthSq() > 1e-6) {
-            const pInfo = computeRayTarget(indexTip.position, _v4.normalize());
-            if (pInfo) {
-              hs.pointingInfo = pInfo; hs.pointingAt = pInfo.target;
-              if (!lastPointedWorldPos) lastPointedWorldPos = new THREE.Vector3(); lastPointedWorldPos.set(pInfo.hit_pos[0], pInfo.hit_pos[1], pInfo.hit_pos[2]);
-              const ptKey = `${pInfo.target}_${pInfo.robot_part || ''}`;
-              if (ptKey !== lastPointKey && nowMs - lastPointAlertMs > 3000) { lastPointKey = ptKey; lastPointAlertMs = nowMs; APP.ik?.setLookTarget?.(pInfo.surface === 'object' ? pInfo.target : 'pointed_spot', false); }
-            }
-          }
+          if (_v4.lengthSq() > 1e-6) { const pInfo = computeRayTarget(indexTip.position, _v4.normalize()); if (pInfo) { hs.pointingInfo = pInfo; hs.pointingAt = pInfo.target; if (!lastPointedWorldPos) lastPointedWorldPos = new THREE.Vector3(); lastPointedWorldPos.set(pInfo.hit_pos[0], pInfo.hit_pos[1], pInfo.hit_pos[2]); } }
         }
-        if (pinchedNow && !hs.isPinching) { hs.isPinching = true; tryFallbackGrab(hs, hs.activePinchPos, _q2); }
-        else if (!pinchedNow && hs.isPinching) { hs.isPinching = false; releaseFallbackGrab(hs); }
+        if (hs.pointingInfo) {
+          const ptKey = `${hs.pointingInfo.target}_${hs.pointingInfo.robot_part || ''}`;
+          if (ptKey !== lastPointKey && nowMs - lastPointAlertMs > 5000) { lastPointKey = ptKey; lastPointAlertMs = nowMs; APP.ik?.setLookTarget?.(hs.pointingInfo.surface === 'table' ? 'pointed_spot' : hs.pointingInfo.target); }
+        }
+        if (pinchedNow && !hs.isPinching) { hs.isPinching = true; tryFallbackGrab(hs, hs.activePinchPos, _q2); } else if (!pinchedNow && hs.isPinching) { hs.isPinching = false; releaseFallbackGrab(hs); }
         if (hs.ikHandle) APP.ik?.moveHandle?.(hs.ikHandle, hs.activePinchPos, _q2);
         else if (hs.grabbedObj) { _v4.copy(hs.grabLocalOffset).applyQuaternion(_q2).add(hs.activePinchPos); hs.grabbedObj.mesh.position.copy(_v4); hs.grabbedObj.mesh.quaternion.copy(_q2).multiply(hs.grabLocalQuat); }
         else if (hs.grabRopeIdx !== -1) { ropePos[hs.grabRopeIdx].copy(hs.activePinchPos); ropePrev[hs.grabRopeIdx].copy(hs.activePinchPos); }
-        hs.cursor.visible = !APP.handPhysicsActive || hs.grabRopeIdx !== -1 || !!hs.ikHandle;
-        hs.cursor.position.copy(hs.activePinchPos); hs.cursorMat.color.setHex((hs.ikHandle || hs.grabbedObj || hs.grabRopeIdx !== -1) ? 0x34d399 : 0x38bdf8);
+        hs.cursor.visible = !APP.handPhysicsActive || hs.grabRopeIdx !== -1 || !!hs.ikHandle; hs.cursor.position.copy(hs.activePinchPos); hs.cursorMat.color.setHex((hs.ikHandle || hs.grabbedObj || hs.grabRopeIdx !== -1) ? 0x34d399 : 0x38bdf8);
+      }
+      if (nowMs - lastOfferAlertMs > 8000 && APP.ik?.getRobotPos) {
+        const rPos = APP.ik.getRobotPos();
+        for (let i = 0; i < rigidObjects.length; i++) { const o = rigidObjects[i]; if (o.isHeld && !isHeldByRobot(o) && Math.hypot(o.mesh.position.x - rPos.x, o.mesh.position.z - rPos.z) < 0.85) { lastOfferAlertMs = nowMs; APP.ik.setLookTarget?.(o.id); notifyWorldEvent(`Teacher is holding ${o.id} close in front of you.`); break; } }
       }
       if (!leftWristPlaced) wristGroup.visible = false;
       if (!anyHandVisible) { vrNoHandTimer += dt; if (vrNoHandTimer > 3.5) drawSubtitleBanner('Hold bare hands in front of Quest cameras', 'Waiting for Hands', '#fbbf24'); } else vrNoHandTimer = 0;
@@ -878,108 +595,73 @@
 
     function getTeacherHeldItem() {
       for (let i = 0; i < rigidObjects.length; i++) if (rigidObjects[i].isHeld && !isHeldByRobot(rigidObjects[i])) return rigidObjects[i].id;
-      for (let i = 0; i < ROPE_NODES; i++) if (ropePinnedBy[i] && !String(ropePinnedBy[i]).startsWith('robot')) return 'rope';
-      return null;
+      for (let i = 0; i < ROPE_NODES; i++) if (ropePinnedBy[i] && !String(ropePinnedBy[i]).startsWith('robot')) return 'rope'; return null;
     }
     APP.getTeacherHeldItem = getTeacherHeldItem;
 
     function buildWorldPerceptionSnapshot() {
-      const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
-      cam.getWorldPosition(_v1); _v2.set(0, 0, -1).applyQuaternion(cam.quaternion);
-      const teacherLookingAt = computeRayTarget(_v1, _v2);
-      const r3 = (v) => [Number(v.x.toFixed(2)), Number(v.y.toFixed(2)), Number(v.z.toFixed(2))];
-      const robStatus = APP.ik?.getStatus ? APP.ik.getStatus() : { status: 'ik_not_loaded' };
-      const rPos = APP.ik?.getRobotPos ? APP.ik.getRobotPos() : new THREE.Vector3(0, 0, -1.5);
-      const yawRad = THREE.MathUtils.degToRad(robStatus.body_yaw_deg || 0);
-      const fwdX = Math.sin(yawRad), fwdZ = Math.cos(yawRad), leftX = Math.cos(yawRad), leftZ = -Math.sin(yawRad);
-
+      const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; cam.getWorldPosition(_v1); _v2.set(0, 0, -1).applyQuaternion(cam.quaternion);
+      const teacherLookingAt = computeRayTarget(_v1, _v2), r3 = (v) => [Number(v.x.toFixed(2)), Number(v.y.toFixed(2)), Number(v.z.toFixed(2))];
+      const robStatus = APP.ik?.getStatus ? APP.ik.getStatus() : { status: 'ik_not_loaded' }, rPos = APP.ik?.getRobotPos ? APP.ik.getRobotPos() : new THREE.Vector3(0, 0, -1.75);
+      const yawRad = THREE.MathUtils.degToRad(robStatus.body_yaw_deg || 0), fwdX = Math.sin(yawRad), fwdZ = Math.cos(yawRad), leftX = Math.cos(yawRad), leftZ = -Math.sin(yawRad);
       const relDescribe = (wp) => {
-        const dx = wp.x - rPos.x, dz = wp.z - rPos.z, dist = Number(Math.hypot(dx, dz).toFixed(2));
-        const fwd = dx * fwdX + dz * fwdZ, side = dx * leftX + dz * leftZ;
+        const dx = wp.x - rPos.x, dz = wp.z - rPos.z, dist = Number(Math.hypot(dx, dz).toFixed(2)), fwd = dx * fwdX + dz * fwdZ, side = dx * leftX + dz * leftZ;
         const dir = Math.abs(fwd) >= Math.abs(side) ? (fwd >= 0 ? 'in_front' : 'behind') : (side >= 0 ? 'to_left' : 'to_right');
-        return { dist, dir, forward_m: Number(fwd.toFixed(2)), left_m: Number(side.toFixed(2)) };
+        const reach_hint = dist <= 0.48 && wp.y >= 0.80 ? 'within_arm_reach' : (wp.y < 0.35 && dist <= 0.42) ? 'squat_to_reach' : (dist <= 0.64 && wp.y >= 0.35) ? 'lean_forward_to_reach' : 'walk_closer';
+        return { dist, dir, forward_m: Number(fwd.toFixed(2)), left_m: Number(side.toFixed(2)), reach_hint };
       };
-
       const objects = rigidObjects.map((o) => {
         const p = o.mesh.position; let state = 'in_air';
-        if (o.heldBy === 'robot_left') state = 'held_by_robot_left';
-        else if (o.heldBy === 'robot_right') state = 'held_by_robot_right';
-        else if (o.isHeld) state = 'held_by_teacher';
-        else if (p.y <= 0.08) state = 'on_floor';
-        else for (const obs of WORLD_OBSTACLES) if ((obs.kind === 'table' || obs.kind === 'big_box') && p.x >= obs.minX - 0.02 && p.x <= obs.maxX + 0.02 && p.z >= obs.minZ - 0.02 && p.z <= obs.maxZ + 0.02 && Math.abs((p.y - o.halfExtent) - obs.topY) < 0.14) { state = `on_${obs.id}`; break; }
-        const rel = relDescribe(p);
-        return { id: o.id, affordance: o.affordance || null, world_pos: r3(p), dist_m: rel.dist, dir: rel.dir, forward_m: rel.forward_m, left_m: rel.left_m, state };
+        if (o.heldBy === 'robot_left') state = 'held_by_robot_left'; else if (o.heldBy === 'robot_right') state = 'held_by_robot_right'; else if (o.heldBy === 'robot') state = 'held_by_robot';
+        else if (o.heldBy === 'vr_arm_left') state = 'held_by_teacher_left'; else if (o.heldBy === 'vr_arm_right') state = 'held_by_teacher_right'; else if (o.heldBy === 'vr_arm_squeeze') state = 'held_by_teacher_both';
+        else if (o.isHeld) state = 'held_by_teacher'; else if (p.y <= 0.08) state = 'on_floor';
+        else { for (const obs of WORLD_OBSTACLES) { if ((obs.kind === 'table' || obs.kind === 'big_box') && p.x >= obs.minX - 0.02 && p.x <= obs.maxX + 0.02 && p.z >= obs.minZ - 0.02 && p.z <= obs.maxZ + 0.02 && Math.abs((p.y - o.halfExtent) - obs.topY) < 0.14) { state = `on_${obs.id}`; break; } } }
+        const rel = relDescribe(p); return { id: o.id, affordance: o.affordance || null, world_pos: r3(p), dist_m: rel.dist, relative_to_robot: rel.dir, body_relative: { forward_m: rel.forward_m, left_m: rel.left_m, height_m: Number(p.y.toFixed(2)), reach_hint: rel.reach_hint }, speed: Number(o.physics.vel.length().toFixed(2)), state };
       });
-
-      const environment_structures = entities.filter((e) => ['furniture', 'big_box', 'bar', 'wall'].includes(e.category)).map((e) => {
+      const cloths = (APP.cloths || []).map((c) => ({ id: c.id, world_pos: r3(c.pos[0]), dist_m: Number(c.pos[0].distanceTo(rPos).toFixed(2)) }));
+      const environment_structures = entities.filter((e) => e.category === 'furniture' || e.category === 'big_box' || e.category === 'bar' || e.category === 'wall').map((e) => {
         const b = APP.bvh?.getEntityBoundsWorld?.(e), center = b ? new THREE.Vector3(b.center[0], b.center[1], b.center[2]) : e.group.position, rel = relDescribe(center);
-        return { id: e.id, kind: e.category, center: b ? b.center.map((n) => Number(n.toFixed(2))) : r3(center), top_y: b ? Number(b.maxY.toFixed(2)) : null, size_m: b ? b.size.map((n) => Number(n.toFixed(2))) : null, dist_m: rel.dist, dir: rel.dir };
+        return { id: e.id, kind: e.category, center: b ? b.center.map((n) => Number(n.toFixed(2))) : r3(center), top_y: b ? Number(b.maxY.toFixed(2)) : null, size_m: b ? b.size.map((n) => Number(n.toFixed(2))) : null, dist_m: rel.dist, relative_to_robot: rel.dir };
       });
-
-      const describeHand = (side) => {
-        const h = APP.getHandStateBySide(side); if (!h?.isTracked) return 'not_visible';
-        const held = rigidObjects.find((o) => o.heldBy === `vr_arm_${side}`) || h.grabbedObj;
-        return { pos: r3(h.activePinchPos), pose: h.handPoseLabel, waving: h.isWaving, holding: held ? held.id : (h.grabRopeIdx !== -1 ? 'rope' : null), pointing: h.pointingInfo || null };
-      };
-
-      const teacherRel = relDescribe(_v1);
+      const describeHand = (side) => { const h = APP.getHandStateBySide(side); if (!h?.isTracked) return 'not_visible'; const held = rigidObjects.find((o) => o.heldBy === `vr_arm_${side}`) || h.grabbedObj; return { pos: r3(h.activePinchPos), pose: h.handPoseLabel, waving: h.isWaving, holding: held ? held.id : (h.grabRopeIdx !== -1 ? 'rope' : null), pointing: h.pointingInfo || null }; };
+      const teacherRel = relDescribe(_v1), recentLessons = (repoState.trainText || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(-12);
       const snap = {
-        teacher: { head_pos: r3(_v1), dist_m: teacherRel.dist, dir: teacherRel.dir, posture: _v1.y < 1.25 ? 'crouching' : 'standing', looking_at: teacherLookingAt, holding_any: getTeacherHeldItem(), last_pointed_spot: APP.getLastPointedSpot(), left_hand: describeHand('left'), right_hand: describeHand('right') },
+        teacher: { head_pos: r3(_v1), dist_m: teacherRel.dist, relative_to_robot: teacherRel.dir, forward_m: teacherRel.forward_m, left_m: teacherRel.left_m, posture: _v1.y < 1.25 ? 'crouching' : 'standing', looking_at: teacherLookingAt, holding_any: getTeacherHeldItem(), last_pointed_spot: APP.getLastPointedSpot(), left_hand: describeHand('left'), right_hand: describeHand('right') },
         robot: robStatus, room_bounds: ROOM_BOUNDS, environment_structures,
-        cloths: (APP.cloths || []).map((c) => ({ id: c.id, center: r3(c.pos[Math.floor(c.pos.length * 0.5)]) })),
         learned_skills: Object.entries(repoState.clips || {}).map(([name, c]) => ({ name, description: c.description || '', object: c.interaction?.objectId || null })),
+        recent_lessons: recentLessons,
         fbx_assets_available: APP.fbx?.getCatalogDetails ? APP.fbx.getCatalogDetails() : [],
         glb_props_available: APP.props?.getCatalogDetails ? APP.props.getCatalogDetails() : [],
-        loaded_extensions: APP.extensions.list(),
-        objects, rope_mid_world: r3(ropePos[7])
+        objects, cloths, rope_mid_world: r3(ropePos[7])
       };
-      for (const hook of perceptionHooks) {
-        try { const extra = hook(snap); if (extra && typeof extra === 'object') Object.assign(snap, extra); } catch (_) {}
-      }
+      for (const [k, fn] of perceptionHooks.entries()) { try { snap[k] = fn(); } catch (_) {} }
       return snap;
     }
 
     const wristGroup = new THREE.Group(); wristGroup.visible = false; scene.add(wristGroup);
     const wristCanvas = document.createElement('canvas'); wristCanvas.width = 512; wristCanvas.height = 256;
     const wristCtx = wristCanvas.getContext('2d'), wristTex = new THREE.CanvasTexture(wristCanvas); wristTex.colorSpace = THREE.SRGBColorSpace;
-    const WRIST_W = 0.24, WRIST_H = 0.12;
-    const wristMesh = new THREE.Mesh(new THREE.PlaneGeometry(WRIST_W, WRIST_H), new THREE.MeshBasicMaterial({ map: wristTex, transparent: true, side: THREE.DoubleSide }));
-    wristGroup.add(wristMesh);
+    const WRIST_W = 0.24, WRIST_H = 0.12, wristMesh = new THREE.Mesh(new THREE.PlaneGeometry(WRIST_W, WRIST_H), new THREE.MeshBasicMaterial({ map: wristTex, transparent: true, side: THREE.DoubleSide })); wristGroup.add(wristMesh);
     const vrKeyboardGroup = new THREE.Group(); vrKeyboardGroup.visible = false; vrKeyboardGroup.position.set(0, 1.08, -0.42); vrKeyboardGroup.rotation.x = -0.45; scene.add(vrKeyboardGroup);
     const KB_W = 0.64, KB_H = 0.30, kbCanvas = document.createElement('canvas'); kbCanvas.width = 1024; kbCanvas.height = 480;
     const kbCtx = kbCanvas.getContext('2d'), kbTex = new THREE.CanvasTexture(kbCanvas); kbTex.colorSpace = THREE.SRGBColorSpace;
-    const kbMesh = new THREE.Mesh(new THREE.PlaneGeometry(KB_W, KB_H), new THREE.MeshBasicMaterial({ map: kbTex, transparent: true, side: THREE.DoubleSide }));
-    vrKeyboardGroup.add(kbMesh);
+    const kbMesh = new THREE.Mesh(new THREE.PlaneGeometry(KB_W, KB_H), new THREE.MeshBasicMaterial({ map: kbTex, transparent: true, side: THREE.DoubleSide })); vrKeyboardGroup.add(kbMesh);
     const KB_ROWS = [['1','2','3','4','5','6','7','8','9','0'], ['Q','W','E','R','T','Y','U','I','O','P'], ['A','S','D','F','G','H','J','K','L'], ['Z','X','C','V','B','N','M','DEL'], ['CLR','SPACE','SEND']];
     let kbBuffer = '', kbFlashKey = '';
 
     function redrawWristPanel(highlightIdx = -1) {
-      const ctx = wristCtx; ctx.clearRect(0, 0, 512, 256);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)'; ctx.beginPath(); ctx.roundRect(4, 4, 504, 248, 20); ctx.fill(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.stroke();
-      const ikOn = !!APP.ik?.areHandlesVisible?.();
-      const labels = [geminiState.micEnabled ? 'Mic: ON' : 'Mic: OFF', vrKeyboardGroup.visible ? 'Hide Keys' : 'Keyboard', ikOn ? 'IK Handles: ON' : 'IK Handles', 'Save Now', 'Relax Pose', 'Exit VR'];
+      const ctx = wristCtx; ctx.clearRect(0, 0, 512, 256); ctx.fillStyle = 'rgba(15, 23, 42, 0.9)'; ctx.beginPath(); ctx.roundRect(4, 4, 504, 248, 20); ctx.fill(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.stroke();
+      const ikOn = !!APP.ik?.areHandlesVisible?.(), labels = [geminiState.micEnabled ? 'Mic: ON' : 'Mic: OFF', vrKeyboardGroup.visible ? 'Hide Keys' : 'Keyboard', ikOn ? 'IK Handles: ON' : 'IK Handles', 'Save Now', 'Relax Pose', 'Exit VR'];
       const colors = [geminiState.micEnabled ? '#065f46' : '#7f1d1d', '#1e3a5f', ikOn ? '#047857' : '#1e3a5f', '#1e3a5f', '#334155', '#7f1d1d'];
-      for (let i = 0; i < 6; i++) {
-        const x = 18 + (i % 2) * 244, y = 16 + Math.floor(i / 2) * 76;
-        ctx.fillStyle = i === highlightIdx ? '#0ea5e9' : colors[i]; ctx.beginPath(); ctx.roundRect(x, y, 230, 64, 12); ctx.fill();
-        ctx.fillStyle = '#f8fafc'; ctx.font = '700 24px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(labels[i], x + 115, y + 32);
-      }
+      for (let i = 0; i < 6; i++) { const x = 18 + (i % 2) * 244, y = 16 + Math.floor(i / 2) * 76; ctx.fillStyle = i === highlightIdx ? '#0ea5e9' : colors[i]; ctx.beginPath(); ctx.roundRect(x, y, 230, 64, 12); ctx.fill(); ctx.fillStyle = '#f8fafc'; ctx.font = '700 24px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(labels[i], x + 115, y + 32); }
       wristTex.needsUpdate = true;
     }
     function redrawVRKeyboard() {
-      const ctx = kbCtx; ctx.clearRect(0, 0, 1024, 480);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)'; ctx.beginPath(); ctx.roundRect(6, 6, 1012, 468, 24); ctx.fill(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4; ctx.stroke();
-      ctx.fillStyle = '#090d16'; ctx.beginPath(); ctx.roundRect(24, 20, 976, 64, 12); ctx.fill();
-      ctx.fillStyle = kbBuffer ? '#f8fafc' : '#64748b'; ctx.font = '600 28px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(kbBuffer || 'Tap keys to type a message or lesson...', 40, 52, 944);
+      const ctx = kbCtx; ctx.clearRect(0, 0, 1024, 480); ctx.fillStyle = 'rgba(15, 23, 42, 0.92)'; ctx.beginPath(); ctx.roundRect(6, 6, 1012, 468, 24); ctx.fill(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4; ctx.stroke();
+      ctx.fillStyle = '#090d16'; ctx.beginPath(); ctx.roundRect(24, 20, 976, 64, 12); ctx.fill(); ctx.fillStyle = kbBuffer ? '#f8fafc' : '#64748b'; ctx.font = '600 28px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(kbBuffer || 'Tap keys to type a message or lesson...', 40, 52, 944);
       for (let r = 0; r < KB_ROWS.length; r++) {
         const row = KB_ROWS[r], y = 98 + r * 72, totalUnits = row.reduce((acc, k) => acc + (k === 'SPACE' ? 4 : k.length > 1 ? 1.6 : 1), 0); let curX = 24;
-        for (let c = 0; c < row.length; c++) {
-          const key = row[c], units = key === 'SPACE' ? 4 : key.length > 1 ? 1.6 : 1, kw = (units / totalUnits) * 976 - 8;
-          ctx.fillStyle = key === kbFlashKey ? '#38bdf8' : key === 'SEND' ? '#059669' : key === 'CLR' || key === 'DEL' ? '#7f1d1d' : '#253047';
-          ctx.beginPath(); ctx.roundRect(curX + 4, y + 4, kw, 62, 10); ctx.fill();
-          ctx.fillStyle = '#f8fafc'; ctx.font = '700 24px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(key, curX + 4 + kw * 0.5, y + 36); curX += kw + 8;
-        }
+        for (let c = 0; c < row.length; c++) { const key = row[c], units = key === 'SPACE' ? 4 : key.length > 1 ? 1.6 : 1, kw = (units / totalUnits) * 976 - 8; ctx.fillStyle = key === kbFlashKey ? '#38bdf8' : key === 'SEND' ? '#059669' : key === 'CLR' || key === 'DEL' ? '#7f1d1d' : '#253047'; ctx.beginPath(); ctx.roundRect(curX + 4, y + 4, kw, 62, 10); ctx.fill(); ctx.fillStyle = '#f8fafc'; ctx.font = '700 24px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(key, curX + 4 + kw * 0.5, y + 36); curX += kw + 8; }
       }
       kbTex.needsUpdate = true;
     }
@@ -991,11 +673,8 @@
       if (wristGroup.visible) {
         _v1.copy(fingerWorldPos); wristMesh.worldToLocal(_v1);
         if (Math.abs(_v1.z) < 0.03 && Math.abs(_v1.x) <= WRIST_W * 0.5 && Math.abs(_v1.y) <= WRIST_H * 0.5) {
-          const col = ((_v1.x / WRIST_W) + 0.5) < 0.5 ? 0 : 1, row = Math.min(2, Math.max(0, Math.floor((0.5 - (_v1.y / WRIST_H)) * 3)));
-          const btnIdx = row * 2 + col; lastTouchTimeMs = nowMs;
-          if (btnIdx === 0) toggleMic(); else if (btnIdx === 1) { vrKeyboardGroup.visible = !vrKeyboardGroup.visible; redrawWristPanel(1); }
-          else if (btnIdx === 2) { APP.ik?.toggleHandles?.(); redrawWristPanel(2); } else if (btnIdx === 3) { appendLesson(repoState.lastLesson || 'Teacher marked checkpoint', 'manual_save'); redrawWristPanel(3); }
-          else if (btnIdx === 4) { APP.ik?.relaxPose?.(); redrawWristPanel(4); } else if (btnIdx === 5) { const s = renderer.xr.getSession(); if (s) s.end(); }
+          const col = ((_v1.x / WRIST_W) + 0.5) < 0.5 ? 0 : 1, row = Math.min(2, Math.max(0, Math.floor((0.5 - (_v1.y / WRIST_H)) * 3))), btnIdx = row * 2 + col; lastTouchTimeMs = nowMs;
+          if (btnIdx === 0) toggleMic(); else if (btnIdx === 1) { vrKeyboardGroup.visible = !vrKeyboardGroup.visible; redrawWristPanel(1); } else if (btnIdx === 2) { APP.ik?.toggleHandles?.(); redrawWristPanel(2); } else if (btnIdx === 3) { appendLesson(repoState.lastLesson || 'Teacher marked checkpoint', 'manual_save'); redrawWristPanel(3); } else if (btnIdx === 4) { APP.ik?.relaxPose?.(); redrawWristPanel(4); } else if (btnIdx === 5) { const s = renderer.xr.getSession(); if (s) s.end(); }
           setTimeout(() => redrawWristPanel(-1), 200); return true;
         }
       }
@@ -1005,16 +684,7 @@
           const pxX = ((_v1.x / KB_W) + 0.5) * 1024, pxY = (0.5 - (_v1.y / KB_H)) * 480, r = Math.floor((pxY - 98) / 72);
           if (r >= 0 && r < KB_ROWS.length) {
             const row = KB_ROWS[r], totalUnits = row.reduce((acc, k) => acc + (k === 'SPACE' ? 4 : k.length > 1 ? 1.6 : 1), 0); let curX = 24;
-            for (let c = 0; c < row.length; c++) {
-              const key = row[c], units = key === 'SPACE' ? 4 : key.length > 1 ? 1.6 : 1, kw = (units / totalUnits) * 976 - 8;
-              if (pxX >= curX + 4 && pxX <= curX + 4 + kw) {
-                lastTouchTimeMs = nowMs; kbFlashKey = key;
-                if (key === 'DEL') kbBuffer = kbBuffer.slice(0, -1); else if (key === 'CLR') kbBuffer = ''; else if (key === 'SPACE') kbBuffer += ' ';
-                else if (key === 'SEND') { if (kbBuffer.trim()) sendTextToGemini(kbBuffer.trim()); kbBuffer = ''; } else kbBuffer += key.toLowerCase();
-                redrawVRKeyboard(); setTimeout(() => { kbFlashKey = ''; redrawVRKeyboard(); }, 180); return true;
-              }
-              curX += kw + 8;
-            }
+            for (let c = 0; c < row.length; c++) { const key = row[c], units = key === 'SPACE' ? 4 : key.length > 1 ? 1.6 : 1, kw = (units / totalUnits) * 976 - 8; if (pxX >= curX + 4 && pxX <= curX + 4 + kw) { lastTouchTimeMs = nowMs; kbFlashKey = key; if (key === 'DEL') kbBuffer = kbBuffer.slice(0, -1); else if (key === 'CLR') kbBuffer = ''; else if (key === 'SPACE') kbBuffer += ' '; else if (key === 'SEND') { if (kbBuffer.trim()) sendTextToGemini(kbBuffer.trim()); kbBuffer = ''; } else kbBuffer += key.toLowerCase(); redrawVRKeyboard(); setTimeout(() => { kbFlashKey = ''; redrawVRKeyboard(); }, 180); return true; } curX += kw + 8; }
           }
         }
       }
@@ -1024,149 +694,93 @@
 
     function streamRobotEyeFrame(nowMs) {
       if (!APP.ik?.getEyeTransform || !geminiState.connected || !geminiState.setupDone || geminiState.ws?.readyState !== WebSocket.OPEN) return;
-      if (nowMs - geminiState.lastEyeSentMs < 1500) return;
-      geminiState.lastEyeSentMs = nowMs;
+      if (nowMs - geminiState.lastEyeSentMs < 1500) return; geminiState.lastEyeSentMs = nowMs;
       APP.ik.getEyeTransform(eyeCamera.position, _v1); eyeCamera.lookAt(_v1);
       const prevXR = renderer.xr.enabled, prevSubVis = subMesh.visible;
-      try { subMesh.visible = false; renderer.xr.enabled = false; renderer.setRenderTarget(eyeTarget); renderer.render(scene, eyeCamera); renderer.readRenderTargetPixels(eyeTarget, 0, 0, EYE_W, EYE_H, eyePixels); }
-      catch (_) { return; } finally { renderer.setRenderTarget(null); renderer.xr.enabled = prevXR; subMesh.visible = prevSubVis; }
-      const dst = eyeImgData.data;
-      for (let y = 0; y < EYE_H; y++) { const s = (EYE_H - 1 - y) * EYE_W * 4, d = y * EYE_W * 4; for (let x = 0; x < EYE_W * 4; x++) dst[d + x] = eyePixels[s + x]; }
-      eyeCtx.putImageData(eyeImgData, 0, 0);
-      geminiState.ws.send(JSON.stringify({ realtimeInput: { video: { data: eyeCanvas.toDataURL('image/jpeg', 0.6).split(',')[1], mimeType: 'image/jpeg' } } }));
+      try { subMesh.visible = false; renderer.xr.enabled = false; renderer.setRenderTarget(eyeTarget); renderer.render(scene, eyeCamera); renderer.readRenderTargetPixels(eyeTarget, 0, 0, EYE_W, EYE_H, eyePixels); } catch (_) { return; }
+      finally { renderer.setRenderTarget(null); renderer.xr.enabled = prevXR; subMesh.visible = prevSubVis; }
+      const dst = eyeImgData.data; for (let y = 0; y < EYE_H; y++) { const s = (EYE_H - 1 - y) * EYE_W * 4, d = y * EYE_W * 4; for (let x = 0; x < EYE_W * 4; x++) dst[d + x] = eyePixels[s + x]; }
+      eyeCtx.putImageData(eyeImgData, 0, 0); geminiState.ws.send(JSON.stringify({ realtimeInput: { video: { data: eyeCanvas.toDataURL('image/jpeg', 0.6).split(',')[1], mimeType: 'image/jpeg' } } }));
     }
 
     function notifyWorldEvent(eventText) {
       appendLog('System', eventText);
-      const now = performance.now();
-      if (APP.ik?.isActionBusy?.() || geminiState.activeSources.length > 0 || now - geminiState.lastWorldEventMs < 9000) return;
-      geminiState.lastWorldEventMs = now;
+      if (APP.ik?.isActionBusy?.()) return;
       if (geminiState.connected && geminiState.setupDone && geminiState.ws?.readyState === WebSocket.OPEN) {
         geminiState.ws.send(JSON.stringify({ realtimeInput: { text: `[WORLD_EVENT] ${eventText}` } }));
       }
     }
 
     const CORE_TOOL_DECLS = [
-      { name: 'perceive_world', description: 'Inspect full 3D awareness: teacher gaze/hands/pointed_spot, Xbot world_pos, facing_teacher, dist_to_teacher_m, location_context, body_parts, holdings, environment_structures, cloths, glb_props_available, fbx_assets_available, and objects.' },
-      { name: 'spawn_object', description: 'Spawn a .glb/.gltf object from GitHub assets. Use target_size_m for real-world scale (e.g. cat=0.48, horse=2.2, cup=0.11, guitar=0.98, chair=0.9). Small <=0.42m spawn on table, large >0.42m spawn on open floor.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, where: { type: 'STRING' }, target_size_m: { type: 'NUMBER' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['name'] } },
-      { name: 'create_object', description: 'Create ANYTHING in real time! Either kind="cloth" (real soft-body cloth physics with width, height, color, pinned="none|top_corners|top_edge", where) OR kind="compound" (custom 3D object built from parts: [{shape:"box|sphere|cylinder|cone|torus", pos:[x,y,z], rot:[rx,ry,rz], size:[sx,sy,sz], color:"#hex"}], target_size_m, is_static, where).', parameters: { type: 'OBJECT', properties: { kind: { type: 'STRING' }, name: { type: 'STRING' }, width: { type: 'NUMBER' }, height: { type: 'NUMBER' }, color: { type: 'STRING' }, pinned: { type: 'STRING' }, where: { type: 'STRING' }, target_size_m: { type: 'NUMBER' }, is_static: { type: 'BOOLEAN' }, suggested_action: { type: 'STRING' }, two_handed: { type: 'BOOLEAN' }, parts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { shape: { type: 'STRING' }, pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, rot: { type: 'ARRAY', items: { type: 'NUMBER' } }, size: { type: 'ARRAY', items: { type: 'NUMBER' } }, color: { type: 'STRING' }, roughness: { type: 'NUMBER' }, metalness: { type: 'NUMBER' } } } } }, required: ['kind', 'name'] } },
-      { name: 'use_object', description: 'Hold and use/play an object intelligently (e.g. play guitar two-handed, sing into mic, drink from cup, read book, swing sword, sit on chair).', parameters: { type: 'OBJECT', properties: { object_id: { type: 'STRING' }, action: { type: 'STRING' } } } },
-      { name: 'hang_on_bar', description: 'Rational-first bar hanging: walks under bar_high, faces forward, locks both IK hands onto bar, lifts legs, and blends hang FBX sway if available.', parameters: { type: 'OBJECT', properties: { bar_id: { type: 'STRING' }, style: { type: 'STRING' } } } },
-      { name: 'turn_to', description: 'Pivot Xbot whole body and feet toward: around, back, left, right, teacher, table, big_box_left, bar_high, wall_back, home, pointed_spot, object id, or angle_deg.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, angle_deg: { type: 'NUMBER' }, relative: { type: 'BOOLEAN' } } } },
-      { name: 'walk_to', description: 'Walk Xbot with obstacle-avoiding footsteps: target (teacher, home, table, big_box_left, big_box_right, bar_high, bar_low, rope, pointed_spot, object id), OR x and z, OR direction + distance_m.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' } } } },
-      { name: 'set_posture', description: 'Change body posture: sit, crouch, kneel, or stand.', parameters: { type: 'OBJECT', properties: { posture: { type: 'STRING' } }, required: ['posture'] } },
-      { name: 'fbx_inspired_action', description: 'Play an exact matching GitHub *.fbx animation as expressive style (wave, dance, cheer, bow, stretch, kick). NEVER use for walking, turning, or bar-hanging.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target_object: { type: 'STRING' }, hand: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, mirror: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, upper_body_only: { type: 'BOOLEAN' } }, required: ['intent'] } },
+      { name: 'perceive_world', description: 'Inspect full 3D room & body awareness: teacher gaze/hands/pointed_spot, Xbot world_pos, facing_teacher, dist_to_teacher_m, location_context, body_parts, left/right holdings, objects (with affordances), cloths, environment_structures (table, big_box_*, bar_high, bar_low, wall_*), glb_props_available, fbx_assets_available, recent_lessons.' },
+      { name: 'spawn_object', description: 'Spawn a .glb/.gltf object from GitHub assets at its realistic real-world size (e.g. cat ~0.48m, horse ~2.25m, guitar ~0.98m, cup ~0.11m). Small items auto-place on table; big items auto-place on floor.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, where: { type: 'STRING' }, target_size_m: { type: 'NUMBER' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['name'] } },
+      { name: 'create_object', description: 'Build ANY custom 3D object or real-time physics cloth from scratch! For cloth: kind="cloth", width, height, color, pinned ("none"|"top_corners"|"top_edge"|"one"), where ("table"|"floor"|"air"|"big_box_left"). For custom 3D objects: kind="compound", name, target_size_m, where, is_static, parts=[{shape:"box"|"sphere"|"cylinder"|"cone"|"torus", pos:[x,y,z], rot:[rx,ry,rz], size:[sx,sy,sz], color:"#hex"}].', parameters: { type: 'OBJECT', properties: { kind: { type: 'STRING' }, name: { type: 'STRING' }, where: { type: 'STRING' }, width: { type: 'NUMBER' }, height: { type: 'NUMBER' }, color: { type: 'STRING' }, pinned: { type: 'STRING' }, target_size_m: { type: 'NUMBER' }, is_static: { type: 'BOOLEAN' }, suggested_action: { type: 'STRING' }, parts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { shape: { type: 'STRING' }, pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, rot: { type: 'ARRAY', items: { type: 'NUMBER' } }, size: { type: 'ARRAY', items: { type: 'NUMBER' } }, color: { type: 'STRING' } } } } }, required: ['kind'] } },
+      { name: 'use_object', description: 'Hold and use/play an object according to its affordance (play_guitar two-handed, sing_mic, drink, read_object, swing_tool, sit_on). Automatically walks & grabs it first if needed.', parameters: { type: 'OBJECT', properties: { object_id: { type: 'STRING' }, action: { type: 'STRING' } } } },
+      { name: 'hang_on_bar', description: 'RATIONAL-FIRST bar hanging: walks under bar_high, faces forward, locks BOTH IK hands onto the bar, lifts feet off the floor, and layers any matching hang FBX sway.', parameters: { type: 'OBJECT', properties: { bar_id: { type: 'STRING' }, style: { type: 'STRING' } } } },
+      { name: 'turn_to', description: 'Physically pivot Xbot whole body and feet: "around", "back", "left", "right", "teacher", "table", "big_box_left", "bar_high", "wall_back", "home", "pointed_spot", an object id, or angle_deg.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, angle_deg: { type: 'NUMBER' }, relative: { type: 'BOOLEAN' } } } },
+      { name: 'walk_to', description: 'Walk Xbot with real obstacle-avoiding footsteps: target (teacher, home, table, big_box_left, big_box_right, bar_high, bar_low, rope, cloth, pointed_spot, object id), OR x and z, OR direction + distance_m.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' } } } },
+      { name: 'set_posture', description: 'Change posture: sit, crouch, kneel, or stand.', parameters: { type: 'OBJECT', properties: { posture: { type: 'STRING' } }, required: ['posture'] } },
+      { name: 'fbx_inspired_action', description: 'Play a GitHub *.fbx animation guide (waving, dancing, cheering, bowing, kicking, stretching). NEVER use for walking, turning, or bar-hanging.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target_object: { type: 'STRING' }, hand: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, mirror: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, upper_body_only: { type: 'BOOLEAN' } }, required: ['intent'] } },
+      { name: 'spawn_fbx', description: 'Spawn an .fbx file into the room.', parameters: { type: 'OBJECT', properties: { filename: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['filename'] } },
       { name: 'set_ik_handles', description: 'Show or hide 3D IK handles.', parameters: { type: 'OBJECT', properties: { visible: { type: 'BOOLEAN' } }, required: ['visible'] } },
-      { name: 'improvise_motion', description: 'Custom pose/motion using { forward, side, up/height, palm, fingers } on left_arm/right_arm.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, hold: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, keyframes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { duration: { type: 'NUMBER' }, body_yaw_deg: { type: 'NUMBER' }, turn_deg: { type: 'NUMBER' }, crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' }, head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, look_at_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } }, left_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' } } }, right_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' } } } } } } }, required: ['intent', 'keyframes'] } },
-      { name: 'relax_pose', description: 'Return smoothly to relaxed standing pose.' },
-      { name: 'interact_physics', description: 'Realistic BVH grab/touch/place/throw: pick_up, touch, poke, push, shake, place_on_table, place_on_object, place_at_pos, hand_to_teacher, toss_to_teacher, throw_at, kick, swap_hands, clap_objects, release.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, object_id: { type: 'STRING' }, hand: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, speed: { type: 'NUMBER' } }, required: ['action'] } },
+      { name: 'improvise_motion', description: 'Custom whole-body/hand improvisation. Prefer { forward, side, up/height, palm, fingers } on left_arm/right_arm (forward>0 is front, side>0 outward, side<0 across chest).', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, hold: { type: 'BOOLEAN' }, loop: { type: 'BOOLEAN' }, keyframes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { duration: { type: 'NUMBER' }, body_yaw_deg: { type: 'NUMBER' }, turn_deg: { type: 'NUMBER' }, crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' }, hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } }, head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, look_at_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } }, left_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, right_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER' }, side: { type: 'NUMBER' }, up: { type: 'NUMBER' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } }, left_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }, right_foot: { type: 'ARRAY', items: { type: 'NUMBER' } } } } } }, required: ['intent', 'keyframes'] } },
+      { name: 'relax_pose', description: 'Return to relaxed standing pose (and drop from bar).' },
+      { name: 'interact_physics', description: 'Realistic BVH physics & two-handed manipulation (auto-walks, auto-faces, wraps fingers on surface, grabs cloth/rope/objects): pick_up, touch, poke, push, shake, place_on_table, place_on_object, place_at_pos, hand_to_teacher, toss_to_teacher, throw_at, kick, swap_hands, clap_objects, release.', parameters: { type: 'OBJECT', properties: { action: { type: 'STRING' }, object_id: { type: 'STRING' }, hand: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, speed: { type: 'NUMBER' } }, required: ['action'] } },
       { name: 'point_at', description: 'Look at and point index finger toward a target.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, hand: { type: 'STRING' }, duration: { type: 'NUMBER' } } } },
-      { name: 'look_at', description: 'Look at a target or [x,y,z].', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } } } } },
+      { name: 'look_at', description: 'Turn head/neck toward a target or [x,y,z].', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } } } } },
       { name: 'start_imitation', description: 'Mirror teacher movements.', parameters: { type: 'OBJECT', properties: { clip_name: { type: 'STRING' } }, required: ['clip_name'] } },
       { name: 'stop_imitation', description: 'Stop imitation and save skill.' },
-      { name: 'learn_pose_skill', description: 'Capture current pose as reusable skill.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, description: { type: 'STRING' }, duration: { type: 'NUMBER' } }, required: ['name'] } },
-      { name: 'play_clip', description: 'Execute a saved skill from clips.json.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' } }, required: ['name'] } },
-      { name: 'save_lesson', description: 'Save a rule or lesson to train.txt.', parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } }
+      { name: 'learn_pose_skill', description: 'Capture current pose as a reusable skill.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, description: { type: 'STRING' }, duration: { type: 'NUMBER' } }, required: ['name'] } },
+      { name: 'play_clip', description: 'Execute a saved skill from clips.json.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' }, joint_offsets: { type: 'STRING' } }, required: ['name'] } },
+      { name: 'save_lesson', description: 'Save a rule or correction to train.txt.', parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] } }
     ];
-
-    function getGeminiTools() {
-      const decls = CORE_TOOL_DECLS.slice();
-      for (const { decl } of customTools.values()) decls.push(decl);
-      return [{ functionDeclarations: decls }];
-    }
+    function getGeminiTools() { const decls = [...CORE_TOOL_DECLS]; for (const { decl } of customTools.values()) decls.push(decl); return [{ functionDeclarations: decls }]; }
 
     function buildSystemInstruction() {
       const clipList = Object.entries(repoState.clips || {}).map(([n, c]) => c?.description ? `${n} (${c.description})` : n).join(', ') || 'none';
       const fbxDetails = APP.fbx?.getCatalogDetails ? APP.fbx.getCatalogDetails().map((f) => `${f.path} [${f.tags.slice(0, 6).join(',')}]`).join(' | ') : 'none';
       const glbDetails = APP.props?.getCatalogDetails ? APP.props.getCatalogDetails().map((p) => `${p.path} (${p.kind}, ~${p.target_size_m}m)`).join(' | ') : 'none';
-
       return [
-        repoState.personalityText || DEFAULT_PERSONALITY,
-        '',
-        '--- STUDIO ENVIRONMENT (14m x 14m) & RULES ---',
+        repoState.personalityText || DEFAULT_PERSONALITY, '',
+        '--- 14m STUDIO ENVIRONMENT & RULES ---',
         `Objects: ${rigidObjects.map((o) => o.id).join(', ')}, rope.`,
-        `Structures: table (y=0.55, 1.4x0.66m at z=-0.85), big_box_left (x=2.65,z=-2.20,y=0.60), big_box_step (x=2.65,z=-1.38,y=0.32), big_box_right (x=-2.65,z=-2.00,y=0.82), bar_high (y=1.72 at x=-2.70,z=-4.20), bar_low (y=0.64 at x=2.70,z=-4.20), wall_back, wall_left, wall_right.`,
-        '1. OBEY USER COMMANDS DIRECTLY: Do what the teacher asks cleanly and calmly without repeating patterns.',
-        '2. RATIONAL LOGIC FIRST: walk_to for walking, turn_to for turning, hang_on_bar for bar hanging, use_object for playing/using props, interact_physics for grabbing/placing. Only use fbx_inspired_action for dances/waves/greetings/cheers.',
-        '3. HONEST STATUS: If a tool returns walking: true or action_started: true, it is STILL MOVING right now — do NOT say "I arrived" or "I picked it up" until world status confirms!',
-        '4. REAL-TIME CREATION: When asked to create cloth or any custom 3D object not in glb_props_available, use create_object immediately. For GLBs in glb_props_available, pass accurate real-world target_size_m (e.g. cat=0.48, horse=2.2, cup=0.11). Small items (<=0.42m) go on table; big items (>0.42m) go on floor.',
+        `Structures: table (top y=0.55), big_box_left (y=0.62), big_box_step (y=0.34), big_box_right (y=0.82), bar_high (y=1.72 at x=-2.8,z=-4.2), bar_low (y=0.64 at x=2.8,z=-4.2), wall_back, wall_left, wall_right.`,
+        '1. ALWAYS OBEY USER COMMANDS PROMPTLY. Execute tools directly without narrating steps ("I am picking it up", "I walked to you").',
+        '2. RATIONAL LOGIC FIRST: walk_to for walking, turn_to for turning, hang_on_bar for bar hanging, use_object for playing/using props (guitar, mic, cup, chair), interact_physics for grabbing/placing/throwing. Use fbx_inspired_action only for waves/dances/cheers/bows when a matching .fbx exists.',
+        '3. SIZING & CREATION: spawn_object for .glb assets (pass realistic target_size_m like 0.48 for cat, 2.25 for horse, 0.11 for cup; small <=0.42m on table, big >0.42m on floor). Use create_object for cloth physics (kind="cloth") or building any new 3D object in real time (kind="compound").',
         '--- BEGIN train.txt ---', repoState.trainText || '(empty)', '--- END train.txt ---',
-        `Saved skills: ${clipList}`,
-        `Available FBX guides: ${fbxDetails || 'none'}`,
-        `Available GLB props: ${glbDetails || 'none'}`,
-        `Loaded plugins: ${APP.extensions.list().join(', ') || 'none'}`
+        `Saved skills: ${clipList}`, `FBX guides: ${fbxDetails || 'none'}`, `GLB props: ${glbDetails || 'none'}`
       ].join('\n');
     }
 
-    function ensureAudioPlaybackCtx() {
-      if (!geminiState.playCtx) { const AC = window.AudioContext || window.webkitAudioContext; geminiState.playCtx = new AC({ sampleRate: 24000 }); }
-      if (geminiState.playCtx.state === 'suspended') geminiState.playCtx.resume();
-    }
-    function stopAllOutputAudio() {
-      for (let i = 0; i < geminiState.activeSources.length; i++) { try { geminiState.activeSources[i].stop(); } catch (_) {} }
-      geminiState.activeSources.length = 0; if (geminiState.playCtx) geminiState.nextPlayTime = geminiState.playCtx.currentTime; APP.ik?.setSpeaking?.(false, 0);
-    }
+    function ensureAudioPlaybackCtx() { if (!geminiState.playCtx) { const AC = window.AudioContext || window.webkitAudioContext; geminiState.playCtx = new AC({ sampleRate: 24000 }); } if (geminiState.playCtx.state === 'suspended') geminiState.playCtx.resume(); }
+    function stopAllOutputAudio() { for (let i = 0; i < geminiState.activeSources.length; i++) try { geminiState.activeSources[i].stop(); } catch (_) {} geminiState.activeSources.length = 0; if (geminiState.playCtx) geminiState.nextPlayTime = geminiState.playCtx.currentTime; APP.ik?.setSpeaking?.(false, 0); }
     function playPcm24kBase64(b64) {
-      ensureAudioPlaybackCtx();
-      const ctx = geminiState.playCtx, bin = atob(b64), len = bin.length, bytes = new Uint8Array(len);
-      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      ensureAudioPlaybackCtx(); const ctx = geminiState.playCtx, bin = atob(b64), len = bin.length, bytes = new Uint8Array(len); for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
       const sampleCount = Math.floor(len / 2); if (sampleCount === 0) return;
-      const audioBuf = ctx.createBuffer(1, sampleCount, 24000), ch = audioBuf.getChannelData(0), view = new DataView(bytes.buffer);
-      let sumSq = 0; for (let i = 0; i < sampleCount; i++) { const s = view.getInt16(i * 2, true) / 32768; ch[i] = s; sumSq += s * s; }
-      const lvl = Math.min(1, Math.sqrt(sumSq / sampleCount) * 4.5);
-      const src = ctx.createBufferSource(); src.buffer = audioBuf; src.connect(ctx.destination);
-      const now = ctx.currentTime; if (geminiState.nextPlayTime < now + 0.01) geminiState.nextPlayTime = now + 0.03;
-      src.start(geminiState.nextPlayTime); geminiState.nextPlayTime += audioBuf.duration;
-      APP.ik?.setSpeaking?.(true, lvl); geminiState.activeSources.push(src);
+      const audioBuf = ctx.createBuffer(1, sampleCount, 24000), ch = audioBuf.getChannelData(0), view = new DataView(bytes.buffer); let sumSq = 0;
+      for (let i = 0; i < sampleCount; i++) { const s = view.getInt16(i * 2, true) / 32768; ch[i] = s; sumSq += s * s; }
+      const src = ctx.createBufferSource(); src.buffer = audioBuf; src.connect(ctx.destination); const now = ctx.currentTime; if (geminiState.nextPlayTime < now + 0.01) geminiState.nextPlayTime = now + 0.03;
+      src.start(geminiState.nextPlayTime); geminiState.nextPlayTime += audioBuf.duration; APP.ik?.setSpeaking?.(true, Math.min(1, Math.sqrt(sumSq / sampleCount) * 4.5)); geminiState.activeSources.push(src);
       src.onended = () => { const idx = geminiState.activeSources.indexOf(src); if (idx !== -1) geminiState.activeSources.splice(idx, 1); if (geminiState.activeSources.length === 0) APP.ik?.setSpeaking?.(false, 0); };
     }
-
-    const WORKLET_CODE = `
-      class Pcm16Downsampler extends AudioWorkletProcessor {
-        constructor() { super(); this.phase = 0; this.chunk = new Int16Array(1600); this.offset = 0; }
-        process(inputs) {
-          const input = inputs[0]; if (!input || !input[0]) return true;
-          const samples = input[0], ratio = sampleRate / 16000;
-          while (this.phase < samples.length) {
-            const idx = Math.floor(this.phase), frac = this.phase - idx, s0 = samples[idx], s1 = idx + 1 < samples.length ? samples[idx + 1] : s0;
-            const val = Math.max(-1, Math.min(1, s0 + (s1 - s0) * frac));
-            this.chunk[this.offset++] = val < 0 ? val * 32768 : val * 32767;
-            if (this.offset >= this.chunk.length) { const out = this.chunk.buffer.slice(0); this.port.postMessage(out, [out]); this.offset = 0; }
-            this.phase += ratio;
-          }
-          this.phase -= samples.length; return true;
-        }
-      }
-      registerProcessor('pcm16-downsampler', Pcm16Downsampler);
-    `;
-    function sendAudioBufferToGemini(arrayBuffer) {
-      if (!geminiState.connected || !geminiState.setupDone || !geminiState.micEnabled || geminiState.ws?.readyState !== WebSocket.OPEN) return;
-      const bytes = new Uint8Array(arrayBuffer); let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      geminiState.ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } } }));
-    }
+    const WORKLET_CODE = `class Pcm16Downsampler extends AudioWorkletProcessor{constructor(){super();this.phase=0;this.chunk=new Int16Array(1600);this.offset=0;}process(inputs){const input=inputs[0];if(!input||!input[0])return true;const s=input[0],r=sampleRate/16000;while(this.phase<s.length){const i=Math.floor(this.phase),f=this.phase-i,v=Math.max(-1,Math.min(1,s[i]+((i+1<s.length?s[i+1]:s[i])-s[i])*f));this.chunk[this.offset++]=v<0?v*32768:v*32767;if(this.offset>=this.chunk.length){const o=this.chunk.buffer.slice(0);this.port.postMessage(o,[o]);this.offset=0;}this.phase+=r;}this.phase-=s.length;return true;}}registerProcessor('pcm16-downsampler',Pcm16Downsampler);`;
+    function sendAudioBufferToGemini(ab) { if (!geminiState.connected || !geminiState.setupDone || !geminiState.micEnabled || geminiState.ws?.readyState !== WebSocket.OPEN) return; const b = new Uint8Array(ab); let bin = ''; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]); geminiState.ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: btoa(bin) } } })); }
     async function startMicrophone() {
       if (geminiState.micStream) return true;
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('getUserMedia unavailable');
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-        geminiState.micStream = stream; const AC = window.AudioContext || window.webkitAudioContext, micCtx = new AC(); geminiState.micCtx = micCtx;
-        if (micCtx.state === 'suspended') await micCtx.resume();
-        const source = micCtx.createMediaStreamSource(stream);
+        geminiState.micStream = stream; const AC = window.AudioContext || window.webkitAudioContext, micCtx = new AC(); geminiState.micCtx = micCtx; if (micCtx.state === 'suspended') await micCtx.resume();
+        const src = micCtx.createMediaStreamSource(stream);
         if (micCtx.audioWorklet) {
-          const url = URL.createObjectURL(new Blob([WORKLET_CODE], { type: 'application/javascript' }));
-          await micCtx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+          const url = URL.createObjectURL(new Blob([WORKLET_CODE], { type: 'application/javascript' })); await micCtx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
           const worklet = new AudioWorkletNode(micCtx, 'pcm16-downsampler'); worklet.port.onmessage = (ev) => sendAudioBufferToGemini(ev.data);
-          const silent = micCtx.createGain(); silent.gain.value = 0; source.connect(worklet); worklet.connect(silent); silent.connect(micCtx.destination);
-          geminiState.micNode = worklet;
+          const silent = micCtx.createGain(); silent.gain.value = 0; src.connect(worklet); worklet.connect(silent); silent.connect(micCtx.destination); geminiState.micNode = worklet;
         } else {
           const proc = micCtx.createScriptProcessor(4096, 1, 1); let phase = 0;
-          proc.onaudioprocess = (e) => {
-            const inp = e.inputBuffer.getChannelData(0), ratio = micCtx.sampleRate / 16000, out = new Int16Array(Math.floor(inp.length / ratio) + 1); let n = 0;
-            while (phase < inp.length && n < out.length) { const s = Math.max(-1, Math.min(1, inp[Math.floor(phase)])); out[n++] = s < 0 ? s * 32768 : s * 32767; phase += ratio; }
-            phase -= inp.length; sendAudioBufferToGemini(out.buffer.slice(0, n * 2));
-          };
-          const silent = micCtx.createGain(); silent.gain.value = 0; source.connect(proc); proc.connect(silent); silent.connect(micCtx.destination);
-          geminiState.micNode = proc;
+          proc.onaudioprocess = (e) => { const inp = e.inputBuffer.getChannelData(0), ratio = micCtx.sampleRate / 16000, out = new Int16Array(Math.floor(inp.length / ratio) + 1); let n = 0; while (phase < inp.length && n < out.length) { out[n++] = Math.max(-1, Math.min(1, inp[Math.floor(phase)])) * 32767; phase += ratio; } phase -= inp.length; sendAudioBufferToGemini(out.buffer.slice(0, n * 2)); };
+          const silent = micCtx.createGain(); silent.gain.value = 0; src.connect(proc); proc.connect(silent); silent.connect(micCtx.destination); geminiState.micNode = proc;
         }
         return true;
       } catch (err) { appendLog('System', `Mic warning (${err.message}) — text input still works.`); return false; }
@@ -1175,33 +789,36 @@
     async function handleGeminiToolCall(toolCall) {
       const calls = toolCall.functionCalls || [], functionResponses = [];
       for (const call of calls) {
-        const args = call.args || {}; let resultObj = { status: 'ok' };
-
+        const args = call.args || {}; let resultObj = { status: 'ok' }, waitMs = 0;
         if (customTools.has(call.name)) {
-          try { resultObj = await customTools.get(call.name).handler(args, APP); }
-          catch (e) { resultObj = { status: 'error', error: e.message }; }
+          try { resultObj = await customTools.get(call.name).handler(args, APP); } catch (err) { resultObj = { status: 'error', error: err.message }; }
         } else if (call.name === 'perceive_world') {
           resultObj = buildWorldPerceptionSnapshot();
         } else if (call.name === 'spawn_object') {
           resultObj = APP.props ? await APP.props.spawnObject(args.name, args.where, args.target_size_m, args.x, args.y, args.z) : { status: 'error', error: 'props.txt not loaded' };
         } else if (call.name === 'create_object') {
-          resultObj = APP.props?.createProceduralObject ? APP.props.createProceduralObject(args) : { status: 'error', error: 'props.txt not loaded' };
+          resultObj = APP.props ? APP.props.createProceduralObject(args) : { status: 'error', error: 'props.txt not loaded' };
         } else if (call.name === 'use_object') {
           resultObj = APP.ik?.useObject ? APP.ik.useObject(args.object_id, args.action) : { status: 'error', error: 'ik.txt not loaded' };
+          waitMs = 2200;
         } else if (call.name === 'hang_on_bar') {
           resultObj = APP.ik?.hangOnBar ? await APP.ik.hangOnBar(args.bar_id, args.style) : { status: 'error', error: 'ik.txt not loaded' };
+          waitMs = 2400;
         } else if (call.name === 'turn_to') {
-          const targetArg = args.angle_deg !== undefined ? args.angle_deg : (args.target || 'around');
-          resultObj = APP.ik?.turnTo ? APP.ik.turnTo(targetArg, args.relative) : { status: 'error', error: 'ik.txt not loaded' };
+          resultObj = APP.ik?.turnTo ? APP.ik.turnTo(args.angle_deg !== undefined ? args.angle_deg : (args.target || 'around'), args.relative) : { status: 'error', error: 'ik.txt not loaded' };
+          waitMs = 1100;
         } else if (call.name === 'fbx_inspired_action') {
-          resultObj = APP.fbx ? await APP.fbx.playAsInspiration(args.intent, { objectId: args.target_object, hand: args.hand, speed: args.speed, amplitude: args.amplitude, mirror: args.mirror, loop: args.loop, upperBodyOnly: args.upper_body_only }) : { found: false };
+          resultObj = APP.fbx ? await APP.fbx.playAsInspiration(args.intent, { objectId: args.target_object, hand: args.hand, speed: args.speed, amplitude: args.amplitude, mirror: args.mirror, loop: args.loop, upperBodyOnly: args.upper_body_only }) : { found: false, reason: 'fbx.txt not loaded' };
+          if (APP.ik?.isActionBusy?.()) waitMs = 2000;
+        } else if (call.name === 'spawn_fbx') {
+          resultObj = APP.fbx ? await APP.fbx.spawnFBX(args.filename, args.x, args.y, args.z) : { ok: false, error: 'fbx.txt not loaded' };
         } else if (call.name === 'set_ik_handles') {
-          APP.ik?.setHandlesVisible?.(!!args.visible); document.getElementById('desk-ik-btn').textContent = `IK Handles: ${args.visible ? 'ON' : 'OFF'}`;
-          redrawWristPanel(); resultObj = { status: 'ok', visible: !!args.visible };
+          APP.ik?.setHandlesVisible?.(!!args.visible); document.getElementById('desk-ik-btn').textContent = `IK Handles: ${args.visible ? 'ON' : 'OFF'}`; redrawWristPanel(); resultObj = { status: 'ok', visible: !!args.visible };
         } else if (call.name === 'walk_to') {
           if (!APP.ik?.walkTo) resultObj = { status: 'error', error: 'ik.txt not loaded' };
           else if (args.direction !== undefined) resultObj = APP.ik.walkRelative(args.direction, args.distance_m);
           else resultObj = APP.ik.walkTo(args.x !== undefined ? args.x : args.target, args.z !== undefined ? args.z : (args.x !== undefined ? undefined : null));
+          waitMs = 2600;
         } else if (call.name === 'set_posture') {
           resultObj = APP.ik?.setPosture ? APP.ik.setPosture(args.posture) : { status: 'error', error: 'ik.txt not loaded' };
         } else if (call.name === 'improvise_motion') {
@@ -1210,30 +827,36 @@
           APP.ik?.relaxPose?.(); resultObj = { status: 'ok', mode: 'idle' };
         } else if (call.name === 'interact_physics') {
           resultObj = APP.ik?.interactPhysics ? APP.ik.interactPhysics(args.action, args.object_id, args.target, args.speed, args.hand, args.target_pos) : { status: 'error', error: 'ik.txt not loaded' };
+          const actLow = String(args.action || '').toLowerCase();
+          waitMs = actLow === 'hand_to_teacher' ? 900 : (actLow === 'release' || actLow === 'drop') ? 120 : 2500;
         } else if (call.name === 'point_at') {
           resultObj = APP.ik?.pointAt ? APP.ik.pointAt(args.target, args.target_pos, args.hand, args.duration) : { status: 'error', error: 'ik.txt not loaded' };
         } else if (call.name === 'look_at') {
-          APP.ik?.setLookTarget?.(args.target_pos ? args.target_pos : args.target);
-          resultObj = { status: 'ok', looking_at: args.target_pos || args.target };
+          APP.ik?.setLookTarget?.(args.target_pos ? args.target_pos : args.target); resultObj = { status: 'ok', looking_at: args.target_pos || args.target };
         } else if (call.name === 'start_imitation') {
           APP.ik?.startImitation?.(args.clip_name); resultObj = { status: 'ok', imitating: args.clip_name };
         } else if (call.name === 'stop_imitation') {
           resultObj = APP.ik?.stopImitation ? await APP.ik.stopImitation() : { status: 'error', error: 'ik.txt not loaded' };
         } else if (call.name === 'learn_pose_skill') {
-          resultObj = APP.ik?.captureCurrentPoseSkill ? await APP.ik.captureCurrentPoseSkill(args.name, args.description, args.duration) : { status: 'error', error: 'unavailable' };
+          resultObj = APP.ik?.captureCurrentPoseSkill ? await APP.ik.captureCurrentPoseSkill(args.name, args.description, args.duration) : { status: 'error', error: 'captureCurrentPoseSkill unavailable' };
         } else if (call.name === 'play_clip') {
-          resultObj = APP.ik?.playClip ? APP.ik.playClip(args.name, args.speed, args.amplitude) : { status: 'error', error: 'ik.txt not loaded' };
+          resultObj = APP.ik?.playClip ? APP.ik.playClip(args.name, args.speed, args.amplitude, args.joint_offsets) : { status: 'error', error: 'ik.txt not loaded' };
         } else if (call.name === 'save_lesson') {
-          const res = await appendLesson(args.text, 'gemini_tool');
-          resultObj = res.ok ? { status: 'ok', saved: true, remote: res.remote, lesson: args.text } : { status: 'ok', saved_locally: true };
+          const res = await appendLesson(args.text, 'gemini_tool'); resultObj = res.ok ? { status: 'ok', saved: true, remote: res.remote, lesson: args.text } : { status: 'ok', saved_locally: true };
+        }
+
+        if (waitMs > 0 && resultObj?.status === 'ok' && APP.ik?.waitUntilIdle) {
+          const done = await APP.ik.waitUntilIdle(waitMs);
+          resultObj = Object.assign({}, resultObj, done, { arrived: !!done.completed });
         }
 
         if (call.name !== 'perceive_world' && resultObj && typeof resultObj === 'object') {
           try {
             const w = buildWorldPerceptionSnapshot();
             resultObj = Object.assign({}, resultObj, { world: {
-              robot: { world_pos: w.robot.world_pos, body_yaw_deg: w.robot.body_yaw_deg, dist_to_teacher_m: w.robot.dist_to_teacher_m, facing_teacher: w.robot.facing_teacher, walking: w.robot.walking, mode: w.robot.mode, holding_left: w.robot.holding_left, holding_right: w.robot.holding_right },
-              teacher: { dist_m: w.teacher.dist_m, dir: w.teacher.dir, holding: w.teacher.holding_any, last_pointed_spot: w.teacher.last_pointed_spot }
+              robot: { world_pos: w.robot.world_pos, body_yaw_deg: w.robot.body_yaw_deg, dist_to_teacher_m: w.robot.dist_to_teacher_m, facing_teacher: w.robot.facing_teacher, location_context: w.robot.location_context, walking: w.robot.walking, mode: w.robot.mode, using_prop: w.robot.using_prop, holding_left: w.robot.holding_left, holding_right: w.robot.holding_right },
+              teacher: { dist_m: w.teacher.dist_m, dir: w.teacher.relative_to_robot, posture: w.teacher.posture, looking_at: w.teacher.looking_at?.target || null, holding: w.teacher.holding_any, last_pointed_spot: w.teacher.last_pointed_spot },
+              objects: w.objects.map((o) => ({ id: o.id, kind: o.affordance?.kind || null, dist_m: o.dist_m, dir: o.relative_to_robot, forward_m: o.body_relative.forward_m, left_m: o.body_relative.left_m, reach_hint: o.body_relative.reach_hint, state: o.state }))
             } });
           } catch (_) {}
         }
@@ -1252,109 +875,61 @@
       saveConfig(); ensureAudioPlaybackCtx();
       const { geminiKey, geminiModel } = getConfig();
       if (!geminiKey) { statusGeminiEl.textContent = 'Missing Gemini API Key'; statusGeminiEl.className = 'err'; statusMsgEl.style.color = '#f87171'; statusMsgEl.textContent = 'Enter your Gemini API Key above first.'; return false; }
-      if (geminiState.ws && (geminiState.ws.readyState === WebSocket.OPEN || geminiState.ws.readyState === WebSocket.CONNECTING)) {
-        if (initialPrompt && geminiState.setupDone) sendTextToGemini(initialPrompt); return true;
-      }
-
-      statusGeminiEl.textContent = 'Syncing memory, assets & plugins...'; statusGeminiEl.className = 'warn';
-      statusMsgEl.style.color = '#94a3b8'; statusMsgEl.textContent = `Loading repo files, FBX, GLB & .txt plugins, then opening ${geminiModel}...`;
-
-      await Promise.all([
-        loadRepoFiles(),
-        APP.fbx?.scanAssetsFolder ? APP.fbx.scanAssetsFolder() : Promise.resolve(),
-        APP.props?.scanAssetsFolder ? APP.props.scanAssetsFolder() : Promise.resolve(),
-        scanAndLoadExtensions()
-      ]);
-
+      if (geminiState.ws && (geminiState.ws.readyState === WebSocket.OPEN || geminiState.ws.readyState === WebSocket.CONNECTING)) { if (initialPrompt && geminiState.setupDone) sendTextToGemini(initialPrompt); return true; }
+      statusGeminiEl.textContent = 'Syncing memory, FBX, GLBs & plugins...'; statusGeminiEl.className = 'warn';
+      await Promise.all([loadRepoFiles(), APP.fbx?.scanAssetsFolder ? APP.fbx.scanAssetsFolder() : Promise.resolve(), APP.props?.scanAssetsFolder ? APP.props.scanAssetsFolder() : Promise.resolve(), scanAndLoadExtensions()]);
       if (requestMic) startMicrophone();
       const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(geminiKey)}`;
       return new Promise((resolve) => {
-        let settled = false;
-        const ws = new WebSocket(wsUrl); geminiState.ws = ws; geminiState.setupDone = false;
+        let settled = false; const ws = new WebSocket(wsUrl); geminiState.ws = ws; geminiState.setupDone = false;
         ws.onopen = () => {
-          geminiState.connected = true;
-          const modelId = geminiModel.startsWith('models/') ? geminiModel : `models/${geminiModel}`;
-          ws.send(JSON.stringify({
-            setup: {
-              model: modelId,
-              generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } } },
-              systemInstruction: { parts: [{ text: buildSystemInstruction() }] },
-              inputAudioTranscription: {}, outputAudioTranscription: {}, tools: getGeminiTools()
-            }
-          }));
+          geminiState.connected = true; const modelId = geminiModel.startsWith('models/') ? geminiModel : `models/${geminiModel}`;
+          ws.send(JSON.stringify({ setup: { model: modelId, generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } } }, systemInstruction: { parts: [{ text: buildSystemInstruction() }] }, inputAudioTranscription: {}, outputAudioTranscription: {}, tools: getGeminiTools() } }));
         };
         ws.onmessage = async (evt) => {
-          const rawText = evt.data instanceof Blob ? await evt.data.text() : evt.data;
-          let msg; try { msg = JSON.parse(rawText); } catch { return; }
+          const rawText = evt.data instanceof Blob ? await evt.data.text() : evt.data; let msg; try { msg = JSON.parse(rawText); } catch { return; }
           if (msg.error) { statusMsgEl.style.color = '#f87171'; statusMsgEl.textContent = `Gemini error: ${msg.error.message || JSON.stringify(msg.error)}`; appendLog('System', statusMsgEl.textContent); }
           if (msg.setupComplete !== undefined) {
-            geminiState.setupDone = true;
-            statusGeminiEl.textContent = `Connected (${geminiModel} + Vision)`; statusGeminiEl.className = 'ok';
+            geminiState.setupDone = true; statusGeminiEl.textContent = `Connected (${geminiModel} + Vision)`; statusGeminiEl.className = 'ok';
             statusMsgEl.style.color = '#34d399'; statusMsgEl.textContent = `Live session active (${geminiModel}).`;
             appendLog('System', `Connected to ${geminiModel}.`); drawSubtitleBanner("I'm ready!", 'Xbot (Live)', '#34d399');
-            if (initialPrompt) sendTextToGemini(initialPrompt);
-            if (!settled) { settled = true; resolve(true); } return;
+            if (initialPrompt) sendTextToGemini(initialPrompt); if (!settled) { settled = true; resolve(true); } return;
           }
           if (msg.toolCall) handleGeminiToolCall(msg.toolCall);
           const sc = msg.serverContent;
           if (sc) {
             if (sc.interrupted) { stopAllOutputAudio(); geminiState.clearSubtitleOnNext = true; }
             if (sc.inputTranscription?.text?.trim()) appendLog('You', sc.inputTranscription.text.trim());
-            if (sc.outputTranscription?.text) {
-              if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; }
-              geminiState.subtitleBuf += sc.outputTranscription.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini Live)', '#38bdf8');
-            }
-            if (sc.modelTurn?.parts) {
-              for (const p of sc.modelTurn.parts) {
-                if (p.inlineData?.data && (!p.inlineData.mimeType || p.inlineData.mimeType.startsWith('audio/pcm'))) playPcm24kBase64(p.inlineData.data);
-                else if (p.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += p.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini Live)', '#38bdf8'); }
-              }
+            if (sc.outputTranscription?.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += sc.outputTranscription.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini Live)', '#38bdf8'); }
+            if (sc.modelTurn?.parts) for (const p of sc.modelTurn.parts) {
+              if (p.inlineData?.data && (!p.inlineData.mimeType || p.inlineData.mimeType.startsWith('audio/pcm'))) playPcm24kBase64(p.inlineData.data);
+              else if (p.text) { if (geminiState.clearSubtitleOnNext) { geminiState.subtitleBuf = ''; geminiState.clearSubtitleOnNext = false; } geminiState.subtitleBuf += p.text; drawSubtitleBanner(geminiState.subtitleBuf, 'Xbot (Gemini Live)', '#38bdf8'); }
             }
             if (sc.turnComplete) { if (geminiState.subtitleBuf.trim()) appendLog('Xbot', geminiState.subtitleBuf.trim()); geminiState.clearSubtitleOnNext = true; }
           }
         };
-        ws.onerror = () => { statusGeminiEl.textContent = 'WebSocket error'; statusGeminiEl.className = 'err'; statusMsgEl.style.color = '#f87171'; statusMsgEl.textContent = 'WebSocket error — check API key, model name, or internet.'; if (!settled) { settled = true; resolve(false); } };
-        ws.onclose = (ev) => {
-          geminiState.connected = false; geminiState.setupDone = false; stopAllOutputAudio();
-          const reason = ev.reason ? ` — ${ev.reason}` : '';
-          statusGeminiEl.textContent = `Closed [${ev.code}]`; statusGeminiEl.className = ev.code === 1000 ? 'warn' : 'err';
-          statusMsgEl.style.color = ev.code === 1000 ? '#fbbf24' : '#f87171'; statusMsgEl.textContent = `Gemini closed [${ev.code}]${reason}`;
-          appendLog('System', `Gemini closed [${ev.code}]${reason}`); drawSubtitleBanner(`Disconnected [${ev.code}]${reason}`, 'Gemini Closed', '#f87171');
-          if (!settled) { settled = true; resolve(false); }
-        };
+        ws.onerror = () => { statusGeminiEl.textContent = 'WebSocket error'; statusGeminiEl.className = 'err'; statusMsgEl.style.color = '#f87171'; statusMsgEl.textContent = 'WebSocket error — check API key or model.'; if (!settled) { settled = true; resolve(false); } };
+        ws.onclose = (ev) => { geminiState.connected = false; geminiState.setupDone = false; stopAllOutputAudio(); const reason = ev.reason ? ` — ${ev.reason}` : ''; statusGeminiEl.textContent = `Closed [${ev.code}]`; statusGeminiEl.className = ev.code === 1000 ? 'warn' : 'err'; statusMsgEl.style.color = ev.code === 1000 ? '#fbbf24' : '#f87171'; statusMsgEl.textContent = `Gemini closed [${ev.code}]${reason}`; appendLog('System', `Gemini closed [${ev.code}]${reason}`); if (!settled) { settled = true; resolve(false); } };
       });
     }
 
     function toggleMic() { geminiState.micEnabled = !geminiState.micEnabled; document.getElementById('desk-mic-btn').textContent = `Mic: ${geminiState.micEnabled ? 'ON' : 'OFF'}`; redrawWristPanel(); }
-
     const raycaster = new THREE.Raycaster(), pointerNDC = new THREE.Vector2(), dragPlane = new THREE.Plane(), dragPoint = new THREE.Vector3();
     const mouseGrab = { ikHandle: null, obj: null, ropeIdx: -1, offset: new THREE.Vector3(), lastPos: new THREE.Vector3(), vel: new THREE.Vector3() };
     function setPointer(e) { pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1; pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1; }
-
     renderer.domElement.addEventListener('pointerdown', (e) => {
-      if (renderer.xr.isPresenting || e.button !== 0) return;
-      setPointer(e); raycaster.setFromCamera(pointerNDC, camera);
-      if (APP.ik?.raycastHandles) {
-        const hitHandle = APP.ik.raycastHandles(raycaster);
-        if (hitHandle) { mouseGrab.ikHandle = hitHandle; orbitControls.enabled = false; _v1.copy(camera.position).sub(hitHandle.mesh.position).normalize(); dragPlane.setFromNormalAndCoplanarPoint(_v1, hitHandle.mesh.position); return; }
-      }
+      if (renderer.xr.isPresenting || e.button !== 0) return; setPointer(e); raycaster.setFromCamera(pointerNDC, camera);
+      if (APP.ik?.raycastHandles) { const hitH = APP.ik.raycastHandles(raycaster); if (hitH) { mouseGrab.ikHandle = hitH; orbitControls.enabled = false; _v1.copy(camera.position).sub(hitH.mesh.position).normalize(); dragPlane.setFromNormalAndCoplanarPoint(_v1, hitH.mesh.position); return; } }
       const hits = raycaster.intersectObjects(rigidObjects.map((o) => o.mesh), true);
       if (hits.length > 0) {
-        let hitObj = null, cur = hits[0].object;
-        while (cur && !hitObj) { hitObj = rigidObjects.find((o) => o.mesh === cur); cur = cur.parent; }
-        if (hitObj && !isHeldByRobot(hitObj)) {
-          mouseGrab.obj = hitObj; hitObj.isHeld = true; hitObj.heldBy = 'mouse'; hitObj.physics.enabled = false; hitObj.physics.vel.set(0, 0, 0);
-          orbitControls.enabled = false; _v1.copy(camera.position).sub(hits[0].point).normalize(); dragPlane.setFromNormalAndCoplanarPoint(_v1, hits[0].point);
-          mouseGrab.offset.subVectors(hitObj.mesh.position, hits[0].point); mouseGrab.lastPos.copy(hitObj.mesh.position); return;
-        }
+        let hitObj = null, cur = hits[0].object; while (cur && !hitObj) { hitObj = rigidObjects.find((o) => o.mesh === cur); cur = cur.parent; }
+        if (hitObj && !isHeldByRobot(hitObj)) { mouseGrab.obj = hitObj; hitObj.isHeld = true; hitObj.heldBy = 'mouse'; hitObj.physics.enabled = false; hitObj.physics.vel.set(0, 0, 0); orbitControls.enabled = false; _v1.copy(camera.position).sub(hits[0].point).normalize(); dragPlane.setFromNormalAndCoplanarPoint(_v1, hits[0].point); mouseGrab.offset.subVectors(hitObj.mesh.position, hits[0].point); mouseGrab.lastPos.copy(hitObj.mesh.position); return; }
       }
-      let bestIdx = -1, bestDist = 0.08;
-      for (let i = 0; i < ROPE_NODES; i++) { const d = raycaster.ray.distanceToPoint(ropePos[i]); if (d < bestDist && !String(ropePinnedBy[i] || '').startsWith('robot')) { bestDist = d; bestIdx = i; } }
+      let bestIdx = -1, bestDist = 0.08; for (let i = 0; i < ROPE_NODES; i++) { const d = raycaster.ray.distanceToPoint(ropePos[i]); if (d < bestDist && !String(ropePinnedBy[i] || '').startsWith('robot')) { bestDist = d; bestIdx = i; } }
       if (bestIdx !== -1) { mouseGrab.ropeIdx = bestIdx; ropePinnedBy[bestIdx] = mouseGrab; orbitControls.enabled = false; _v1.copy(camera.position).sub(ropePos[bestIdx]).normalize(); dragPlane.setFromNormalAndCoplanarPoint(_v1, ropePos[bestIdx]); }
     });
     window.addEventListener('pointermove', (e) => {
-      if (renderer.xr.isPresenting || (!mouseGrab.ikHandle && !mouseGrab.obj && mouseGrab.ropeIdx === -1)) return;
-      setPointer(e); raycaster.setFromCamera(pointerNDC, camera);
+      if (renderer.xr.isPresenting || (!mouseGrab.ikHandle && !mouseGrab.obj && mouseGrab.ropeIdx === -1)) return; setPointer(e); raycaster.setFromCamera(pointerNDC, camera);
       if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
         if (mouseGrab.ikHandle) APP.ik?.moveHandle?.(mouseGrab.ikHandle, dragPoint, null);
         else if (mouseGrab.obj) { _v1.copy(dragPoint).add(mouseGrab.offset); _v1.y = Math.max(0.05, _v1.y); mouseGrab.vel.subVectors(_v1, mouseGrab.lastPos).multiplyScalar(30); mouseGrab.lastPos.copy(_v1); mouseGrab.obj.mesh.position.copy(_v1); }
@@ -1364,13 +939,11 @@
     window.addEventListener('pointerup', () => {
       if (mouseGrab.ikHandle) { APP.ik?.releaseHandle?.(mouseGrab.ikHandle); mouseGrab.ikHandle = null; }
       if (mouseGrab.obj) { const spd = mouseGrab.vel.length(); if (spd > 4.5) mouseGrab.vel.multiplyScalar(4.5 / spd); mouseGrab.obj.physics.vel.copy(mouseGrab.vel); mouseGrab.obj.physics.enabled = true; mouseGrab.obj.isHeld = false; mouseGrab.obj.heldBy = null; mouseGrab.obj = null; }
-      if (mouseGrab.ropeIdx !== -1) { ropePinnedBy[mouseGrab.ropeIdx] = null; mouseGrab.ropeIdx = -1; }
-      orbitControls.enabled = true;
+      if (mouseGrab.ropeIdx !== -1) { ropePinnedBy[mouseGrab.ropeIdx] = null; mouseGrab.ropeIdx = -1; } orbitControls.enabled = true;
     });
 
     const setupOverlay = document.getElementById('setup-overlay'), enterVrBtn = document.getElementById('enter-vr-btn'), desktopBtn = document.getElementById('desktop-btn');
     const topBarDesktop = document.getElementById('top-bar-desktop'), desktopHud = document.getElementById('desktop-hud'), deskTextInput = document.getElementById('desk-text-input'), setupTextMsg = document.getElementById('setup-text-msg');
-
     document.getElementById('connect-gemini-btn').addEventListener('click', () => connectGeminiLive('', true));
     document.getElementById('setup-send-btn').addEventListener('click', async () => { const msg = setupTextMsg.value.trim(); const ok = await connectGeminiLive(msg, true); if (ok && msg) setupTextMsg.value = ''; });
     document.getElementById('desk-ik-btn').addEventListener('click', () => { const on = APP.ik?.toggleHandles?.(); document.getElementById('desk-ik-btn').textContent = `IK Handles: ${on ? 'ON' : 'OFF'}`; redrawWristPanel(); });
@@ -1381,11 +954,8 @@
 
     async function checkXRSupport() {
       if (!('xr' in navigator)) { statusXrEl.textContent = 'Unavailable (Desktop / non-HTTPS)'; statusXrEl.className = 'err'; return; }
-      try {
-        const supported = await navigator.xr.isSessionSupported('immersive-vr');
-        statusXrEl.textContent = supported ? 'Ready (Hand Tracking)' : 'Not supported on this device';
-        statusXrEl.className = supported ? 'ok' : 'warn'; if (supported) enterVrBtn.disabled = false;
-      } catch (e) { statusXrEl.textContent = 'Check failed'; statusXrEl.className = 'err'; statusMsgEl.textContent = `WebXR check error: ${e.message}`; }
+      try { const supported = await navigator.xr.isSessionSupported('immersive-vr'); statusXrEl.textContent = supported ? 'Ready (Hand Tracking)' : 'Not supported'; statusXrEl.className = supported ? 'ok' : 'warn'; if (supported) enterVrBtn.disabled = false; }
+      catch (e) { statusXrEl.textContent = 'Check failed'; statusXrEl.className = 'err'; statusMsgEl.textContent = `WebXR check error: ${e.message}`; }
     }
     checkXRSupport();
 
@@ -1393,33 +963,20 @@
       enterVrBtn.disabled = true;
       try {
         const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['hand-tracking', 'local-floor'] });
-        session.addEventListener('end', () => {
-          handStates.forEach((hs) => { hs.isPinching = false; hs.isTracked = false; releaseFallbackGrab(hs); });
-          APP.hands.left.active = false; APP.hands.right.active = false; wristGroup.visible = false; vrKeyboardGroup.visible = false;
-          setupOverlay.classList.remove('hidden'); enterVrBtn.disabled = false;
-        });
-        await renderer.xr.setSession(session);
-        setupOverlay.classList.add('hidden'); topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active');
+        session.addEventListener('end', () => { handStates.forEach((hs) => { hs.isPinching = false; hs.isTracked = false; releaseFallbackGrab(hs); }); APP.hands.left.active = false; APP.hands.right.active = false; wristGroup.visible = false; vrKeyboardGroup.visible = false; setupOverlay.classList.remove('hidden'); enterVrBtn.disabled = false; });
+        await renderer.xr.setSession(session); setupOverlay.classList.add('hidden'); topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active');
         if (!geminiState.connected && getConfig().geminiKey) connectGeminiLive(setupTextMsg.value.trim(), true);
       } catch (err) { enterVrBtn.disabled = false; statusMsgEl.style.color = '#f87171'; statusMsgEl.textContent = `Could not start VR session: ${err.message}`; }
     });
-
-    desktopBtn.addEventListener('click', async () => {
-      setupOverlay.classList.add('hidden'); topBarDesktop.classList.add('active'); desktopHud.classList.add('active');
-      await connectGeminiLive(setupTextMsg.value.trim(), true);
-    });
+    desktopBtn.addEventListener('click', async () => { setupOverlay.classList.add('hidden'); topBarDesktop.classList.add('active'); desktopHud.classList.add('active'); await connectGeminiLive(setupTextMsg.value.trim(), true); });
     document.getElementById('exit-desktop-btn').addEventListener('click', () => { topBarDesktop.classList.remove('active'); desktopHud.classList.remove('active'); setupOverlay.classList.remove('hidden'); });
     window.addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
 
     let prevTimeMs = performance.now();
     renderer.setAnimationLoop((nowMs) => {
       const dt = Math.min((nowMs - prevTimeMs) * 0.001, 0.05); prevTimeMs = nowMs;
-      if (renderer.xr.isPresenting) {
-        const xrCam = renderer.xr.getCamera(); xrCam.getWorldPosition(APP.headPos); APP.headFwd.set(0, 0, -1).applyQuaternion(xrCam.quaternion);
-        updateVRHands(dt, nowMs);
-      } else {
-        APP.headPos.copy(camera.position); APP.headFwd.set(0, 0, -1).applyQuaternion(camera.quaternion); orbitControls.update();
-      }
+      if (renderer.xr.isPresenting) { const xrCam = renderer.xr.getCamera(); xrCam.getWorldPosition(APP.headPos); APP.headFwd.set(0, 0, -1).applyQuaternion(xrCam.quaternion); updateVRHands(dt, nowMs); }
+      else { APP.headPos.copy(camera.position); APP.headFwd.set(0, 0, -1).applyQuaternion(camera.quaternion); orbitControls.update(); }
       for (const hook of APP.frameHooks) { try { hook(dt, nowMs); } catch (e) { console.error('Module hook error:', e); } }
       updateRigidPhysics(dt); updateRopePhysics(dt); updateRopeVisuals();
       subMesh.lookAt(APP.headPos.x, subMesh.position.y, APP.headPos.z);
