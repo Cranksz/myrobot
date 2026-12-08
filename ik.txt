@@ -1901,24 +1901,6 @@
         robot.pendingPullTask = null;
         if (pp.whip) { robot.handTasks[hSide] = { action: 'whip', phase: 'whip', timer: 0, phaseTimer: 0 }; setRobotMode('physics_action', 0.18); }
         else beginPullAction(hSide, robot.held[hSide].obj, robot.held[hSide].ropeIdx, robot.held[hSide].cloth, pp.epoch);
-      } else if (!isActionBusy() && robot.mode === 'idle') { robot.pendingPullTask = null
-function updateIKFrame(dt, nowMs) {
-    if (!robot.ready) return; const b = robot.bones, elapsedSec = nowMs * 0.001;
-    APP.subMesh.position.set(robot.worldPos.x, 2.15 - robot.curHipCrouch, robot.worldPos.z);
-    robot.modeBlendTimer = Math.min(robot.modeBlendDur, robot.modeBlendTimer + dt);
-
-    if (robot.pendingUseTask && robot.pendingUseTask.epoch === robot.actionEpoch) {
-      const pu = robot.pendingUseTask;
-      if (getAnyHeldSide('auto', pu.obj.id)) { robot.pendingUseTask = null; beginPropUse(pu.obj, pu.action, pu.epoch); }
-      else if (!isActionBusy() && robot.mode === 'idle') { robot.pendingUseTask = null; verifyGoalOutcome(); }
-    }
-    if (robot.pendingPullTask && robot.pendingPullTask.epoch === robot.actionEpoch) {
-      const pp = robot.pendingPullTask;
-      const hSide = getAnyHeldSide('auto', pp.query);
-      if (hSide) {
-        robot.pendingPullTask = null;
-        if (pp.whip) { robot.handTasks[hSide] = { action: 'whip', phase: 'whip', timer: 0, phaseTimer: 0 }; setRobotMode('physics_action', 0.18); }
-        else beginPullAction(hSide, robot.held[hSide].obj, robot.held[hSide].ropeIdx, robot.held[hSide].cloth, pp.epoch);
       } else if (!isActionBusy() && robot.mode === 'idle') { robot.pendingPullTask = null; verifyGoalOutcome(); }
     }
 
