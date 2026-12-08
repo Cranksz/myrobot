@@ -77,7 +77,7 @@
     fingerBones: { left: {}, right: {} }, handGeom: { left: { palmFwd: 0.072, indexTipLen: 0.145 }, right: { palmFwd: 0.072, indexTipLen: 0.145 } },
     prevForeRoll: { left: 0, right: 0 }, hasForeRoll: { left: false, right: false }, hasPrevArmW: { left: false, right: false }, hasPrevFootW: { left: false, right: false },
     worldPos: new THREE.Vector3(0, 0, -1.75), bodyYaw: 0, posture: 'standing', walkQueue: [],
-    walkTarget: { active: false, x: 0, z: -1.75, faceYaw: 0, onArrive: null, stuckTimer: 0, keepFacing: false, travelFacingYaw: 0 }, walkStyle: null, walkSpeedCur: 0, lastMoveDirX: 0, lastMoveDirZ: 1, walkAssetTracks: null, walkAssetName: '', walkAssetLoadStarted: false, walkAssetTime: 0,
+    walkTarget: { active: false, x: 0, z: -1.75, faceYaw: 0, onArrive: null, stuckTimer: 0, repathCount: 0, keepFacing: false, travelFacingYaw: 0 }, walkStyle: null, walkSpeedCur: 0, lastMoveDirX: 0, lastMoveDirZ: 1, walkAssetTracks: null, walkAssetName: '', walkAssetLoadStarted: false, walkAssetTime: 0,
     feet: {
       left:  { cur: new THREE.Vector3(0.125, 0.08, -1.75), start: new THREE.Vector3(0.125, 0.08, -1.75), target: new THREE.Vector3(0.125, 0.08, -1.75), yaw: 0, startYaw: 0, targetYaw: 0, stepping: false, t: 0, pitch: 0, toe: 0 },
       right: { cur: new THREE.Vector3(-0.125, 0.08, -1.75), start: new THREE.Vector3(-0.125, 0.08, -1.75), target: new THREE.Vector3(-0.125, 0.08, -1.75), yaw: 0, startYaw: 0, targetYaw: 0, stepping: false, t: 0, pitch: 0, toe: 0 },
@@ -910,7 +910,7 @@
     robot.walkQueue = []; robot.walkTarget.active = true; robot.walkTarget.x = robot.worldPos.x; robot.walkTarget.z = robot.worldPos.z;
     robot.walkTarget.faceYaw = normalizeAngle(targetYaw); robot.walkTarget.keepFacing = true;
     robot.walkTarget.onArrive = onArrive ? () => { if (robot.actionEpoch === epoch) onArrive(); } : null;
-    robot.walkTarget.stuckTimer = 0;
+    robot.walkTarget.stuckTimer = 0; robot.walkTarget.repathCount = 0;
     if (!continuingAction) robot.activeGoal = { type: 'turn', epoch };
     return { status: 'ok', turning_to_deg: Math.round(THREE.MathUtils.radToDeg(robot.walkTarget.faceYaw)) };
   }
@@ -993,7 +993,7 @@
     robot.walkTarget.active = true; robot.walkTarget.x = first.x; robot.walkTarget.z = first.z;
     robot.walkTarget.faceYaw = first.final ? first.faceYaw : Math.atan2(first.x - robot.worldPos.x, first.z - robot.worldPos.z);
     robot.walkTarget.keepFacing = keepTravelFacing; robot.walkTarget.travelFacingYaw = robot.bodyYaw;
-    robot.walkTarget.onArrive = first.final ? first.onArrive : null; robot.walkTarget.stuckTimer = 0;
+    robot.walkTarget.onArrive = first.final ? first.onArrive : null; robot.walkTarget.stuckTimer = 0; robot.walkTarget.repathCount = 0;
     if (!continuingAction) robot.activeGoal = { type: 'walk', goalX: tx, goalZ: tz, epoch };
 
     const distGoal = Math.hypot(tx - robot.worldPos.x, tz - robot.worldPos.z);
@@ -1952,10 +1952,21 @@
         const [sx, sz] = clampOutsideObstacles(nx, nz, 0.20); robot.worldPos.x = sx; robot.worldPos.z = sz;
         if (Math.hypot(sx - prevX, sz - prevZ) < moveSpeed * dt * 0.18) {
           robot.walkTarget.stuckTimer += dt;
-          if (robot.walkTarget.stuckTimer > 0.38) {
+          if (robot.walkTarget.stuckTimer > 0.55) {
             robot.walkTarget.stuckTimer = 0;
-            if (robot.walkQueue.length > 0) { const nextWp = robot.walkQueue.shift(); robot.walkTarget.x = nextWp.x; robot.walkTarget.z = nextWp.z; robot.walkTarget.faceYaw = nextWp.final ? nextWp.faceYaw : Math.atan2(nextWp.x - sx, nextWp.z - sz); robot.walkTarget.onArrive = nextWp.final ? nextWp.onArrive : null; }
-            else { robot.walkTarget.active = false; const cb = robot.walkTarget.onArrive; robot.walkTarget.onArrive = null; if (cb) cb(); if (!isActionBusy()) verifyGoalOutcome(); }
+            const finalWp = robot.walkQueue.length ? robot.walkQueue[robot.walkQueue.length - 1] : { x: robot.walkTarget.x, z: robot.walkTarget.z, faceYaw: robot.walkTarget.faceYaw, onArrive: robot.walkTarget.onArrive };
+            const goalX = finalWp.x, goalZ = finalWp.z;
+            const retryPath = robot.walkTarget.repathCount < 3 ? buildObstacleAwarePath(sx, sz, goalX, goalZ) : [];
+            if (retryPath && retryPath.length) {
+              robot.walkTarget.repathCount++;
+              robot.walkQueue = retryPath.map((wp, idx) => ({ x: wp.x, z: wp.z, final: idx === retryPath.length - 1, faceYaw: idx === retryPath.length - 1 ? finalWp.faceYaw : undefined, onArrive: idx === retryPath.length - 1 ? finalWp.onArrive : null }));
+              const nextWp = robot.walkQueue.shift(); robot.walkTarget.x = nextWp.x; robot.walkTarget.z = nextWp.z;
+              robot.walkTarget.faceYaw = nextWp.final ? nextWp.faceYaw : Math.atan2(nextWp.x - sx, nextWp.z - sz); robot.walkTarget.onArrive = nextWp.final ? nextWp.onArrive : null;
+            } else {
+              robot.walkTarget.active = false; robot.walkQueue = []; robot.walkTarget.onArrive = null;
+              robot.tactile.lastFailNote = 'Walk path blocked; stopped safely and did not begin an unreachable interaction.';
+              if (!isActionBusy()) verifyGoalOutcome();
+            }
           }
         } else robot.walkTarget.stuckTimer = 0;
       } else if (robot.walkQueue.length > 0) {
