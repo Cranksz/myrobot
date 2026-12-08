@@ -1,6 +1,6 @@
 /* ======================================================================
- * fbx.txt — GitHub & Quest-Browser *.fbx Discovery, Style-Guided
- *   Locomotion Integration, Root-Normalized Track Extraction & Reset
+ * fbx.txt — Optional *.fbx Guide Discovery, Style-Guided Locomotion,
+ *   Root-Normalized Track Extraction & Clean Reset
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -35,6 +35,7 @@
   };
 
   const LOCOMOTION_REGEX = /(walk|run|jog|sprint|march|sneak|tiptoe|limp|strut|swagger|catwalk|zombie|stroll|stride|skip|creep|prowl|drunk)/i;
+  const STYLED_LOCOMOTION_REGEX = /(run|jog|sprint|march|sneak|tiptoe|limp|strut|swagger|catwalk|zombie|happy|sad|drunk|skip|creep|prowl)/i;
 
   function inferTags(filename) {
     const base = filename.toLowerCase().replace(/\.fbx$/i, '');
@@ -152,7 +153,7 @@
   }
 
   async function probeCommonFiles(repo, found) {
-    const names = ['Waving.fbx', 'Dancing.fbx', 'Bowing.fbx', 'Walking.fbx', 'Zombie Walk.fbx', 'Sneak Walk.fbx', 'Running.fbx', 'Hanging Idle.fbx'];
+    const names = ['Waving.fbx', 'Dancing.fbx', 'Bowing.fbx', 'Zombie Walk.fbx', 'Sneak Walk.fbx', 'Running.fbx', 'Hanging Idle.fbx'];
     await Promise.all(names.map((n) =>
       fetch(encodeRelPath(`animations/${n}`), { method: 'HEAD', cache: 'no-store' })
         .then((r) => { if (r.ok) addEntry(found, `animations/${n}`, repo); })
@@ -164,8 +165,8 @@
     const statusEl = document.getElementById('status-fbxfile');
     if (statusEl) {
       statusEl.textContent = count
-        ? `Loaded ./fbx.txt (${count} FBX via ${sourceLabel})`
-        : 'Loaded ./fbx.txt (0 FBX found — AI will improvise)';
+        ? `Loaded ./fbx.txt (${count} FBX guides via ${sourceLabel})`
+        : 'Loaded ./fbx.txt (0 FBX found — smart improvising)';
       statusEl.className = count ? 'ok' : 'warn';
     }
   }
@@ -235,10 +236,7 @@
       if (q === pathLow || q === entry.name.toLowerCase() || q === base) score += 18;
       else if (q.includes(base) || base.includes(q)) score += 10;
 
-      // Extra specificity bonus when multiple walk styles exist (e.g. zombie_walk vs happy_walk)
-      for (const qt of qTokens) {
-        if (base.includes(qt)) score += 4.5;
-      }
+      for (const qt of qTokens) if (base.includes(qt)) score += 4.5;
       for (const tag of entry.tags) {
         if (expanded.has(tag)) score += 1.6;
         if (qTokens.includes(tag)) score += 3.0;
@@ -269,18 +267,14 @@
     fbxObj.updateMatrixWorld(true);
 
     let spanY = 0, minY = 0;
-    const bHead = bones.head || bones.neck;
-    const bLFoot = bones.leftfoot, bRFoot = bones.rightfoot;
+    const bHead = bones.head || bones.neck, bLFoot = bones.leftfoot, bRFoot = bones.rightfoot;
     if (bHead && (bLFoot || bRFoot)) {
       bHead.getWorldPosition(_tV1);
       const fY = Math.min(
         bLFoot ? (bLFoot.getWorldPosition(_tV2), _tV2.y) : Infinity,
         bRFoot ? (bRFoot.getWorldPosition(_tV3), _tV3.y) : Infinity
       );
-      if (Number.isFinite(fY) && _tV1.y - fY > 0.02) {
-        spanY = (_tV1.y - fY) * (1.65 / 1.42);
-        minY = fY - spanY * 0.05;
-      }
+      if (Number.isFinite(fY) && _tV1.y - fY > 0.02) { spanY = (_tV1.y - fY) * (1.65 / 1.42); minY = fY - spanY * 0.05; }
     }
     if (spanY <= 0.05) {
       const box = new THREE.Box3().setFromObject(fbxObj), size = new THREE.Vector3();
@@ -295,8 +289,7 @@
 
     const vLSh = new THREE.Vector3(), vRSh = new THREE.Vector3();
     let rotSin = 0, rotCos = 1;
-    const bLSh = bones.leftarm || bones.leftshoulder;
-    const bRSh = bones.rightarm || bones.rightshoulder;
+    const bLSh = bones.leftarm || bones.leftshoulder, bRSh = bones.rightarm || bones.rightshoulder;
     if (bLSh && bRSh) {
       bLSh.getWorldPosition(vLSh); bRSh.getWorldPosition(vRSh);
       const sx = vLSh.x - vRSh.x, sz = vLSh.z - vRSh.z, len = Math.hypot(sx, sz);
@@ -313,33 +306,20 @@
       const charFwdW = new THREE.Vector3(rotSin, 0, rotCos).normalize();
       const candidates = [new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1), new THREE.Vector3(0,1,0), new THREE.Vector3(0,-1,0), new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0)];
       let bestDot = 0.65;
-      for (const c of candidates) {
-        const dot = _tV1.copy(c).applyQuaternion(qHeadTmp).dot(charFwdW);
-        if (dot > bestDot) { bestDot = dot; headFwdLocalAxis = c.clone(); }
-      }
+      for (const c of candidates) { const dot = _tV1.copy(c).applyQuaternion(qHeadTmp).dot(charFwdW); if (dot > bestDot) { bestDot = dot; headFwdLocalAxis = c.clone(); } }
     }
 
-    const duration = Math.max(0.25, Math.min(9.0, clip.duration || 1.5));
-    const step = 0.05;
-
-    // Pre-pass: measure linear root forward drift so locomotion loops don't clamp/snap at loop boundary
+    const duration = Math.max(0.25, Math.min(9.0, clip.duration || 1.5)), step = 0.05;
     const vHipsStart = new THREE.Vector3(), vHipsEnd = new THREE.Vector3();
-    mixer.setTime(0); fbxObj.updateMatrixWorld(true);
-    if (bones.hips) bones.hips.getWorldPosition(vHipsStart);
-    mixer.setTime(duration); fbxObj.updateMatrixWorld(true);
-    if (bones.hips) bones.hips.getWorldPosition(vHipsEnd);
+    mixer.setTime(0); fbxObj.updateMatrixWorld(true); if (bones.hips) bones.hips.getWorldPosition(vHipsStart);
+    mixer.setTime(duration); fbxObj.updateMatrixWorld(true); if (bones.hips) bones.hips.getWorldPosition(vHipsEnd);
     const totalForwardTravel = rotZ(vHipsEnd.x - vHipsStart.x, vHipsEnd.z - vHipsStart.z);
     const avgVelZ = Math.abs(totalForwardTravel) > 0.25 ? (totalForwardTravel / duration) : 0;
 
-    const frames = [];
-    const vHips = new THREE.Vector3(), vSpine = new THREE.Vector3();
-    const vLShFrame = new THREE.Vector3(), vRShFrame = new THREE.Vector3();
-    const vLHand = new THREE.Vector3(), vRHand = new THREE.Vector3();
-    const vLFore = new THREE.Vector3(), vRFore = new THREE.Vector3();
-    const vLIdx = new THREE.Vector3(), vLPky = new THREE.Vector3();
-    const vRIdx = new THREE.Vector3(), vRPky = new THREE.Vector3();
-    const vLFoot = new THREE.Vector3(), vRFoot = new THREE.Vector3();
-    const vHeadFwd = new THREE.Vector3();
+    const frames = [], vHips = new THREE.Vector3(), vSpine = new THREE.Vector3(), vLShFrame = new THREE.Vector3(), vRShFrame = new THREE.Vector3();
+    const vLHand = new THREE.Vector3(), vRHand = new THREE.Vector3(), vLFore = new THREE.Vector3(), vRFore = new THREE.Vector3();
+    const vLIdx = new THREE.Vector3(), vLPky = new THREE.Vector3(), vRIdx = new THREE.Vector3(), vRPky = new THREE.Vector3();
+    const vLFoot = new THREE.Vector3(), vRFoot = new THREE.Vector3(), vHeadFwd = new THREE.Vector3();
     let restHipsY = 0.94, restFootY = 0.08, originHipsX = 0, originHipsZ = 0, yOffset = 0;
     let peakLHandY = 0, peakRHandY = 0, maxCrouch = 0, maxTwist = 0, maxLeanF = 0;
 
@@ -354,8 +334,7 @@
       if (idxB && pkyB) {
         const iV = side === 'left' ? vLIdx : vRIdx, pV = side === 'left' ? vLPky : vRPky;
         idxB.getWorldPosition(iV); pkyB.getWorldPosition(pV);
-        const across = _tV2.subVectors(pV, iV).normalize();
-        const dorsal = _tV4.crossVectors(fwd, across).normalize();
+        const across = _tV2.subVectors(pV, iV).normalize(), dorsal = _tV4.crossVectors(fwd, across).normalize();
         if (dorsal.y < 0) dorsal.negate();
         if (dorsal.lengthSq() > 1e-5) palm.copy(dorsal).negate();
       }
@@ -364,13 +343,9 @@
 
     for (let t = 0; t <= duration + 1e-4; t += step) {
       const clampedT = Math.min(t, duration);
-      mixer.setTime(clampedT);
-      fbxObj.updateMatrixWorld(true);
-
+      mixer.setTime(clampedT); fbxObj.updateMatrixWorld(true);
       if (bones.hips) bones.hips.getWorldPosition(vHips); else vHips.set(0, 0.94, 0);
-      if (bones.spine2 || bones.spine1 || bones.spine) (bones.spine2 || bones.spine1 || bones.spine).getWorldPosition(vSpine);
-      else vSpine.set(vHips.x, vHips.y + 0.41, vHips.z);
-
+      if (bones.spine2 || bones.spine1 || bones.spine) (bones.spine2 || bones.spine1 || bones.spine).getWorldPosition(vSpine); else vSpine.set(vHips.x, vHips.y + 0.41, vHips.z);
       if (bones.lefthand) bones.lefthand.getWorldPosition(vLHand); else vLHand.set(vHips.x + 0.24, 0.94, vHips.z + 0.12);
       if (bones.righthand) bones.righthand.getWorldPosition(vRHand); else vRHand.set(vHips.x - 0.24, 0.94, vHips.z + 0.12);
       if (bones.leftforearm) bones.leftforearm.getWorldPosition(vLFore); else vLFore.copy(vLHand).add(_tV1.set(0, 0.2, 0));
@@ -381,8 +356,7 @@
       if (t === 0) {
         restHipsY = Math.max(0.50, vHips.y);
         restFootY = THREE.MathUtils.clamp(Math.min(vLFoot.y, vRFoot.y), 0.02, 0.16);
-        originHipsX = vHips.x; originHipsZ = vHips.z;
-        yOffset = 0.94 - restHipsY;
+        originHipsX = vHips.x; originHipsZ = vHips.z; yOffset = 0.94 - restHipsY;
       }
 
       const rawHipDX = rotX(vHips.x - originHipsX, vHips.z - originHipsZ);
@@ -390,20 +364,15 @@
       const clampedHipX = THREE.MathUtils.clamp(isLocomotion ? rawHipDX * 0.5 : rawHipDX, -0.24, 0.24);
       const clampedHipZ = THREE.MathUtils.clamp(isLocomotion ? 0 : rawHipDZ, -0.22, 0.26);
 
-      const sdx = rotX(vSpine.x - vHips.x, vSpine.z - vHips.z);
-      const sdy = Math.max(0.15, vSpine.y - vHips.y);
-      const sdz = rotZ(vSpine.x - vHips.x, vSpine.z - vHips.z);
-      const leanF = THREE.MathUtils.clamp(Math.atan2(sdz, sdy), -0.35, 0.60);
-      const leanS = THREE.MathUtils.clamp(-Math.atan2(sdx, sdy), -0.35, 0.35);
+      const sdx = rotX(vSpine.x - vHips.x, vSpine.z - vHips.z), sdy = Math.max(0.15, vSpine.y - vHips.y), sdz = rotZ(vSpine.x - vHips.x, vSpine.z - vHips.z);
+      const leanF = THREE.MathUtils.clamp(Math.atan2(sdz, sdy), -0.35, 0.60), leanS = THREE.MathUtils.clamp(-Math.atan2(sdx, sdy), -0.35, 0.35);
       const crouch = THREE.MathUtils.clamp(restHipsY - vHips.y, -0.04, 0.45);
-      if (crouch > maxCrouch) maxCrouch = crouch;
-      if (Math.abs(leanF) > maxLeanF) maxLeanF = Math.abs(leanF);
+      if (crouch > maxCrouch) maxCrouch = crouch; if (Math.abs(leanF) > maxLeanF) maxLeanF = Math.abs(leanF);
 
       let twist = 0;
       if (bLSh && bRSh) {
         bLSh.getWorldPosition(vLShFrame); bRSh.getWorldPosition(vRShFrame);
-        const lx = rotX(vLShFrame.x - vRShFrame.x, vLShFrame.z - vRShFrame.z);
-        const lz = rotZ(vLShFrame.x - vRShFrame.x, vLShFrame.z - vRShFrame.z);
+        const lx = rotX(vLShFrame.x - vRShFrame.x, vLShFrame.z - vRShFrame.z), lz = rotZ(vLShFrame.x - vRShFrame.x, vLShFrame.z - vRShFrame.z);
         if (Math.hypot(lx, lz) > 0.05) twist = THREE.MathUtils.clamp(Math.atan2(-lz, lx), -0.65, 0.65);
       }
       if (Math.abs(twist) > maxTwist) maxTwist = Math.abs(twist);
@@ -418,41 +387,24 @@
       }
 
       const lOrient = extractHandOrient('left'), rOrient = extractHandOrient('right');
-
       const toLocal = (v, isLeft) => {
         const lx = THREE.MathUtils.clamp(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX, -0.62, 0.62);
         const ly = THREE.MathUtils.clamp(v.y + yOffset, 0.14, 2.02);
         const lz = THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.38, 0.65);
-        if (isLeft && ly > peakLHandY) peakLHandY = ly;
-        if (!isLeft && ly > peakRHandY) peakRHandY = ly;
+        if (isLeft && ly > peakLHandY) peakLHandY = ly; if (!isLeft && ly > peakRHandY) peakRHandY = ly;
         return [Number(lx.toFixed(3)), Number(ly.toFixed(3)), Number(lz.toFixed(3))];
       };
       const toFoot = (v, side) => {
         let fx = THREE.MathUtils.clamp(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX, -0.45, 0.45);
-        if (side === 'left' && fx < 0.095) fx = 0.095;
-        if (side === 'right' && fx > -0.095) fx = -0.095;
-        return [
-          Number(fx.toFixed(3)),
-          Number(THREE.MathUtils.clamp(v.y - restFootY, 0, 0.55).toFixed(3)),
-          Number(THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.45, 0.52).toFixed(3))
-        ];
+        if (side === 'left' && fx < 0.095) fx = 0.095; if (side === 'right' && fx > -0.095) fx = -0.095;
+        return [Number(fx.toFixed(3)), Number(THREE.MathUtils.clamp(v.y - restFootY, 0, 0.55).toFixed(3)), Number(THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.45, 0.52).toFixed(3))];
       };
 
-      frames.push({
-        t: Number(clampedT.toFixed(3)),
-        crouch: Number(crouch.toFixed(3)), leanF: Number(leanF.toFixed(3)), leanS: Number(leanS.toFixed(3)),
-        twist: Number(twist.toFixed(3)), headYaw: Number(headYaw.toFixed(3)), headPitch: Number(headPitch.toFixed(3)),
-        hipX: Number(clampedHipX.toFixed(3)), hipZ: Number(clampedHipZ.toFixed(3)),
-        lArm: toLocal(vLHand, true), rArm: toLocal(vRHand, false),
-        lFwd: lOrient.fwd, lPalm: lOrient.palm, rFwd: rOrient.fwd, rPalm: rOrient.palm,
-        lFoot: toFoot(vLFoot, 'left'), rFoot: toFoot(vRFoot, 'right')
-      });
+      frames.push({ t: Number(clampedT.toFixed(3)), crouch: Number(crouch.toFixed(3)), leanF: Number(leanF.toFixed(3)), leanS: Number(leanS.toFixed(3)), twist: Number(twist.toFixed(3)), headYaw: Number(headYaw.toFixed(3)), headPitch: Number(headPitch.toFixed(3)), hipX: Number(clampedHipX.toFixed(3)), hipZ: Number(clampedHipZ.toFixed(3)), lArm: toLocal(vLHand, true), rArm: toLocal(vRHand, false), lFwd: lOrient.fwd, lPalm: lOrient.palm, rFwd: rOrient.fwd, rPalm: rOrient.palm, lFoot: toFoot(vLFoot, 'left'), rFoot: toFoot(vRFoot, 'right') });
     }
 
-    const guideIndices = [0, Math.floor(frames.length * 0.25), Math.floor(frames.length * 0.5), Math.floor(frames.length * 0.75), frames.length - 1]
-      .filter((i, idx, arr) => i >= 0 && i < frames.length && arr.indexOf(i) === idx);
+    const guideIndices = [0, Math.floor(frames.length * 0.25), Math.floor(frames.length * 0.5), Math.floor(frames.length * 0.75), frames.length - 1].filter((i, idx, arr) => i >= 0 && i < frames.length && arr.indexOf(i) === idx);
     const motion_guide = guideIndices.map((i) => ({ t: frames[i].t, crouch: frames[i].crouch, twist: frames[i].twist, lArm: frames[i].lArm, rArm: frames[i].rArm }));
-
     const dominantSide = Math.abs(peakLHandY - peakRHandY) < 0.14 ? 'bilateral' : (peakLHandY > peakRHandY ? 'left_led' : 'right_led');
     const energyNotes = [];
     if (Math.max(peakLHandY, peakRHandY) > 1.48) energyNotes.push('high overhead arm arcs');
@@ -463,28 +415,14 @@
 
     APP.disposeObject3D?.(fbxObj);
     return {
-      duration,
-      strideSpeed: Math.abs(avgVelZ),
-      frames,
-      motion_guide,
-      summary: {
-        peak_left_hand_y: Number(peakLHandY.toFixed(2)),
-        peak_right_hand_y: Number(peakRHandY.toFixed(2)),
-        max_crouch_m: Number(maxCrouch.toFixed(2)),
-        max_twist_rad: Number(maxTwist.toFixed(2)),
-        symmetry: dominantSide,
-        choreography_style: energyNotes.join(', ')
-      }
+      duration, strideSpeed: Math.abs(avgVelZ), frames, motion_guide,
+      summary: { peak_left_hand_y: Number(peakLHandY.toFixed(2)), peak_right_hand_y: Number(peakRHandY.toFixed(2)), max_crouch_m: Number(maxCrouch.toFixed(2)), max_twist_rad: Number(maxTwist.toFixed(2)), symmetry: dominantSide, choreography_style: energyNotes.join(', ') }
     };
   }
 
   async function loadFbxWithFallback(urls) {
     let lastErr = null;
-    for (const url of urls) {
-      if (!url) continue;
-      try { return await new Promise((resolve, reject) => APP.fbxLoader.load(url, resolve, undefined, reject)); }
-      catch (e) { lastErr = e; }
-    }
+    for (const url of urls) { if (!url) continue; try { return await new Promise((resolve, reject) => APP.fbxLoader.load(url, resolve, undefined, reject)); } catch (e) { lastErr = e; } }
     throw lastErr || new Error('Failed to load FBX');
   }
 
@@ -514,15 +452,12 @@
   }
 
   async function playAsInspiration(intent, goalSpec = {}) {
-    const low = String(intent || '').toLowerCase();
+    const low = String(intent || '').toLowerCase().trim();
 
     // Rational-Logic-First Guard 1: Physical body pivot
     if (/(turn|pivot|spin_around|180)/i.test(low) && !/dance/i.test(low)) {
       const target = low.includes('left') ? 'left' : low.includes('right') ? 'right' : low.includes('teacher') ? 'teacher' : 'around';
-      if (APP.ik?.turnTo) {
-        const res = APP.ik.turnTo(target);
-        return Object.assign({}, res, { note: 'Executed real physical body turn.' });
-      }
+      if (APP.ik?.turnTo) return Object.assign({}, APP.ik.turnTo(target), { note: 'Executed real physical body turn.' });
     }
 
     // Rational-Logic-First Guard 2: Bar hanging physically aligns & grips bar_high
@@ -530,20 +465,25 @@
       if (APP.ik?.hangOnBar) return await APP.ik.hangOnBar('bar_high', intent, goalSpec);
     }
 
-    // Rational-Logic-First Guard 3: Physical kick or prop use when targeting a real scene object
-    if (/kick/i.test(low) && goalSpec.objectId && APP.ik?.interactPhysics) {
-      return APP.ik.interactPhysics('kick', goalSpec.objectId);
+    // Rational-Logic-First Guard 3: Physical kick, mount, or prop use on real scene objects
+    if (/kick/i.test(low) && goalSpec.objectId && APP.ik?.interactPhysics) return APP.ik.interactPhysics('kick', goalSpec.objectId);
+    if (/(ride|mount|sit_on|sit on)/i.test(low) && APP.ik?.mountOnEntity) {
+      const entHit = (APP.entities || []).find((e) => e.category !== 'wall' && (low.includes(e.id) || (e.affordance?.kind && low.includes(e.affordance.kind.split('_')[0]))));
+      if (entHit) return APP.ik.mountOnEntity(entHit.id, low);
     }
-    if (/(guitar|mic|cup|drink|ride|sit)/i.test(low) && APP.ik?.useObject) {
-      const propHit = (APP.entities || []).find((e) => !e.meta?.isStatic ? (low.includes(e.id) || (e.affordance?.kind && low.includes(e.affordance.kind.split('_')[0]))) : false);
+    if (/(guitar|mic|cup|drink)/i.test(low) && APP.ik?.useObject) {
+      const propHit = (APP.entities || []).find((e) => low.includes(e.id) || (e.affordance?.kind && low.includes(e.affordance.kind.split('_')[0])));
       if (propHit) return APP.ik.useObject(propHit.id);
     }
 
-    const loaded = await findAndLoadTracks(intent);
-    const isLocoIntent = LOCOMOTION_REGEX.test(low) || (loaded && LOCOMOTION_REGEX.test(loaded.match.name));
+    // Plain walking without a specific style -> direct A* walk
+    if (/^(walk|walking|walk forward|step forward|move forward)$/i.test(low)) {
+      if (APP.ik?.walkTo) return APP.ik.walkTo(goalSpec.target || 'forward');
+    }
 
-    // Style-Guided Locomotion: Walk with real A* footsteps + FBX (or procedural) gait style!
-    if (isLocoIntent && !/dance|moonwalk/i.test(low)) {
+    const loaded = await findAndLoadTracks(intent);
+    const isStyledLoco = STYLED_LOCOMOTION_REGEX.test(low) || (loaded && LOCOMOTION_REGEX.test(loaded.match.name));
+    if (isStyledLoco && !/dance|moonwalk/i.test(low)) {
       if (APP.ik?.walkWithStyle) {
         const dest = goalSpec.target || goalSpec.objectId || 1.5;
         const speed = goalSpec.speed || (loaded?.tracks?.strideSpeed > 1.8 ? 1.45 : 1.0);
@@ -554,31 +494,16 @@
     }
 
     if (!loaded) {
-      return {
-        found: false,
-        available: fbxState.catalog.map((c) => c.path),
-        instruction: 'No matching .fbx found. Express this creatively using improvise_motion!'
-      };
+      return { found: false, available: fbxState.catalog.map((c) => c.path), instruction: 'No matching .fbx found. Improvise this creatively using improvise_motion!' };
     }
 
     const { match, tracks } = loaded;
-    const autoLoop = goalSpec.loop !== undefined
-      ? !!goalSpec.loop
-      : /(dance|groove|party|samba|hiphop|salsa|boogie|macarena|gangnam)/i.test(low + ' ' + match.name);
-
+    const autoLoop = goalSpec.loop !== undefined ? !!goalSpec.loop : /(dance|groove|party|samba|hiphop|salsa|boogie|macarena|gangnam)/i.test(low + ' ' + match.name);
     const finalSpec = Object.assign({}, goalSpec, { loop: autoLoop });
     if (APP.ik?.startInspiredAction) APP.ik.startInspiredAction(match.name, tracks, finalSpec);
     APP.appendLog?.('System', `FBX guide: ${match.path} (loop=${autoLoop}, speed=${finalSpec.speed || 1})`);
 
-    return {
-      status: 'ok',
-      found: true,
-      fbx_used: match.path,
-      duration: Number(tracks.duration.toFixed(2)),
-      looping: autoLoop,
-      summary: tracks.summary,
-      motion_guide: tracks.motion_guide
-    };
+    return { status: 'started', found: true, fbx_used: match.path, duration: Number(tracks.duration.toFixed(2)), looping: autoLoop, summary: tracks.summary, motion_guide: tracks.motion_guide };
   }
 
   async function spawnFBX(filename, x = 0.6, y = 0, z = -1.2) {
@@ -586,15 +511,9 @@
     const clean = String(filename || '').trim();
     if (!clean) return { ok: false, error: 'Missing filename' };
     const hit = fbxState.catalog.find((c) => c.name.toLowerCase() === clean.toLowerCase() || c.path.toLowerCase().includes(clean.toLowerCase()));
-    const urls = hit
-      ? [hit.url, hit.rawUrl]
-      : (clean.startsWith('./') || clean.startsWith('http')
-          ? [clean]
-          : [encodeRelPath(`animations/${clean}`), encodeRelPath(`assets/${clean}`), encodeRelPath(clean)]);
-
+    const urls = hit ? [hit.url, hit.rawUrl] : (clean.startsWith('./') || clean.startsWith('http') ? [clean] : [encodeRelPath(`animations/${clean}`), encodeRelPath(`assets/${clean}`), encodeRelPath(clean)]);
     let obj = null;
     try { obj = await loadFbxWithFallback(urls); } catch (e) { return { ok: false, error: `Could not find/load ${clean}: ${e.message}` }; }
-
     const box = new THREE.Box3().setFromObject(obj), size = new THREE.Vector3(); box.getSize(size);
     if (size.y > 2.4 || (size.y > 0.01 && size.y < 0.35)) { obj.scale.multiplyScalar(1.65 / size.y); obj.updateMatrixWorld(true); box.setFromObject(obj); }
     obj.position.set(Number(x) || 0.6, (Number(y) || 0) - (box.isEmpty() ? 0 : box.min.y), Number(z) || -1.2);
@@ -617,9 +536,7 @@
     fbxState.spawned.length = 0;
   }
 
-  APP.onUpdate((dt) => {
-    for (let i = 0; i < fbxState.spawned.length; i++) if (fbxState.spawned[i].mixer) fbxState.spawned[i].mixer.update(dt);
-  });
+  APP.onUpdate((dt) => { for (let i = 0; i < fbxState.spawned.length; i++) if (fbxState.spawned[i].mixer) fbxState.spawned[i].mixer.update(dt); });
 
   let rescanTimer = null;
   ['gh-repo', 'gh-token'].forEach((id) => {
@@ -632,11 +549,7 @@
     listAnimations: () => fbxState.catalog.map((c) => c.path),
     getCatalogDetails: () => fbxState.catalog.map((c) => ({ name: c.name, path: c.path, tags: c.tags.slice(0, 10) })),
     getDiagnostics: () => ({ repo: resolveRepoSlug(), source: fbxState.lastSource, count: fbxState.catalog.length, files: fbxState.catalog.map((c) => c.path) }),
-    findBestMatch,
-    findAndLoadTracks,
-    playAsInspiration,
-    spawnFBX,
-    clearSpawned
+    findBestMatch, findAndLoadTracks, playAsInspiration, spawnFBX, clearSpawned
   };
 
   scanAssetsFolder();
