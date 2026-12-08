@@ -1,0 +1,392 @@
+/* ======================================================================
+ * props.txt — GitHub *.glb / *.gltf Asset Discovery, Smart Centered BVH
+ *   Prop Spawner & Semantic Affordance Analyzer (Guitar, Cup, Sword, etc.)
+ * ====================================================================== */
+(function () {
+  const APP = window.APP || (window.APP = {});
+  const THREE = APP.THREE;
+  if (!THREE || !APP.gltfLoader || !APP.scene) return;
+
+  const EXCLUDED_GLBS = new Set(['arms.glb', 'vr_arms.glb', 'hands.glb', 'xbot.glb']);
+
+  const PROP_PRESETS = [
+    { match: /guitar|ukulele|banjo|bass|lute/i, kind: 'instrument_string', targetSize: 0.92, twoHanded: true, action: 'play_guitar', role: 'graspable' },
+    { match: /violin|cello/i, kind: 'instrument_bow', targetSize: 0.62, twoHanded: true, action: 'play_guitar', role: 'graspable' },
+    { match: /drum|bongo|tambourine/i, kind: 'instrument_percussion', targetSize: 0.36, twoHanded: true, action: 'play_drum', role: 'graspable' },
+    { match: /mic|microphone/i, kind: 'microphone', targetSize: 0.24, twoHanded: false, action: 'sing_mic', role: 'graspable' },
+    { match: /sword|katana|blade|lightsaber|bat|staff|wand|hammer|axe|wrench/i, kind: 'handheld_tool', targetSize: 0.82, twoHanded: false, action: 'swing_tool', role: 'graspable' },
+    { match: /cup|mug|glass|goblet|can|bottle|flask|coffee|tea/i, kind: 'drinkware', targetSize: 0.16, twoHanded: false, action: 'drink', role: 'graspable' },
+    { match: /book|notebook|journal|tablet|phone/i, kind: 'readable', targetSize: 0.26, twoHanded: true, action: 'read_object', role: 'graspable' },
+    { match: /chair|stool|bench|throne/i, kind: 'seat', targetSize: 0.86, twoHanded: false, action: 'sit_on', role: 'furniture' },
+    { match: /ball|basketball|soccer|football|tennis|apple|orange/i, kind: 'ball', targetSize: 0.16, twoHanded: false, action: 'bounce', role: 'graspable' },
+    { match: /box|crate|chest|cube/i, kind: 'box', targetSize: 0.32, twoHanded: false, action: 'stack', role: 'graspable' }
+  ];
+
+  const propState = {
+    catalog: [], // [{ name, path, url, rawUrl, kind, preset }]
+    spawnedCounts: {},
+    scanned: false,
+    scanPromise: null,
+    lastSource: 'none'
+  };
+
+  function getBaseHref() {
+    const href = location.href.split('#')[0].split('?')[0];
+    if (href.endsWith('/')) return href;
+    const lastSeg = href.slice(href.lastIndexOf('/') + 1);
+    if (lastSeg.includes('.')) return href.slice(0, href.lastIndexOf('/') + 1);
+    return href + '/';
+  }
+
+  function encodeRelPath(relPath) {
+    const clean = String(relPath).replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
+    try { return new URL(clean, getBaseHref()).href; } catch (_) { return './' + clean; }
+  }
+
+  function resolveRepoSlug() {
+    const cfg = APP.getConfig ? APP.getConfig() : {};
+    let repo = String(cfg.ghRepo || '')
+      .replace(/^https?:\/\/github\.com\//i, '')
+      .replace(/\.git$/i, '')
+      .replace(/\/+$/, '')
+      .trim();
+    if (!repo && location.hostname.endsWith('.github.io')) {
+      const owner = location.hostname.split('.')[0];
+      const segs = location.pathname.split('/').filter(Boolean);
+      const first = segs[0] && !segs[0].includes('.') ? segs[0] : '';
+      if (owner && first) repo = `${owner}/${first}`;
+      else if (owner) repo = `${owner}/${owner}.github.io`;
+    }
+    return repo;
+  }
+
+  function inferPreset(name) {
+    for (const p of PROP_PRESETS) {
+      if (p.match.test(name)) return p;
+    }
+    return { kind: 'generic_prop', targetSize: 0.32, twoHanded: false, action: 'inspect', role: 'graspable' };
+  }
+
+  function addEntry(found, path, repo, branch = 'HEAD') {
+    const normPath = String(path || '').replace(/^\/+/, '');
+    if (!/\.(glb|gltf)$/i.test(normPath)) return;
+    const name = normPath.split('/').pop();
+    if (EXCLUDED_GLBS.has(name.toLowerCase())) return;
+    if (found.some((f) => f.path.toLowerCase() === normPath.toLowerCase())) return;
+    const encodedParts = normPath.split('/').map(encodeURIComponent).join('/');
+    const rawUrl = repo ? `https://raw.githubusercontent.com/${repo}/${branch}/${encodedParts}` : null;
+    const preset = inferPreset(name);
+    found.push({
+      name,
+      path: normPath,
+      url: encodeRelPath(normPath),
+      rawUrl,
+      kind: preset.kind,
+      preset
+    });
+  }
+
+  async function scanViaGitTree(repo, headers, found) {
+    for (const ref of ['HEAD', 'main', 'master']) {
+      try {
+        const res = await fetch(`https://api.github.com/repos/${repo}/git/trees/${ref}?recursive=1`, { headers, cache: 'no-store' });
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (!Array.isArray(data?.tree)) continue;
+        for (const item of data.tree) {
+          if (item.type === 'blob' && /\.(glb|gltf)$/i.test(item.path)) {
+            addEntry(found, item.path, repo, ref === 'HEAD' ? 'main' : ref);
+          }
+        }
+        return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  async function listGitHubDir(repo, dirPath, headers, found, depth = 0) {
+    if (depth > 2) return;
+    try {
+      const apiPath = dirPath ? `/${dirPath}` : '';
+      const res = await fetch(`https://api.github.com/repos/${repo}/contents${apiPath}`, { headers, cache: 'no-store' });
+      if (!res.ok) return;
+      const items = await res.json();
+      if (!Array.isArray(items)) return;
+      for (const item of items) {
+        if (item.type === 'file' && /\.(glb|gltf)$/i.test(item.name)) {
+          addEntry(found, item.path, repo, 'HEAD');
+          const last = found[found.length - 1];
+          if (last && item.download_url) last.rawUrl = item.download_url;
+        } else if (item.type === 'dir' && depth < 2) {
+          await listGitHubDir(repo, item.path, headers, found, depth + 1);
+        }
+      }
+    } catch (_) {}
+  }
+
+  async function probeCommonProps(repo, found) {
+    const dirs = ['assets', 'models', 'objects', 'props'];
+    const names = [
+      'guitar.glb', 'Guitar.glb', 'cup.glb', 'mug.glb', 'sword.glb', 'chair.glb',
+      'bottle.glb', 'book.glb', 'mic.glb', 'microphone.glb', 'hammer.glb', 'ball.glb',
+      'apple.glb', 'violin.glb', 'drum.glb', 'phone.glb', 'hat.glb', 'table.glb'
+    ];
+    const checks = [];
+    for (const d of dirs) {
+      for (const n of names) {
+        const p = `${d}/${n}`;
+        checks.push(
+          fetch(encodeRelPath(p), { method: 'HEAD', cache: 'no-store' })
+            .then((r) => { if (r.ok) addEntry(found, p, repo); })
+            .catch(() => {})
+        );
+      }
+    }
+    await Promise.all(checks);
+  }
+
+  async function scanAssetsFolder(force = false) {
+    if (propState.scanPromise) return propState.scanPromise;
+    if (propState.scanned && !force && propState.catalog.length > 0) return propState.catalog;
+
+    propState.scanPromise = (async () => {
+      const cfg = APP.getConfig ? APP.getConfig() : {};
+      const repo = resolveRepoSlug();
+      const found = [];
+      let sourceLabel = 'none';
+
+      try {
+        if (repo && repo.includes('/')) {
+          const headers = { Accept: 'application/vnd.github+json' };
+          if (cfg.ghToken) headers.Authorization = `Bearer ${cfg.ghToken}`;
+
+          const treeOk = await scanViaGitTree(repo, headers, found);
+          if (found.length) sourceLabel = 'GitHub Tree';
+
+          if (!treeOk || !found.length) {
+            for (const dir of ['assets', 'Assets', 'models', 'objects', 'props', '']) {
+              await listGitHubDir(repo, dir, headers, found, 0);
+              if (found.length && dir !== '') break;
+            }
+            if (found.length && sourceLabel === 'none') sourceLabel = 'GitHub Contents';
+          }
+        }
+
+        if (!found.length) {
+          await probeCommonProps(repo, found);
+          if (found.length) sourceLabel = 'direct probe';
+        }
+      } finally {
+        propState.catalog = found;
+        propState.scanned = true;
+        propState.scanPromise = null;
+        propState.lastSource = sourceLabel;
+        console.log(`[props.txt] Repo="${repo}" source="${sourceLabel}" found ${found.length} GLBs:`, found.map((f) => f.path));
+      }
+      return found;
+    })();
+
+    return propState.scanPromise;
+  }
+
+  function findBestPropMatch(query) {
+    const q = String(query || '').toLowerCase().trim();
+    if (!q || !propState.catalog.length) return null;
+    const qTokens = q.split(/[^a-z0-9]+/).filter(Boolean);
+    let best = null, bestScore = 0;
+    for (const entry of propState.catalog) {
+      let score = 0;
+      const base = entry.name.toLowerCase().replace(/\.(glb|gltf)$/i, '');
+      if (q === entry.path.toLowerCase() || q === entry.name.toLowerCase() || q === base) score += 16;
+      else if (q.includes(base) || base.includes(q)) score += 8;
+      for (const t of qTokens) {
+        if (t.length >= 2 && base.includes(t)) score += 3;
+      }
+      if (score > bestScore) { bestScore = score; best = entry; }
+    }
+    return bestScore >= 2 ? best : null;
+  }
+
+  async function loadGltfWithFallback(urls) {
+    let lastErr = null;
+    for (const url of urls) {
+      if (!url) continue;
+      try {
+        return await new Promise((resolve, reject) => APP.gltfLoader.load(url, resolve, undefined, reject));
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('Failed to load GLB/GLTF');
+  }
+
+  function analyzeSpawnedProp(id, preset, sizeVec) {
+    const dims = [
+      { axis: 'x', val: sizeVec.x },
+      { axis: 'y', val: sizeVec.y },
+      { axis: 'z', val: sizeVec.z }
+    ].sort((a, b) => b.val - a.val);
+
+    return {
+      kind: preset.kind,
+      suggested_action: preset.action,
+      two_handed: preset.twoHanded,
+      role: preset.role,
+      long_axis: dims[0].axis,
+      size_m: [Number(sizeVec.x.toFixed(2)), Number(sizeVec.y.toFixed(2)), Number(sizeVec.z.toFixed(2))],
+      seat_y_offset: preset.kind === 'seat' ? Number((sizeVec.y * 0.52).toFixed(2)) : null
+    };
+  }
+
+  function resolveSpawnPosition(where, halfH, x, y, z) {
+    if (Number.isFinite(Number(x)) && Number.isFinite(Number(z))) {
+      return new THREE.Vector3(Number(x), Number.isFinite(Number(y)) ? Number(y) : halfH, Number(z));
+    }
+    const w = String(where || '').toLowerCase();
+    if (w.includes('pointed_spot')) {
+      const sp = APP.getLastPointedSpot?.();
+      if (sp) return new THREE.Vector3(sp[0], sp[1] + halfH, sp[2]);
+    }
+    if (w.includes('teacher') || w.includes('front') || w.includes('me') || w.includes('here')) {
+      const hp = APP.headPos || new THREE.Vector3(0, 1.55, 0.72);
+      const hf = APP.headFwd || new THREE.Vector3(0, 0, -1);
+      const hLen = Math.hypot(hf.x, hf.z) || 1;
+      return new THREE.Vector3(hp.x + (hf.x / hLen) * 0.52, Math.max(halfH, hp.y - 0.38), hp.z + (hf.z / hLen) * 0.52);
+    }
+    if (w.includes('floor') || w.includes('ground')) {
+      const rPos = APP.ik?.getRobotPos?.() || new THREE.Vector3(0, 0, -1.5);
+      return new THREE.Vector3(rPos.x + 0.35, halfH, rPos.z + 0.45);
+    }
+    if (w.includes('box') && Array.isArray(APP.WORLD_OBSTACLES)) {
+      const box = APP.WORLD_OBSTACLES.find((o) => o.kind === 'big_box' && (w.includes(o.id) || (w.includes('left') && o.id.includes('left')) || (w.includes('right') && o.id.includes('right'))));
+      if (box) return new THREE.Vector3((box.minX + box.maxX) * 0.5, box.topY + halfH, (box.minZ + box.maxZ) * 0.5);
+    }
+    // Default: on table
+    const T = APP.TABLE || { x: 0, z: -0.65, topY: 0.55 };
+    return new THREE.Vector3(T.x + (Math.random() - 0.5) * 0.36, T.topY + halfH, T.z + (Math.random() - 0.5) * 0.16);
+  }
+
+  async function spawnObject(nameOrQuery, where = 'auto', x = null, y = null, z = null) {
+    await scanAssetsFolder();
+    const q = String(nameOrQuery || '').trim();
+    if (!q) return { status: 'error', error: 'Missing object/glb name', available: propState.catalog.map((c) => c.path) };
+
+    let match = findBestPropMatch(q);
+    if (!match && /\.(glb|gltf)$/i.test(q)) {
+      const cleanName = q.replace(/^.*[\\/]/, '');
+      const preset = inferPreset(cleanName);
+      match = { name: cleanName, path: `assets/${cleanName}`, url: encodeRelPath(`assets/${cleanName}`), rawUrl: null, kind: preset.kind, preset };
+    }
+    if (!match) {
+      return { status: 'error', error: `No .glb/.gltf asset matching "${q}"`, available: propState.catalog.map((c) => c.path) };
+    }
+
+    let gltf;
+    try {
+      gltf = await loadGltfWithFallback([match.url, match.rawUrl]);
+    } catch (err) {
+      return { status: 'error', error: `Failed to load ${match.path}: ${err.message}` };
+    }
+
+    const model = gltf.scene;
+    model.updateMatrixWorld(true);
+    const rawBox = new THREE.Box3().setFromObject(model);
+    const rawSize = new THREE.Vector3();
+    if (!rawBox.isEmpty()) rawBox.getSize(rawSize); else rawSize.set(0.25, 0.25, 0.25);
+
+    const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.001);
+    const desiredSize = match.preset.targetSize || 0.32;
+    const scaleFactor = THREE.MathUtils.clamp(desiredSize / maxDim, 0.002, 200);
+    model.scale.multiplyScalar(scaleFactor);
+    model.updateMatrixWorld(true);
+
+    // Wrap in centered group so ent.mesh.position is exact geometric center!
+    const scaledBox = new THREE.Box3().setFromObject(model);
+    const center = new THREE.Vector3(), size = new THREE.Vector3();
+    scaledBox.getCenter(center);
+    scaledBox.getSize(size);
+    model.position.sub(center);
+    model.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+
+    const wrapper = new THREE.Group();
+    wrapper.add(model);
+
+    const baseId = match.name.toLowerCase().replace(/\.(glb|gltf)$/i, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'prop';
+    propState.spawnedCounts[baseId] = (propState.spawnedCounts[baseId] || 0) + 1;
+    const uniqueId = propState.spawnedCounts[baseId] === 1 ? baseId : `${baseId}_${propState.spawnedCounts[baseId]}`;
+
+    const halfH = Math.max(0.03, size.y * 0.5);
+    const autoWhere = where === 'auto' ? (match.preset.role === 'furniture' || size.y > 0.65 ? 'floor' : 'table') : where;
+    const spawnPos = resolveSpawnPosition(autoWhere, halfH, x, y, z);
+    wrapper.position.copy(spawnPos);
+    APP.scene.add(wrapper);
+
+    const affordance = analyzeSpawnedProp(uniqueId, match.preset, size);
+    const isFurniture = match.preset.role === 'furniture';
+    const isBall = match.preset.kind === 'ball';
+
+    const ent = {
+      id: uniqueId,
+      category: isFurniture ? 'furniture' : (isBall ? 'ball' : 'prop'),
+      group: wrapper,
+      mesh: wrapper,
+      type: isBall ? 'ball' : 'cube',
+      radius: Math.max(size.x, size.y, size.z) * 0.5,
+      halfExtent: halfH,
+      grabbable: !isFurniture,
+      meta: { isStatic: isFurniture },
+      isHeld: false,
+      heldBy: null,
+      grabbedByHand: false,
+      affordance,
+      physics: {
+        enabled: !isFurniture,
+        gravity: !isFurniture,
+        vel: new THREE.Vector3(),
+        angVel: new THREE.Vector3(),
+        mass: isFurniture ? 80 : THREE.MathUtils.clamp(0.45 + size.x * size.y * size.z * 12, 0.35, 3.5)
+      }
+    };
+
+    APP.entities.push(ent);
+    if (!isFurniture) {
+      APP.rigidObjects.push(ent);
+    } else if (Array.isArray(APP.WORLD_OBSTACLES)) {
+      APP.WORLD_OBSTACLES.push({
+        id: uniqueId, kind: 'furniture',
+        minX: spawnPos.x - size.x * 0.5, maxX: spawnPos.x + size.x * 0.5,
+        minZ: spawnPos.z - size.z * 0.5, maxZ: spawnPos.z + size.z * 0.5,
+        topY: spawnPos.y + halfH, bottomY: 0, passUnder: false
+      });
+    }
+
+    APP.bvh?.getEntityCollider?.(ent);
+    APP.appendLog?.('System', `Spawned GLB "${uniqueId}" (${affordance.kind}, size=${affordance.size_m.join('x')}m)`);
+    return {
+      status: 'ok',
+      spawned_id: uniqueId,
+      asset: match.path,
+      affordance,
+      world_pos: [Number(spawnPos.x.toFixed(2)), Number(spawnPos.y.toFixed(2)), Number(spawnPos.z.toFixed(2))]
+    };
+  }
+
+  let rescanTimer = null;
+  ['gh-repo', 'gh-token'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', () => {
+        clearTimeout(rescanTimer);
+        rescanTimer = setTimeout(() => { propState.scanned = false; scanAssetsFolder(true); }, 550);
+      });
+    }
+  });
+
+  APP.props = {
+    scanAssetsFolder,
+    listProps: () => propState.catalog.map((c) => c.path),
+    getCatalogDetails: () => propState.catalog.map((c) => ({ name: c.name, path: c.path, kind: c.kind, action: c.preset.action })),
+    getDiagnostics: () => ({ repo: resolveRepoSlug(), source: propState.lastSource, count: propState.catalog.length, files: propState.catalog.map((c) => c.path) }),
+    spawnObject
+  };
+
+  scanAssetsFolder();
+})();

@@ -1,7 +1,6 @@
 /* ======================================================================
- * fbx.txt — GitHub & Quest-Browser *.fbx Discovery (Tree API + Contents API
- *   + Manifest + Probe), Full-Body Retargeting (Twist, Palms, Head, Limbs),
- *   Locomotion Guard & Creative Choreography Inspiration Guide
+ * fbx.txt — GitHub & Quest-Browser *.fbx Discovery, Locomotion/Physics
+ *   Rational-First Guard, Overlay Track Loader & Choreography Guide
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -28,6 +27,8 @@
     throw:   ['throw', 'throwing', 'toss', 'tossing', 'pitch', 'fling'],
     push:    ['push', 'pushing', 'shove', 'poke', 'hit', 'punch', 'punching', 'box', 'boxing', 'fight', 'tap'],
     sit:     ['sit', 'sitting', 'crouch', 'crouching', 'squat', 'kneel'],
+    hang:    ['hang', 'hanging', 'swing', 'pullup', 'pull_up', 'chinup', 'bar'],
+    guitar:  ['guitar', 'play', 'strum', 'strumming', 'music', 'rock', 'band'],
     point:   ['point', 'pointing', 'show', 'indicate'],
     stretch: ['stretch', 'stretching', 'yawn', 'warmup', 'shrug', 'think', 'thinking', 'bored', 'look', 'inspect', 'flex'],
     idle:    ['idle', 'stand', 'standing', 'breathing', 'look', 'looking', 'wait', 'waiting']
@@ -157,7 +158,8 @@
       'kick.fbx', 'Kicking.fbx', 'jump.fbx', 'Jumping.fbx', 'bow.fbx', 'Bowing.fbx',
       'idle.fbx', 'Idle.fbx', 'throw.fbx', 'Throw.fbx', 'punch.fbx', 'Punching.fbx',
       'point.fbx', 'Pointing.fbx', 'sit.fbx', 'Sitting.fbx', 'clap.fbx', 'Clapping.fbx',
-      'Excited.fbx', 'Greeting.fbx', 'Standing Greeting.fbx', 'Victory.fbx', 'Stretch.fbx'
+      'Excited.fbx', 'Greeting.fbx', 'Standing Greeting.fbx', 'Victory.fbx', 'Stretch.fbx',
+      'Hanging Idle.fbx', 'Hang.fbx', 'Guitar Playing.fbx', 'Playing Guitar.fbx'
     ];
     const checks = [];
     for (const d of dirs) {
@@ -516,62 +518,77 @@
     return extracted;
   }
 
-  async function playAsInspiration(intent, goalSpec = {}) {
-    const low = String(intent || '').toLowerCase();
-
-    // Guard: NEVER hijack walking or turning with an in-place 1s clip!
-    if (/\b(turn|pivot|spin around|180)\b/.test(low) && !/dance/.test(low)) {
-      const target = low.includes('left') ? 'left' : low.includes('right') ? 'right' : low.includes('teacher') ? 'teacher' : 'around';
-      if (APP.ik?.turnTo) {
-        const res = APP.ik.turnTo(target);
-        return Object.assign({}, res, { note: 'Executed real body turn instead of static FBX. Use turn_to directly next time.' });
-      }
-    }
-    if (/\b(walk|step|stroll|march|jog|run|stride|come here|go forward|move forward|move back)\b/.test(low) && !/dance|moonwalk/.test(low)) {
-      if (APP.ik?.walkRelative) {
-        const dir = low.includes('back') ? 'back' : low.includes('left') ? 'left' : low.includes('right') ? 'right' : 'forward';
-        const res = APP.ik.walkRelative(dir, 1.0);
-        return Object.assign({}, res, { note: 'Executed real walking footsteps instead of in-place FBX. Use walk_to directly next time.' });
-      }
-    }
-
+  async function findAndLoadTracks(intent) {
     await scanAssetsFolder();
     let match = findBestMatch(intent);
     if (!match && /\.fbx$/i.test(intent || '')) {
       const cleanName = intent.replace(/^.*[\\/]/, '');
       match = { name: cleanName, path: `animations/${cleanName}`, url: encodeRelPath(`animations/${cleanName}`), rawUrl: null, tags: inferTags(cleanName) };
     }
-    if (!match) {
+    if (!match) return null;
+    try {
+      const tracks = await loadAnimationEntry(match);
+      return { match, tracks };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function playAsInspiration(intent, goalSpec = {}) {
+    const low = String(intent || '').toLowerCase();
+
+    // Rational-Logic-First Guard 1: NEVER hijack turning with static FBX!
+    if (/(turn|pivot|spin_around|180)/i.test(low) && !/dance/i.test(low)) {
+      const target = low.includes('left') ? 'left' : low.includes('right') ? 'right' : low.includes('teacher') ? 'teacher' : 'around';
+      if (APP.ik?.turnTo) {
+        const res = APP.ik.turnTo(target);
+        return Object.assign({}, res, { note: 'Executed real physical body turn instead of static FBX.' });
+      }
+    }
+
+    // Rational-Logic-First Guard 2: NEVER hijack walking/running/stepping with in-place FBX!
+    if (/(walk|step|stroll|march|jog|run|stride|locomot|come here|go forward|move forward|move back)/i.test(low) && !/dance|moonwalk/i.test(low)) {
+      if (APP.ik?.walkRelative) {
+        const dir = low.includes('back') ? 'back' : low.includes('left') ? 'left' : low.includes('right') ? 'right' : 'forward';
+        const res = APP.ik.walkRelative(dir, 1.0);
+        return Object.assign({}, res, { note: 'Executed real walking footsteps instead of in-place FBX.' });
+      }
+    }
+
+    // Rational-Logic-First Guard 3: Hanging on the bar MUST physically align & grip bar_high first!
+    if (/(hang|pullup|pull_up|chinup)/i.test(low)) {
+      if (APP.ik?.hangOnBar) {
+        return await APP.ik.hangOnBar('bar_high', intent, goalSpec);
+      }
+    }
+
+    const loaded = await findAndLoadTracks(intent);
+    if (!loaded) {
       return {
         found: false,
         available: fbxState.catalog.map((c) => c.path),
-        instruction: 'No matching .fbx found for that intent. Either pick one from available or improvise creatively using improvise_motion!'
+        instruction: 'No matching .fbx found. Improvise creatively right now using improvise_motion!'
       };
     }
 
-    try {
-      const tracks = await loadAnimationEntry(match);
-      if (APP.ik?.startInspiredAction) APP.ik.startInspiredAction(match.name, tracks, goalSpec);
-      APP.appendLog?.('System', `FBX guide: ${match.path} (speed=${goalSpec.speed || 1}, mirror=${!!goalSpec.mirror})`);
-      return {
-        status: 'ok',
-        found: true,
-        fbx_used: match.path,
-        duration: Number(tracks.duration.toFixed(2)),
-        summary: tracks.summary,
-        motion_guide: tracks.motion_guide,
-        modifiers_applied: {
-          speed: goalSpec.speed || 1,
-          amplitude: goalSpec.amplitude || 1,
-          mirror: !!goalSpec.mirror,
-          loop: !!goalSpec.loop,
-          upper_body_only: !!goalSpec.upperBodyOnly,
-          blended_with_goal: goalSpec.objectId || 'none'
-        }
-      };
-    } catch (err) {
-      return { found: false, error: err.message, available: fbxState.catalog.map((c) => c.path), instruction: 'FBX failed to load; improvise directly using improvise_motion!' };
-    }
+    const { match, tracks } = loaded;
+    const autoLoop = goalSpec.loop !== undefined
+      ? !!goalSpec.loop
+      : /(dance|groove|party|idle|guitar|strum|hang|loop)/i.test(low + ' ' + match.name);
+
+    const finalSpec = Object.assign({}, goalSpec, { loop: autoLoop });
+    if (APP.ik?.startInspiredAction) APP.ik.startInspiredAction(match.name, tracks, finalSpec);
+    APP.appendLog?.('System', `FBX guide: ${match.path} (loop=${autoLoop}, speed=${finalSpec.speed || 1})`);
+
+    return {
+      status: 'ok',
+      found: true,
+      fbx_used: match.path,
+      duration: Number(tracks.duration.toFixed(2)),
+      looping: autoLoop,
+      summary: tracks.summary,
+      motion_guide: tracks.motion_guide
+    };
   }
 
   async function spawnFBX(filename, x = 0.6, y = 0, z = -1.2) {
@@ -621,6 +638,7 @@
     getCatalogDetails: () => fbxState.catalog.map((c) => ({ name: c.name, path: c.path, tags: c.tags.slice(0, 10) })),
     getDiagnostics: () => ({ repo: resolveRepoSlug(), source: fbxState.lastSource, count: fbxState.catalog.length, files: fbxState.catalog.map((c) => c.path) }),
     findBestMatch,
+    findAndLoadTracks,
     playAsInspiration,
     spawnFBX
   };
