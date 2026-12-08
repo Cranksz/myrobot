@@ -13,24 +13,24 @@
     clipCache: new Map(), // path -> { duration, frames, summary, motion_guide }
     spawned: [],
     scanned: false,
-    scanning: false,
+    scanPromise: null,
     lastSource: 'none'
   };
 
   // Note: 'walk' & 'turn' intentionally excluded so locomotion uses real walk_to / turn_to!
   const INTENT_SYNONYMS = {
     grab:    ['grab', 'grabbing', 'pickup', 'pick', 'picking', 'take', 'taking', 'grasp', 'reach', 'reaching', 'catch', 'hold', 'lift', 'lifting'],
-    wave:    ['wave', 'waving', 'hello', 'hi', 'greet', 'greeting', 'salute', 'bye', 'goodbye'],
-    kick:    ['kick', 'kicking', 'foot', 'punt', 'soccer'],
-    dance:   ['dance', 'dancing', 'boogie', 'groove', 'party', 'salsa', 'hiphop', 'macarena', 'gangnam', 'flair', 'twist', 'samba', 'moonwalk'],
-    jump:    ['jump', 'jumping', 'cheer', 'cheering', 'celebrate', 'victory', 'happy', 'excited', 'joy', 'clap', 'clapping'],
-    bow:     ['bow', 'bowing', 'nod', 'agree', 'polite', 'thank', 'thanks'],
+    wave:    ['wave', 'waving', 'hello', 'hi', 'greet', 'greeting', 'salute', 'bye', 'goodbye', 'welcome'],
+    kick:    ['kick', 'kicking', 'foot', 'punt', 'soccer', 'karate'],
+    dance:   ['dance', 'dancing', 'boogie', 'groove', 'party', 'salsa', 'hiphop', 'macarena', 'gangnam', 'flair', 'twist', 'samba', 'moonwalk', 'silly', 'breakdance', 'shuffle'],
+    jump:    ['jump', 'jumping', 'cheer', 'cheering', 'celebrate', 'victory', 'happy', 'excited', 'joy', 'clap', 'clapping', 'yay', 'win'],
+    bow:     ['bow', 'bowing', 'nod', 'agree', 'polite', 'thank', 'thanks', 'respect'],
     throw:   ['throw', 'throwing', 'toss', 'tossing', 'pitch', 'fling'],
-    push:    ['push', 'pushing', 'shove', 'poke', 'hit', 'punch', 'tap'],
+    push:    ['push', 'pushing', 'shove', 'poke', 'hit', 'punch', 'punching', 'box', 'boxing', 'fight', 'tap'],
     sit:     ['sit', 'sitting', 'crouch', 'crouching', 'squat', 'kneel'],
     point:   ['point', 'pointing', 'show', 'indicate'],
-    stretch: ['stretch', 'stretching', 'yawn', 'warmup', 'shrug', 'think', 'thinking'],
-    idle:    ['idle', 'stand', 'standing', 'breathing', 'look', 'looking']
+    stretch: ['stretch', 'stretching', 'yawn', 'warmup', 'shrug', 'think', 'thinking', 'bored', 'look', 'inspect', 'flex'],
+    idle:    ['idle', 'stand', 'standing', 'breathing', 'look', 'looking', 'wait', 'waiting']
   };
 
   function inferTags(filename) {
@@ -153,10 +153,11 @@
     const dirs = ['animations', 'assets'];
     const names = [
       'wave.fbx', 'Waving.fbx', 'grab.fbx', 'Grabbing.fbx', 'pickup.fbx', 'Picking Up.fbx',
-      'dance.fbx', 'Dancing.fbx', 'Hip Hop Dancing.fbx',
+      'dance.fbx', 'Dancing.fbx', 'Hip Hop Dancing.fbx', 'Silly Dancing.fbx',
       'kick.fbx', 'Kicking.fbx', 'jump.fbx', 'Jumping.fbx', 'bow.fbx', 'Bowing.fbx',
       'idle.fbx', 'Idle.fbx', 'throw.fbx', 'Throw.fbx', 'punch.fbx', 'Punching.fbx',
-      'point.fbx', 'Pointing.fbx', 'sit.fbx', 'Sitting.fbx', 'clap.fbx', 'Clapping.fbx'
+      'point.fbx', 'Pointing.fbx', 'sit.fbx', 'Sitting.fbx', 'clap.fbx', 'Clapping.fbx',
+      'Excited.fbx', 'Greeting.fbx', 'Standing Greeting.fbx', 'Victory.fbx', 'Stretch.fbx'
     ];
     const checks = [];
     for (const d of dirs) {
@@ -182,57 +183,63 @@
     }
   }
 
-  async function scanAssetsFolder() {
-    if (fbxState.scanning) return fbxState.catalog;
-    fbxState.scanning = true;
-    const cfg = APP.getConfig ? APP.getConfig() : {};
-    const repo = resolveRepoSlug();
-    const found = [];
-    let sourceLabel = 'none';
+  async function scanAssetsFolder(force = false) {
+    if (fbxState.scanPromise) return fbxState.scanPromise;
+    if (fbxState.scanned && !force && fbxState.catalog.length > 0) return fbxState.catalog;
 
-    try {
-      if (repo && repo.includes('/')) {
-        const headers = { Accept: 'application/vnd.github+json' };
-        if (cfg.ghToken) headers.Authorization = `Bearer ${cfg.ghToken}`;
+    fbxState.scanPromise = (async () => {
+      const cfg = APP.getConfig ? APP.getConfig() : {};
+      const repo = resolveRepoSlug();
+      const found = [];
+      let sourceLabel = 'none';
 
-        const treeOk = await scanViaGitTree(repo, headers, found);
-        if (found.length) sourceLabel = 'GitHub Tree';
+      try {
+        if (repo && repo.includes('/')) {
+          const headers = { Accept: 'application/vnd.github+json' };
+          if (cfg.ghToken) headers.Authorization = `Bearer ${cfg.ghToken}`;
 
-        if (!treeOk || !found.length) {
-          for (const dir of ['animations', 'Animations', 'assets', 'Assets', 'fbx', '']) {
-            await listGitHubDir(repo, dir, headers, found, 0);
-            if (found.length && dir !== '') break;
+          const treeOk = await scanViaGitTree(repo, headers, found);
+          if (found.length) sourceLabel = 'GitHub Tree';
+
+          if (!treeOk || !found.length) {
+            for (const dir of ['animations', 'Animations', 'assets', 'Assets', 'fbx', '']) {
+              await listGitHubDir(repo, dir, headers, found, 0);
+              if (found.length && dir !== '') break;
+            }
+            if (found.length && sourceLabel === 'none') sourceLabel = 'GitHub Contents';
           }
-          if (found.length && sourceLabel === 'none') sourceLabel = 'GitHub Contents';
         }
-      }
 
-      if (!found.length) {
-        const manifestOk = await scanViaStaticManifests(repo, found);
-        if (manifestOk && found.length) sourceLabel = 'manifest';
-      }
+        if (!found.length) {
+          const manifestOk = await scanViaStaticManifests(repo, found);
+          if (manifestOk && found.length) sourceLabel = 'manifest';
+        }
 
-      if (!found.length) {
-        await probeCommonFiles(repo, found);
-        if (found.length) sourceLabel = 'direct probe';
+        if (!found.length) {
+          await probeCommonFiles(repo, found);
+          if (found.length) sourceLabel = 'direct probe';
+        }
+      } finally {
+        fbxState.catalog = found;
+        fbxState.scanned = true;
+        fbxState.scanPromise = null;
+        fbxState.lastSource = sourceLabel;
+        updateFbxStatusUI(found.length, sourceLabel);
+        console.log(`[fbx.txt] Repo="${repo}" source="${sourceLabel}" found ${found.length} FBX:`, found.map((f) => f.path));
       }
-    } finally {
-      fbxState.catalog = found;
-      fbxState.scanned = true;
-      fbxState.scanning = false;
-      fbxState.lastSource = sourceLabel;
-      updateFbxStatusUI(found.length, sourceLabel);
-      console.log(`[fbx.txt] Repo="${repo}" source="${sourceLabel}" found ${found.length} FBX:`, found.map((f) => f.path));
-    }
-    return found;
+      return found;
+    })();
+
+    return fbxState.scanPromise;
   }
 
   function findBestMatch(query) {
-    const q = String(query || '').toLowerCase();
+    const q = String(query || '').toLowerCase().trim();
+    if (!q || !fbxState.catalog.length) return null;
     const qTokens = q.split(/[^a-z0-9]+/).filter(Boolean);
     const expanded = new Set(qTokens);
     for (const [group, words] of Object.entries(INTENT_SYNONYMS)) {
-      if (words.some((w) => q.includes(w))) {
+      if (words.some((w) => q.includes(w)) || q.includes(group)) {
         expanded.add(group);
         words.forEach((w) => expanded.add(w));
       }
@@ -242,14 +249,18 @@
     for (const entry of fbxState.catalog) {
       let score = 0;
       const base = entry.name.toLowerCase().replace(/\.fbx$/i, '');
-      if (q && (q.includes(base) || base.includes(q))) score += 6;
+      const pathLow = entry.path.toLowerCase();
+      if (q === pathLow || q === entry.name.toLowerCase() || q === base) score += 16;
+      else if (q.includes(base) || base.includes(q)) score += 8;
+
       for (const tag of entry.tags) {
         if (expanded.has(tag)) score += 2;
-        if (qTokens.includes(tag)) score += 2;
+        if (qTokens.includes(tag)) score += 3;
+        else if (qTokens.some((qt) => qt.length >= 3 && (tag.includes(qt) || qt.includes(tag)))) score += 1.5;
       }
       if (score > bestScore) { bestScore = score; best = entry; }
     }
-    return bestScore >= 2 ? best : null;
+    return bestScore >= 1.5 ? best : null;
   }
 
   function canonBone(name) {
@@ -297,7 +308,6 @@
     fbxObj.position.y -= minY * scale;
     fbxObj.updateMatrixWorld(true);
 
-    // Align FBX starting facing direction cleanly onto Xbot's +Z forward / +X left frame
     const vLSh = new THREE.Vector3(), vRSh = new THREE.Vector3();
     let rotSin = 0, rotCos = 1;
     const bLSh = bones.leftarm || bones.leftshoulder;
@@ -525,7 +535,7 @@
       }
     }
 
-    if (!fbxState.scanned || !fbxState.catalog.length) await scanAssetsFolder();
+    await scanAssetsFolder();
     let match = findBestMatch(intent);
     if (!match && /\.fbx$/i.test(intent || '')) {
       const cleanName = intent.replace(/^.*[\\/]/, '');
@@ -535,14 +545,14 @@
       return {
         found: false,
         available: fbxState.catalog.map((c) => c.path),
-        instruction: 'No matching .fbx found. Improvise creatively right now using improvise_motion (full-body keyframes + finger presets + head gaze)!'
+        instruction: 'No matching .fbx found for that intent. Either pick one from available or improvise creatively using improvise_motion!'
       };
     }
 
     try {
       const tracks = await loadAnimationEntry(match);
       if (APP.ik?.startInspiredAction) APP.ik.startInspiredAction(match.name, tracks, goalSpec);
-      APP.appendLog?.('System', `FBX guide: ${match.path} (speed=${goalSpec.speed || 1}, mirror=${!!goalSpec.mirror}, loop=${!!goalSpec.loop})`);
+      APP.appendLog?.('System', `FBX guide: ${match.path} (speed=${goalSpec.speed || 1}, mirror=${!!goalSpec.mirror})`);
       return {
         status: 'ok',
         found: true,
@@ -557,16 +567,15 @@
           loop: !!goalSpec.loop,
           upper_body_only: !!goalSpec.upperBodyOnly,
           blended_with_goal: goalSpec.objectId || 'none'
-        },
-        creative_tip: 'Use this FBX guide creatively! You can remix it (mirror/speed/amplitude), inspect its motion_guide arcs, or layer custom improvise_motion finger shapes, head gaze, and follow-up flourishes.'
+        }
       };
     } catch (err) {
-      return { found: false, error: err.message, instruction: 'FBX failed to load; improvise directly using improvise_motion and interact_physics!' };
+      return { found: false, error: err.message, available: fbxState.catalog.map((c) => c.path), instruction: 'FBX failed to load; improvise directly using improvise_motion!' };
     }
   }
 
   async function spawnFBX(filename, x = 0.6, y = 0, z = -1.2) {
-    if (!fbxState.scanned || !fbxState.catalog.length) await scanAssetsFolder();
+    await scanAssetsFolder();
     const clean = String(filename || '').trim();
     if (!clean) return { ok: false, error: 'Missing filename' };
     const hit = fbxState.catalog.find((c) => c.name.toLowerCase() === clean.toLowerCase() || c.path.toLowerCase().includes(clean.toLowerCase()));
@@ -601,7 +610,7 @@
     if (el) {
       el.addEventListener('input', () => {
         clearTimeout(rescanTimer);
-        rescanTimer = setTimeout(() => { fbxState.scanned = false; scanAssetsFolder(); }, 500);
+        rescanTimer = setTimeout(() => { fbxState.scanned = false; scanAssetsFolder(true); }, 500);
       });
     }
   });
@@ -609,6 +618,7 @@
   APP.fbx = {
     scanAssetsFolder,
     listAnimations: () => fbxState.catalog.map((c) => c.path),
+    getCatalogDetails: () => fbxState.catalog.map((c) => ({ name: c.name, path: c.path, tags: c.tags.slice(0, 10) })),
     getDiagnostics: () => ({ repo: resolveRepoSlug(), source: fbxState.lastSource, count: fbxState.catalog.length, files: fbxState.catalog.map((c) => c.path) }),
     findBestMatch,
     playAsInspiration,
