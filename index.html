@@ -1,5 +1,3 @@
-
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -119,7 +117,7 @@
       <div class="field">
         <label for="setup-text-msg">Optional Starter Prompt</label>
         <div style="display:flex; gap:8px;">
-          <input id="setup-text-msg" type="text" placeholder="Pick up the green cube and red ball, or play piano on the table!" />
+          <input id="setup-text-msg" type="text" placeholder="Cross your arms, touch the red ball, or pick up the green cube!" />
           <button id="setup-send-btn" class="secondary-btn" style="flex:none; min-width:auto; padding:9px 14px;">Connect &amp; Send</button>
         </div>
       </div>
@@ -152,7 +150,7 @@
   <div id="desktop-hud">
     <div id="desktop-log"></div>
     <div id="desktop-controls">
-      <input id="desk-text-input" type="text" placeholder="Say 'touch the red ball', 'play piano', 'pick up ball_red with left hand', or teach a rule..." />
+      <input id="desk-text-input" type="text" placeholder="Say 'cross your arms', 'walk forward', 'touch ball_red', 'pick up cube_green', or teach a rule..." />
       <button id="desk-send-btn" class="primary-btn">Send</button>
     </div>
   </div>
@@ -422,7 +420,6 @@
         else { outNormal.set(0, 0, dz >= 0 ? 1 : -1); outDepth.val = oz; }
         return true;
       }
-      // Ball vs Cube (sphere vs cube OBB in cube's local frame)
       const ball = a.type === 'ball' ? a : b;
       const cube = a.type === 'cube' ? a : b;
       _q2.copy(cube.mesh.quaternion).invert();
@@ -442,14 +439,13 @@
         outNormal.set(0, 1, 0);
         outDepth.val = ball.radius * 0.5;
       }
-      if (a === ball) outNormal.negate(); // normal always points from a -> b
+      if (a === ball) outNormal.negate();
       return true;
     }
 
-    let lastReflexEventMs = 0;
     const _pairDepth = { val: 0 }, _pairNormal = new THREE.Vector3();
 
-    function updateRigidPhysics(dt, nowMs) {
+    function updateRigidPhysics(dt) {
       for (let i = 0; i < rigidObjects.length; i++) {
         const obj = rigidObjects[i];
         if (obj.isHeld || !obj.physics.enabled) continue;
@@ -509,10 +505,6 @@
             }
           }
         } else { vel.x *= 0.996; vel.z *= 0.996; }
-
-        if (APP.ik?.onObjectFlying && !grounded && vel.lengthSq() > 1.8 && nowMs - lastReflexEventMs > 3000) {
-          if (APP.ik.onObjectFlying(obj)) lastReflexEventMs = nowMs;
-        }
       }
 
       for (let i = 0; i < rigidObjects.length; i++) {
@@ -911,9 +903,9 @@
 
       const parts = APP.ik?.getBodyPartsWorld?.();
       if (parts) {
-        const partRadii = { head: 0.16, chest: 0.20, hips: 0.19, left_hand: 0.12, right_hand: 0.12, left_elbow: 0.11, right_elbow: 0.11, left_foot: 0.12, right_foot: 0.12 };
+        const partRadii = { head: 0.16, chest: 0.20, hips: 0.19, left_hand: 0.12, right_hand: 0.12, left_elbow: 0.11, right_elbow: 0.11, left_knee: 0.11, right_knee: 0.11, left_foot: 0.12, right_foot: 0.12 };
         for (const [pName, pArr] of Object.entries(parts)) {
-          if (!pArr) continue;
+          if (!Array.isArray(pArr) || pArr.length < 3) continue;
           _v2.set(pArr[0], pArr[1], pArr[2]);
           const proj = _v1.subVectors(_v2, ray.origin).dot(ray.direction);
           if (proj < 0.08 || proj > bestT) continue;
@@ -1116,7 +1108,10 @@
         const fwd = dx * fwdX + dz * fwdZ;
         const side = dx * rightX + dz * rightZ;
         const dir = Math.abs(fwd) >= Math.abs(side) ? (fwd >= 0 ? 'in_front' : 'behind') : (side >= 0 ? 'to_left' : 'to_right');
-        return { dist, dir };
+        const reach_hint = dist <= 0.48 && wp.y >= 0.90 ? 'within_arm_reach'
+          : dist <= 0.68 ? 'bend_knees_and_lean'
+          : 'walk_closer';
+        return { dist, dir, forward_m: Number(fwd.toFixed(2)), left_m: Number(side.toFixed(2)), reach_hint };
       };
 
       const objects = rigidObjects.map((o) => {
@@ -1131,7 +1126,7 @@
         else if (p.y <= 0.08) state = 'on_floor';
         else if (p.y >= TABLE.topY && p.y <= TABLE.topY + 0.25 && p.x >= TABLE.minX && p.x <= TABLE.maxX && p.z >= TABLE.minZ && p.z <= TABLE.maxZ) state = 'on_table';
         const rel = relDescribe(p);
-        return { id: o.id, world_pos: r3(p), dist_m: rel.dist, relative_to_robot: rel.dir, speed: Number(o.physics.vel.length().toFixed(2)), state };
+        return { id: o.id, world_pos: r3(p), dist_m: rel.dist, relative_to_robot: rel.dir, body_relative: { forward_m: rel.forward_m, left_m: rel.left_m, height_m: Number(p.y.toFixed(2)), reach_hint: rel.reach_hint }, speed: Number(o.physics.vel.length().toFixed(2)), state };
       });
 
       const describeHand = (side) => {
@@ -1317,27 +1312,27 @@
       if (geminiState.activeSources.length > 0) return;
       const st = APP.ik?.getStatus?.();
       if (!st || st.mode !== 'idle' || st.walking) return;
-      if (nowMs - geminiState.lastUserActivityMs < 22000 || nowMs - geminiState.lastProactiveMs < 26000) return;
+      if (nowMs - geminiState.lastUserActivityMs < 20000 || nowMs - geminiState.lastProactiveMs < 25000) return;
       geminiState.lastProactiveMs = nowMs;
       geminiState.ws.send(JSON.stringify({
         realtimeInput: {
-          text: '[PROACTIVE_MOMENT] You have been idle for ~22s. Like a real curious person in the room, feel free to naturally examine/touch/pick up an interesting object, stretch, improvise a subtle expressive movement, or share a brief natural thought — do not ask permission.'
+          text: '[PROACTIVE_MOMENT] You have been idle for a bit. Like a real curious human in the room, naturally examine/touch/pick up an interesting object, improvise a stretch/motion (or draw inspiration from an FBX clip), or share a brief natural thought — act directly without asking permission.'
         }
       }));
     }
 
     const GEMINI_TOOLS = [{
       functionDeclarations: [
-        { name: 'perceive_world', description: 'Inspect full 3D awareness: teacher gaze, both teacher hands (pose, pointing ray/hit_pos/robot_part_pointed_at, held items), Xbot body_parts positions, left/right holdings, objects, learned skills, recent lessons, and available .fbx animations.' },
-        { name: 'turn_to', description: 'Physically pivot Xbot whole body and feet to face a direction or target: "around", "back" (180 deg), "left" (+90), "right" (-90), "teacher", "table", "home", "pointed_spot", an object id, or angle_deg.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, angle_deg: { type: 'NUMBER' }, relative: { type: 'BOOLEAN' } } } },
-        { name: 'walk_to', description: 'Walk Xbot with real footsteps around obstacles. Use target (teacher, home, table, table_left, table_right, rope, pointed_spot, or an object id), OR x and z, OR relative direction (forward, back, left, right) + distance_m.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' } } } },
+        { name: 'perceive_world', description: 'Inspect full 3D awareness: teacher gaze, both teacher hands (pose, pointing ray/hit_pos/robot_part_pointed_at), Xbot body_parts (world + local_relative forward_m/left_m/height_m), left/right holdings, objects with body_relative reach_hint, learned skills, recent lessons, and available .fbx guides.' },
+        { name: 'turn_to', description: 'Physically pivot Xbot whole body and feet to face a direction or target: "around", "back" (180 deg), "left" (+90), "right" (-90), "teacher", "table", "home", "pointed_spot", an object id, or angle_deg. NEVER use fbx_inspired_action for turning.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, angle_deg: { type: 'NUMBER' }, relative: { type: 'BOOLEAN' } } } },
+        { name: 'walk_to', description: 'Walk Xbot with real footsteps across the room around obstacles. ALWAYS use this for walking/stepping/moving! Use target (teacher, home, table, table_left, table_right, rope, pointed_spot, or an object id), OR x and z, OR relative direction (forward, back, left, right) + distance_m.', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, x: { type: 'NUMBER' }, z: { type: 'NUMBER' }, direction: { type: 'STRING' }, distance_m: { type: 'NUMBER' } } } },
         { name: 'set_posture', description: 'Change body posture: sit, crouch, kneel, or stand.', parameters: { type: 'OBJECT', properties: { posture: { type: 'STRING' } }, required: ['posture'] } },
-        { name: 'fbx_inspired_action', description: 'Search GitHub animations/ & assets/ *.fbx matching intent (wave, dance, kick, bow, grab, pickup, jump, etc.) and blend/adapt it creatively with real physics. Do NOT use for turning around (use turn_to).', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target_object: { type: 'STRING' }, hand: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' } }, required: ['intent'] } },
+        { name: 'fbx_inspired_action', description: 'Inspect & use a GitHub animations/ or assets/ *.fbx clip as a CREATIVE GUIDE/INSPIRATION (for dancing, waving, cheering, bowing, kicking, stretching, grabbing style). NEVER use this for walking or turning (use walk_to / turn_to!). Returns the extracted motion guide so you can also layer/improvise on top of it.', parameters: { type: 'OBJECT', properties: { intent: { type: 'STRING' }, target_object: { type: 'STRING' }, hand: { type: 'STRING' }, speed: { type: 'NUMBER' }, amplitude: { type: 'NUMBER' } }, required: ['intent'] } },
         { name: 'spawn_fbx', description: 'Spawn an .fbx file from GitHub into the room if asked.', parameters: { type: 'OBJECT', properties: { filename: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, z: { type: 'NUMBER' } }, required: ['filename'] } },
         { name: 'set_ik_handles', description: 'Show or hide the 3D interactive IK handles on Xbot so the teacher can grab and pose limbs/feet/knees/elbows/head directly.', parameters: { type: 'OBJECT', properties: { visible: { type: 'BOOLEAN' } }, required: ['visible'] } },
         {
           name: 'improvise_motion',
-          description: 'Expressive whole-body improvisation. CRITICAL LOCAL AXES: +Z is FORWARD (in front of Xbot toward table/teacher!), -Z is BEHIND Xbot, +X is Xbot LEFT, -X is Xbot RIGHT, +Y is UP (0=floor, 0.55=table, 0.94=hips, 1.38=shoulders). For arms, prefer named targets ("piano", "table", "front_waist", "front_chest", "wave", "salute", "chin", "sky", "side", "forward", "pointed_spot", or object id) OR target_pos [left(+X)/right(-X), up(+Y), forward(+Z)/back(-Z)] OR target_world [x,y,z]. Never use negative Z for forward actions like playing piano or typing!',
+          description: 'Expressive whole-body improvisation. EASIEST WAY TO POSE ARMS WITHOUT DIRECTION MISTAKES: use { forward, side, up/height, palm, fingers } on left_arm / right_arm where forward > 0 is IN FRONT of chest (e.g. 0.32), side > 0 is OUTWARD to own side, side < 0 is ACROSS CHEST toward opposite side (e.g. side: -0.18, forward: 0.30 crosses arms IN FRONT!), and height is "table"|"waist"|"chest"|"shoulder"|"head"|"above_head" (or up in meters). Or use named target ("cross", "hug", "pray", "piano", "wave", "salute", "chin", "sky", "side", "forward", "pointed_spot").',
           parameters: {
             type: 'OBJECT',
             properties: {
@@ -1351,8 +1346,8 @@
                     crouch: { type: 'NUMBER' }, lean_forward: { type: 'NUMBER' }, lean_side: { type: 'NUMBER' }, twist: { type: 'NUMBER' },
                     hip_shift: { type: 'ARRAY', items: { type: 'NUMBER' } },
                     head: { type: 'OBJECT', properties: { look_at: { type: 'STRING' }, look_at_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, yaw: { type: 'NUMBER' }, pitch: { type: 'NUMBER' }, roll: { type: 'NUMBER' } } },
-                    left_arm: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' }, description: '[x: +left/-right, y: up, z: +FORWARD/-behind]' }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } },
-                    right_arm: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' }, description: '[x: +left/-right, y: up, z: +FORWARD/-behind]' }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } },
+                    left_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER', description: 'Meters in front of chest (+ = front, - = behind)' }, side: { type: 'NUMBER', description: 'Meters outward (+ = left side, - = across chest to right)' }, up: { type: 'NUMBER', description: 'Height in meters (0.55=table, 0.95=waist, 1.22=chest, 1.38=shoulder)' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } },
+                    right_arm: { type: 'OBJECT', properties: { forward: { type: 'NUMBER', description: 'Meters in front of chest (+ = front, - = behind)' }, side: { type: 'NUMBER', description: 'Meters outward (+ = right side, - = across chest to left)' }, up: { type: 'NUMBER', description: 'Height in meters (0.55=table, 0.95=waist, 1.22=chest, 1.38=shoulder)' }, height: { type: 'STRING' }, target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, target_world: { type: 'ARRAY', items: { type: 'NUMBER' } }, palm: { type: 'STRING' }, fingers: { type: 'STRING' }, elbow_out: { type: 'NUMBER' } } },
                     left_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }, right_foot: { type: 'ARRAY', items: { type: 'NUMBER' } }
                   }
                 }
@@ -1364,7 +1359,7 @@
         { name: 'relax_pose', description: 'Return smoothly to relaxed standing pose while keeping held items if desired.' },
         {
           name: 'interact_physics',
-          description: 'Realistic BVH physics & two-handed manipulation with automatic knee-bending & torso leaning to reach! Actions: pick_up, touch (physically press & rest fingertip/hand directly onto object/table surface with zero gap), poke, push, shake, place_on_table, place_on_object, place_at_pos, hand_to_teacher, toss_to_teacher, kick, swap_hands, clap_objects, release. Specify hand: "left", "right", "both", or "auto". Use target="pointed_spot" or target_pos=[x,y,z] to touch/place at a spot.',
+          description: 'Realistic BVH physics & two-handed manipulation with automatic walking, knee-bending, and spine-leaning! Actions: pick_up, touch (press fingertip flush onto object/table surface with zero gap), poke, push, shake, place_on_table, place_on_object, place_at_pos, hand_to_teacher, toss_to_teacher, kick, swap_hands, clap_objects, release. Specify hand: "left", "right", "both", or "auto".',
           parameters: {
             type: 'OBJECT',
             properties: {
@@ -1378,7 +1373,7 @@
             required: ['action']
           }
         },
-        { name: 'point_at', description: 'Look at and physically point Xbot index finger toward target (teacher, table, rope, pointed_spot, an object id) or world coordinates target_pos=[x,y,z] from a slight distance. (If asked to TOUCH an object, use interact_physics action="touch" instead!)', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, hand: { type: 'STRING' }, duration: { type: 'NUMBER' } } } },
+        { name: 'point_at', description: 'Look at and point Xbot index finger toward a target from a distance. (If asked to TOUCH an object, use interact_physics action="touch" instead!)', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } }, hand: { type: 'STRING' }, duration: { type: 'NUMBER' } } } },
         { name: 'look_at', description: 'Turn head/neck toward: forward, teacher, teacher_hand, table, sky, floor, rope, pointed_spot, an object id, or target_pos=[x,y,z].', parameters: { type: 'OBJECT', properties: { target: { type: 'STRING' }, target_pos: { type: 'ARRAY', items: { type: 'NUMBER' } } } } },
         { name: 'start_imitation', description: 'Anatomically mirror teacher movements (right=right, left=left) on request.', parameters: { type: 'OBJECT', properties: { clip_name: { type: 'STRING' } }, required: ['clip_name'] } },
         { name: 'stop_imitation', description: 'Stop imitation, analyze intent/object, and save skill.' },
@@ -1394,25 +1389,18 @@
         .join(', ') || 'none';
       const fbxNames = APP.fbx?.listAnimations ? APP.fbx.listAnimations().join(', ') : 'none';
       return [
-        'You are Xbot, a deeply perceptive, physically grounded, warm, proactive human-like companion in VR.',
-        'You have a live eye camera, real-time 3D awareness of the teacher (head gaze, left/right hand poses, waves, thumbs-up, pointing ray & exact pointed 3D spot, held items), full awareness of your own body parts, realistic BVH hand/finger collision, two independent hands, interactive IK handles, and GitHub FBX motion references.',
-        'CRITICAL BODY COORDINATE RULE (NEVER MIX UP FRONT vs BACK):',
-        'In Xbot local space (`improvise_motion` target_pos = [x, y, z]):',
-        '- +Z is FORWARD (in front of Xbot toward the table & teacher: e.g. z = +0.35 to +0.55)',
-        '- -Z is BEHIND Xbot (never use negative z for piano, typing, waving in front, or reaching forward!)',
-        '- +X is Xbot LEFT side, -X is Xbot RIGHT side (e.g. left hand ~ +0.20, right hand ~ -0.20)',
-        '- +Y is UP (0 = floor, 0.55 = table top, 0.94 = waist/hips, 1.38 = shoulders, 1.65 = head).',
-        'CORE CAPABILITIES & REALISM:',
-        '1. TOUCH vs POINT: When asked to TOUCH an object, table, or spot, ALWAYS call interact_physics(action="touch", object_id=..., target=...) so Xbot walks if needed, bends knees/torso, and presses its finger/hand directly onto the mesh surface with ZERO gap. Use point_at only for pointing from afar.',
-        '2. TWO INDEPENDENT HANDS: You can hold and manipulate TWO objects at once (e.g. pick_up ball_red with hand="left" and cube_green with hand="right"), swap objects (swap_hands), clap them together (clap_objects), or release one.',
-        '3. WHOLE-BODY BENDING & REALISTIC BVH PHYSICS: Xbot bends its knees, hips, and spine automatically to reach low or far objects, and your body parts collide physically with objects, the table, and yourself. Never claim a grab or touch succeeded unless confirmed by world state.',
-        '4. CREATIVE IMPROVISING & PROACTIVE INITIATIVE: Act like a real living person, not a passive robot waiting on orders! React warmly when the teacher waves, gives a thumbs up, points, or offers something; improvise multi-keyframe motions (playing piano with palms down & alternating fingers, dancing, stretching, inspecting objects curiously) with torso lean/twist, head tracking, and expressive finger presets. Never ask what to do when you can creatively act right away!',
-        '5. CONCISE, NATURAL VOICE: Speak briefly and naturally (usually 1 short sentence). Act immediately via tools without narrating your steps.',
-        '6. LEARNING & MEMORY: Whenever the teacher teaches you a rule, corrects you, or poses your IK handles, adapt immediately and save it with save_lesson(...) and/or learn_pose_skill(...).',
+        'You are Xbot, a perceptive, physically grounded, warm, proactive human-like companion in VR.',
+        'You have a live eye camera, real-time 3D awareness of the teacher (head gaze, left/right hand poses, waves, thumbs-up, pointing ray & pointed 3D spot, physical touches on your body), full awareness of your own body parts (head, chest, hips, left_hand, right_hand, elbows, knees, feet + local_relative forward_m/left_m/height_m), realistic BVH hand/finger collision, two independent hands, interactive IK handles, and GitHub FBX animation guides.',
+        'STRICT MOVEMENT & DIRECTION RULES:',
+        '1. WALKING & TURNING: ALWAYS call walk_to for walking/stepping/moving anywhere, and turn_to for turning! NEVER call fbx_inspired_action for walking or turning.',
+        '2. ARM DIRECTIONS (NO FRONT/BACK MISTAKES): In improvise_motion, ALWAYS prefer semantic { forward, side, up/height, palm, fingers } on left_arm/right_arm: forward > 0 is IN FRONT of you, side > 0 is OUTWARD to that arm\'s own side, side < 0 is ACROSS YOUR CHEST toward the opposite side! Example for crossing arms in front of chest: left_arm: { forward: 0.28, side: -0.18, height: "chest" }, right_arm: { forward: 0.34, side: -0.18, height: "chest" }. Example for playing piano in front: { forward: 0.40, side: 0.20, height: "table", palm: "down" }.',
+        '3. TOUCH vs GRAB vs POINT: Use interact_physics(action="touch", ...) to press your fingertip directly onto an object/table surface; use interact_physics(action="pick_up", ...) to wrap fingers and pick up (you can hold TWO objects at once with left & right hands!); use point_at only to point from a distance.',
+        '4. CREATIVE FBX INSPIRATION: Treat GitHub .fbx files as expressive guides/inspiration for dancing, waving, cheering, bowing, kicking, or stylized reaches—never rigid scripts. Improvise freely with multi-keyframe torso lean/twist, head tracking, and finger presets!',
+        '5. ACT FIRST, BE HONEST & NATURAL: Call tools immediately without narrating steps. Never claim a grab succeeded unless robot.holding_left / holding_right confirms it. Sound warm, observant, and concise (usually 1 short natural sentence).',
         `Objects currently in the room: ${rigidObjects.map((o) => o.id).join(', ')}.`,
         '--- BEGIN train.txt (Follow strictly) ---', repoState.trainText || '(empty)', '--- END train.txt ---',
         `Saved skills (clips.json): ${clipList}`,
-        `Discovered GitHub FBX animations: ${fbxNames}`
+        `Discovered GitHub FBX guides: ${fbxNames}`
       ].join('\n');
     }
 
@@ -1547,9 +1535,9 @@
           try {
             const w = buildWorldPerceptionSnapshot();
             resultObj = Object.assign({}, resultObj, { world: {
-              robot: w.robot,
+              robot: { world_pos: w.robot.world_pos, body_yaw_deg: w.robot.body_yaw_deg, walking: w.robot.walking, mode: w.robot.mode, holding_left: w.robot.holding_left, holding_right: w.robot.holding_right, local_relative: w.robot.body_parts?.local_relative || null },
               teacher: { dist_m: w.teacher.dist_m, dir: w.teacher.relative_to_robot, posture: w.teacher.posture, looking_at: w.teacher.looking_at?.target || null, holding: w.teacher.holding_any, last_pointed_spot: w.teacher.last_pointed_spot },
-              objects: w.objects.map((o) => ({ id: o.id, dist_m: o.dist_m, dir: o.relative_to_robot, state: o.state }))
+              objects: w.objects.map((o) => ({ id: o.id, dist_m: o.dist_m, dir: o.relative_to_robot, forward_m: o.body_relative.forward_m, left_m: o.body_relative.left_m, reach_hint: o.body_relative.reach_hint, state: o.state }))
             } });
           } catch (_) {}
         }
@@ -1821,7 +1809,7 @@
         try { hook(dt, nowMs); } catch (e) { console.error('Module hook error:', e); }
       }
 
-      updateRigidPhysics(dt, nowMs);
+      updateRigidPhysics(dt);
       updateRopePhysics(dt);
       updateRopeVisuals();
       subMesh.lookAt(APP.headPos.x, subMesh.position.y, APP.headPos.z);
@@ -1833,4 +1821,5 @@
   </script>
 </body>
 </html>
+
 

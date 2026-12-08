@@ -2425,7 +2425,7 @@
         robotDirToWorld(outAmt, poleY, poleZ, _ikPole);
       }
 
-      solveLimbTwoBoneIK(aB, fB, aCal, fsolveLimbTwoBoneIK(aB, fB, aCal, fCal, _v1, _ikPole,
+      solveLimbTwoBoneIK(aB, fB, aCal, fCal, _v1, _ikPole,
         side === 'left' ? robot.lengths.lUpper : robot.lengths.rUpper,
         side === 'left' ? robot.lengths.lFore : robot.lengths.rFore,
         { side, handFwdW: _ikHandFwdW, handDorsalW: _ikHandDorsalW }, dt);
