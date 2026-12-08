@@ -1,6 +1,6 @@
 /* ======================================================================
- * fbx.txt — Optional *.fbx Guide Discovery, Idle Asset Loader,
- *   Style-Guided Locomotion & Root-Normalized Track Extraction
+ * fbx.txt — Optional *.fbx Reference Guide Discovery, Loop-Safe Track
+ *   Extraction, Idle/Walk Reference & Improvisation Helper
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -38,13 +38,15 @@
 
   const LOCOMOTION_REGEX = /(walk|run|jog|sprint|march|sneak|tiptoe|limp|strut|swagger|catwalk|zombie|stroll|stride|skip|creep|prowl|drunk)/i;
   const STYLED_LOCOMOTION_REGEX = /(run|jog|sprint|march|sneak|tiptoe|limp|strut|swagger|catwalk|zombie|happy|sad|drunk|skip|creep|prowl)/i;
+  const PHYSICS_REACTION_REGEX = /(react|hit_react|stumble|flinch|shove|pushed|knock|fall_back)/i;
 
   function inferTags(filename) {
-    const base = filename.toLowerCase().replace(/\.fbx$/i, '');
-    const tokens = base.split(/[^a-z0-9]+/).filter(Boolean);
+    const raw = filename.replace(/\.fbx$/i, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+    const tokens = raw.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const tokenSet = new Set(tokens);
     const tags = new Set(tokens);
     for (const [group, words] of Object.entries(INTENT_SYNONYMS)) {
-      if (words.some((w) => base.includes(w))) {
+      if (words.some((w) => tokenSet.has(w) || (w.length >= 5 && tokens.some((t) => t.startsWith(w) || t.endsWith(w))))) {
         tags.add(group);
         words.forEach((w) => tags.add(w));
       }
@@ -183,8 +185,8 @@
     const statusEl = document.getElementById('status-fbxfile');
     if (statusEl) {
       statusEl.textContent = count
-        ? `Loaded ./fbx.txt (${count} FBX guides via ${sourceLabel})`
-        : 'Loaded ./fbx.txt (0 FBX found — smart improvising)';
+        ? `Loaded ./fbx.txt (${count} FBX reference guides via ${sourceLabel})`
+        : 'Loaded ./fbx.txt (0 FBX found — pure train.txt + AI improvisation)';
       statusEl.className = count ? 'ok' : 'warn';
     }
   }
@@ -273,8 +275,9 @@
   }
 
   const _tV1 = new THREE.Vector3(), _tV2 = new THREE.Vector3(), _tV3 = new THREE.Vector3(), _tV4 = new THREE.Vector3();
+  const safeNum = (v, fb = 0) => (Number.isFinite(v) ? v : fb);
 
-  function extractInspirationTracks(fbxObj, clip, isLocomotion = false) {
+  function extractInspirationTracks(fbxObj, clip, isLocomotion = false, smoothLoop = false) {
     const bones = {};
     fbxObj.traverse((n) => {
       if (n.isBone || n.type === 'Bone') {
@@ -319,20 +322,19 @@
     }
     const rotX = (dx, dz) => dx * rotCos + dz * rotSin;
     const rotZ = (dx, dz) => -dx * rotSin + dz * rotCos;
-    const dirToLocal = (v) => [Number(rotX(v.x, v.z).toFixed(3)), Number(v.y.toFixed(3)), Number(rotZ(v.x, v.z).toFixed(3))];
+    const dirToLocal = (v) => [Number(safeNum(rotX(v.x, v.z)).toFixed(3)), Number(safeNum(v.y).toFixed(3)), Number(safeNum(rotZ(v.x, v.z)).toFixed(3))];
 
     const qHeadTmp = new THREE.Quaternion();
     let headFwdLocalAxis = null;
     if (bones.head) {
       bones.head.getWorldQuaternion(qHeadTmp);
-      // Forward axis perpendicular to Left=(rotCos, 0, rotSin) is (-rotSin, 0, rotCos)
       const charFwdW = new THREE.Vector3(-rotSin, 0, rotCos).normalize();
       const candidates = [new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1), new THREE.Vector3(0,1,0), new THREE.Vector3(0,-1,0), new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0)];
       let bestDot = 0.65;
       for (const c of candidates) { const dot = _tV1.copy(c).applyQuaternion(qHeadTmp).dot(charFwdW); if (dot > bestDot) { bestDot = dot; headFwdLocalAxis = c.clone(); } }
     }
 
-    const duration = Math.max(0.25, Math.min(10.0, clip.duration || 1.5)), step = 0.05;
+    const duration = Math.max(0.25, Math.min(10.0, clip.duration || 1.5)), step = 0.04;
     const vHipsStart = new THREE.Vector3(), vHipsEnd = new THREE.Vector3();
     mixer.setTime(0); fbxObj.updateMatrixWorld(true); if (bones.hips) bones.hips.getWorldPosition(vHipsStart);
     mixer.setTime(duration); fbxObj.updateMatrixWorld(true); if (bones.hips) bones.hips.getWorldPosition(vHipsEnd);
@@ -359,7 +361,6 @@
         idxB.getWorldPosition(iV); pkyB.getWorldPosition(pV);
         const across = _tV2.subVectors(pV, iV).normalize();
         const dorsal = _tV4.crossVectors(fwd, across).normalize();
-        // Preserve real hand chirality (left: fwd x (pky-idx) = dorsal; right: opposite)
         if (side === 'right') dorsal.negate();
         if (dorsal.lengthSq() > 1e-5) palm.copy(dorsal).negate();
       }
@@ -379,26 +380,26 @@
       if (bones.rightfoot) bones.rightfoot.getWorldPosition(vRFoot); else vRFoot.set(vHips.x - 0.12, 0.08, vHips.z);
 
       if (t === 0) {
-        restHipsY = Math.max(0.50, vHips.y);
-        restFootY = THREE.MathUtils.clamp(Math.min(vLFoot.y, vRFoot.y), 0.02, 0.16);
-        originHipsX = vHips.x; originHipsZ = vHips.z; yOffset = 0.94 - restHipsY;
+        restHipsY = Math.max(0.50, safeNum(vHips.y, 0.94));
+        restFootY = THREE.MathUtils.clamp(Math.min(safeNum(vLFoot.y, 0.08), safeNum(vRFoot.y, 0.08)), 0.02, 0.16);
+        originHipsX = safeNum(vHips.x); originHipsZ = safeNum(vHips.z); yOffset = 0.94 - restHipsY;
       }
 
       const rawHipDX = rotX(vHips.x - originHipsX, vHips.z - originHipsZ);
       const rawHipDZ = rotZ(vHips.x - originHipsX, vHips.z - originHipsZ) - avgVelZ * clampedT;
-      const clampedHipX = THREE.MathUtils.clamp(isLocomotion ? rawHipDX * 0.5 : rawHipDX, -0.24, 0.24);
-      const clampedHipZ = THREE.MathUtils.clamp(isLocomotion ? 0 : rawHipDZ, -0.22, 0.26);
+      const clampedHipX = THREE.MathUtils.clamp(safeNum(isLocomotion ? rawHipDX * 0.5 : rawHipDX), -0.24, 0.24);
+      const clampedHipZ = THREE.MathUtils.clamp(safeNum(isLocomotion ? 0 : rawHipDZ), -0.22, 0.26);
 
       const sdx = rotX(vSpine.x - vHips.x, vSpine.z - vHips.z), sdy = Math.max(0.15, vSpine.y - vHips.y), sdz = rotZ(vSpine.x - vHips.x, vSpine.z - vHips.z);
-      const leanF = THREE.MathUtils.clamp(Math.atan2(sdz, sdy), -0.35, 0.60), leanS = THREE.MathUtils.clamp(-Math.atan2(sdx, sdy), -0.35, 0.35);
-      const crouch = THREE.MathUtils.clamp(restHipsY - vHips.y, -0.04, 0.45);
+      const leanF = THREE.MathUtils.clamp(safeNum(Math.atan2(sdz, sdy)), -0.35, 0.60), leanS = THREE.MathUtils.clamp(safeNum(-Math.atan2(sdx, sdy)), -0.35, 0.35);
+      const crouch = THREE.MathUtils.clamp(safeNum(restHipsY - vHips.y), -0.04, 0.45);
       if (crouch > maxCrouch) maxCrouch = crouch; if (Math.abs(leanF) > maxLeanF) maxLeanF = Math.abs(leanF);
 
       let twist = 0;
       if (bLSh && bRSh) {
         bLSh.getWorldPosition(vLShFrame); bRSh.getWorldPosition(vRShFrame);
         const lx = rotX(vLShFrame.x - vRShFrame.x, vLShFrame.z - vRShFrame.z), lz = rotZ(vLShFrame.x - vRShFrame.x, vLShFrame.z - vRShFrame.z);
-        if (Math.hypot(lx, lz) > 0.05) twist = THREE.MathUtils.clamp(Math.atan2(-lz, lx), -0.65, 0.65);
+        if (Math.hypot(lx, lz) > 0.05) twist = THREE.MathUtils.clamp(safeNum(Math.atan2(-lz, lx)), -0.65, 0.65);
       }
       if (Math.abs(twist) > maxTwist) maxTwist = Math.abs(twist);
 
@@ -407,22 +408,22 @@
         bones.head.getWorldQuaternion(qHeadTmp);
         vHeadFwd.copy(headFwdLocalAxis).applyQuaternion(qHeadTmp).normalize();
         const hx = rotX(vHeadFwd.x, vHeadFwd.z), hz = rotZ(vHeadFwd.x, vHeadFwd.z);
-        headYaw = THREE.MathUtils.clamp(Math.atan2(hx, Math.max(0.05, hz)) - twist * 0.5, -0.65, 0.65);
-        headPitch = THREE.MathUtils.clamp(-Math.asin(THREE.MathUtils.clamp(vHeadFwd.y, -0.8, 0.8)), -0.40, 0.45);
+        headYaw = THREE.MathUtils.clamp(safeNum(Math.atan2(hx, Math.max(0.05, hz)) - twist * 0.5), -0.65, 0.65);
+        headPitch = THREE.MathUtils.clamp(safeNum(-Math.asin(THREE.MathUtils.clamp(vHeadFwd.y, -0.8, 0.8))), -0.40, 0.45);
       }
 
       const lOrient = extractHandOrient('left'), rOrient = extractHandOrient('right');
       const toLocal = (v, isLeft) => {
-        const lx = THREE.MathUtils.clamp(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX, -0.62, 0.62);
-        const ly = THREE.MathUtils.clamp(v.y + yOffset, 0.14, 2.02);
-        const lz = THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.38, 0.65);
+        const lx = THREE.MathUtils.clamp(safeNum(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX), -0.62, 0.62);
+        const ly = THREE.MathUtils.clamp(safeNum(v.y + yOffset, 1.0), 0.14, 2.02);
+        const lz = THREE.MathUtils.clamp(safeNum(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ), -0.38, 0.65);
         if (isLeft && ly > peakLHandY) peakLHandY = ly; if (!isLeft && ly > peakRHandY) peakRHandY = ly;
         return [Number(lx.toFixed(3)), Number(ly.toFixed(3)), Number(lz.toFixed(3))];
       };
       const toFoot = (v, side) => {
-        let fx = THREE.MathUtils.clamp(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX, -0.45, 0.45);
+        let fx = THREE.MathUtils.clamp(safeNum(rotX(v.x - vHips.x, v.z - vHips.z) + clampedHipX), -0.45, 0.45);
         if (side === 'left' && fx < 0.095) fx = 0.095; if (side === 'right' && fx > -0.095) fx = -0.095;
-        return [Number(fx.toFixed(3)), Number(THREE.MathUtils.clamp(v.y - restFootY, 0, 0.55).toFixed(3)), Number(THREE.MathUtils.clamp(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ, -0.45, 0.52).toFixed(3))];
+        return [Number(fx.toFixed(3)), Number(THREE.MathUtils.clamp(safeNum(v.y - restFootY), 0, 0.55).toFixed(3)), Number(THREE.MathUtils.clamp(safeNum(rotZ(v.x - vHips.x, v.z - vHips.z) + clampedHipZ), -0.45, 0.52).toFixed(3))];
       };
 
       frames.push({
@@ -444,6 +445,24 @@
         lFoot: toFoot(vLFoot, 'left'),
         rFoot: toFoot(vRFoot, 'right')
       });
+    }
+
+    // Smooth loop seam closure so cycling idle/walk/dance reference guides never pop
+    if (smoothLoop && frames.length >= 6) {
+      const f0 = frames[0], blendTail = Math.min(4, Math.floor(frames.length * 0.15));
+      for (let k = 0; k < blendTail; k++) {
+        const idx = frames.length - blendTail + k, w = (k + 1) / blendTail, fk = frames[idx];
+        fk.crouch = THREE.MathUtils.lerp(fk.crouch, f0.crouch, w);
+        fk.leanF = THREE.MathUtils.lerp(fk.leanF, f0.leanF, w);
+        fk.leanS = THREE.MathUtils.lerp(fk.leanS, f0.leanS, w);
+        fk.twist = THREE.MathUtils.lerp(fk.twist, f0.twist, w);
+        fk.hipX = THREE.MathUtils.lerp(fk.hipX, f0.hipX, w);
+        fk.hipZ = THREE.MathUtils.lerp(fk.hipZ, f0.hipZ, w);
+        for (let c = 0; c < 3; c++) {
+          fk.lArm[c] = THREE.MathUtils.lerp(fk.lArm[c], f0.lArm[c], w);
+          fk.rArm[c] = THREE.MathUtils.lerp(fk.rArm[c], f0.rArm[c], w);
+        }
+      }
     }
 
     const guideIndices = [0, Math.floor(frames.length * 0.25), Math.floor(frames.length * 0.5), Math.floor(frames.length * 0.75), frames.length - 1].filter((i, idx, arr) => i >= 0 && i < frames.length && arr.indexOf(i) === idx);
@@ -469,12 +488,12 @@
     throw lastErr || new Error('Failed to load FBX');
   }
 
-  async function loadAnimationEntry(entry, isLocomotion = false) {
+  async function loadAnimationEntry(entry, isLocomotion = false, smoothLoop = false) {
     if (fbxState.clipCache.has(entry.path)) return fbxState.clipCache.get(entry.path);
     const fbxObj = await loadFbxWithFallback([entry.url, entry.rawUrl]);
     const clip = fbxObj.animations && fbxObj.animations[0];
     if (!clip) throw new Error(`${entry.name} contains no animation tracks`);
-    const extracted = extractInspirationTracks(fbxObj, clip, isLocomotion);
+    const extracted = extractInspirationTracks(fbxObj, clip, isLocomotion, smoothLoop);
     fbxState.clipCache.set(entry.path, extracted);
     return extracted;
   }
@@ -489,7 +508,8 @@
     if (!match) return null;
     try {
       const isLoco = LOCOMOTION_REGEX.test(intent + ' ' + match.name);
-      const tracks = await loadAnimationEntry(match, isLoco);
+      const isLoop = isLoco || /(idle|dance|breathing|groove|samba|salsa|hiphop)/i.test(match.name);
+      const tracks = await loadAnimationEntry(match, isLoco, isLoop);
       return { match, tracks };
     } catch (_) { return null; }
   }
@@ -516,7 +536,7 @@
       });
       for (const entry of idleCandidates) {
         try {
-          const tracks = await loadAnimationEntry(entry, false);
+          const tracks = await loadAnimationEntry(entry, false, true);
           return { match: entry, tracks };
         } catch (_) {}
       }
@@ -528,15 +548,14 @@
   async function playAsInspiration(intent, goalSpec = {}) {
     const low = String(intent || '').toLowerCase().trim();
 
+    // Physical turns, hanging, mounting, prop use, and pushing/reacting are handled physically—not by stiff FBX clips
     if (/(turn|pivot|spin_around|180)/i.test(low) && !/dance/i.test(low)) {
       const target = low.includes('left') ? 'left' : low.includes('right') ? 'right' : low.includes('teacher') ? 'teacher' : 'around';
-      if (APP.ik?.turnTo) return Object.assign({}, APP.ik.turnTo(target), { note: 'Executed real physical body turn.' });
+      if (APP.ik?.turnTo) return Object.assign({}, APP.ik.turnTo(target), { note: 'Executed physical body turn.' });
     }
-
     if (/(hang|pullup|pull_up|chinup)/i.test(low)) {
       if (APP.ik?.hangOnBar) return await APP.ik.hangOnBar('bar_high', intent, goalSpec);
     }
-
     if (/kick/i.test(low) && goalSpec.objectId && APP.ik?.interactPhysics) return APP.ik.interactPhysics('kick', goalSpec.objectId);
     if (/(ride|mount|sit_on|sit on)/i.test(low) && APP.ik?.mountOnEntity) {
       const entHit = (APP.entities || []).find((e) => e.category !== 'wall' && (low.includes(e.id) || (e.affordance?.kind && low.includes(e.affordance.kind.split('_')[0]))));
@@ -546,7 +565,6 @@
       const propHit = (APP.entities || []).find((e) => low.includes(e.id) || (e.affordance?.kind && low.includes(e.affordance.kind.split('_')[0])));
       if (propHit) return APP.ik.useObject(propHit.id);
     }
-
     if (/^(walk|walking|walk forward|step forward|move forward)$/i.test(low)) {
       if (APP.ik?.walkTo) return APP.ik.walkTo(goalSpec.target || 'forward');
     }
@@ -558,7 +576,7 @@
         const dest = goalSpec.target || goalSpec.objectId || 1.5;
         const speed = goalSpec.speed || (loaded?.tracks?.strideSpeed > 1.8 ? 1.45 : 1.0);
         const res = APP.ik.walkWithStyle(loaded ? loaded.match.name : intent, loaded ? loaded.tracks : null, dest, speed);
-        APP.appendLog?.('System', `Style walk: ${loaded ? loaded.match.path : intent}`);
+        APP.appendLog?.('System', `Style walk guide: ${loaded ? loaded.match.path : intent}`);
         return Object.assign({}, res, { fbx_used: loaded ? loaded.match.path : null, walk_style: loaded ? loaded.match.name : intent });
       }
     }
@@ -567,17 +585,31 @@
       return {
         found: false,
         available: fbxState.catalog.map((c) => c.path),
-        instruction: 'No matching .fbx found. Improvise this creatively right away using improvise_motion!'
+        instruction: 'No matching .fbx found. Improvise this creatively using improvise_motion + train.txt!'
       };
     }
 
     const { match, tracks } = loaded;
+    // Never replace physical reaction physics with canned hit/react animations
+    if (goalSpec.referenceOnly || PHYSICS_REACTION_REGEX.test(low + ' ' + match.name)) {
+      return {
+        status: 'reference_ready',
+        found: true,
+        reference_only: true,
+        fbx_used: match.path,
+        duration: Number(tracks.duration.toFixed(2)),
+        summary: tracks.summary,
+        motion_guide: tracks.motion_guide,
+        instruction: 'Use this motion_guide as inspiration and drive the body with improvise_motion (optionally passing base_fbx) so it adapts naturally to the live context.'
+      };
+    }
+
     const autoLoop = goalSpec.loop !== undefined
       ? !!goalSpec.loop
       : /(dance|groove|party|samba|hiphop|salsa|boogie|macarena|gangnam|idle|breathing)/i.test(low + ' ' + match.name);
     const finalSpec = Object.assign({}, goalSpec, { loop: autoLoop });
     if (APP.ik?.startInspiredAction) APP.ik.startInspiredAction(match.name, tracks, finalSpec);
-    APP.appendLog?.('System', `FBX guide: ${match.path} (loop=${autoLoop}, speed=${finalSpec.speed || 1})`);
+    APP.appendLog?.('System', `FBX reference guide: ${match.path} (loop=${autoLoop}, speed=${finalSpec.speed || 1})`);
 
     return {
       status: 'started',

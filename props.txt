@@ -1,6 +1,6 @@
 /* ======================================================================
- * props.txt — Real-World Scale GLB Spawner (Exact Single-Pass Bounds,
- *   Tight Collision Footprint), Smart Grounding, Verlet Cloth & Builder
+ * props.txt — Real-World Scale GLB Spawner, Free Physics Cloth,
+ *   3D Drawing Pen, Grain/Particle Sim & Real-Time Custom-Code Engine
  * ====================================================================== */
 (function () {
   const APP = window.APP || (window.APP = {});
@@ -9,53 +9,72 @@
 
   const EXCLUDED_GLBS = new Set(['arms.glb', 'vr_arms.glb', 'hands.glb', 'xbot.glb']);
 
-  // Real-world dimensions calibrated to 1.68m humanoid height
+  // Real-world dimensions calibrated to 1.68m humanoid height (meters)
   const PROP_PRESETS = [
-    { match: /kitten/i, kind: 'animal', targetSize: 0.26, maxHeight: 0.22, action: 'pet', role: 'graspable' },
-    { match: /\bcat\b|feline|kitty/i, kind: 'animal', targetSize: 0.45, maxHeight: 0.32, action: 'pet', role: 'graspable' },
-    { match: /puppy/i, kind: 'animal', targetSize: 0.38, maxHeight: 0.32, action: 'pet', role: 'graspable' },
-    { match: /\bdog\b|hound|retriever|shepherd|bulldog/i, kind: 'animal', targetSize: 0.78, maxHeight: 0.64, action: 'pet', role: 'furniture' },
-    { match: /horse|stallion|mare|mustang/i, kind: 'animal_large', targetSize: 2.25, maxHeight: 1.92, action: 'ride', role: 'furniture' },
-    { match: /pony|foal|donkey/i, kind: 'animal_large', targetSize: 1.55, maxHeight: 1.35, action: 'ride', role: 'furniture' },
-    { match: /cow|bull|ox|deer|elk|zebra|camel/i, kind: 'animal_large', targetSize: 2.15, maxHeight: 1.80, action: 'pet', role: 'furniture' },
-    { match: /elephant|giraffe|rhino|hippo|dinosaur|trex/i, kind: 'animal_large', targetSize: 3.20, maxHeight: 2.90, action: 'inspect', role: 'furniture' },
-    { match: /bear|lion|tiger|gorilla/i, kind: 'animal_large', targetSize: 1.85, maxHeight: 1.50, action: 'inspect', role: 'furniture' },
-    { match: /wolf|fox|sheep|goat|pig/i, kind: 'animal', targetSize: 0.95, maxHeight: 0.75, action: 'pet', role: 'furniture' },
-    { match: /rabbit|bunny|hare/i, kind: 'animal', targetSize: 0.30, maxHeight: 0.26, action: 'pet', role: 'graspable' },
-    { match: /bird|parrot|eagle|owl|pigeon|duck|chicken/i, kind: 'animal', targetSize: 0.32, maxHeight: 0.30, action: 'inspect', role: 'graspable' },
-    { match: /frog|mouse|rat|hamster/i, kind: 'animal', targetSize: 0.14, maxHeight: 0.12, action: 'inspect', role: 'graspable' },
+    { match: /kitten/i, kind: 'animal', targetSize: 0.25, maxHeight: 0.20, action: 'pet', role: 'graspable' },
+    { match: /\bcat\b|feline|kitty/i, kind: 'animal', targetSize: 0.44, maxHeight: 0.30, action: 'pet', role: 'graspable' },
+    { match: /puppy/i, kind: 'animal', targetSize: 0.36, maxHeight: 0.30, action: 'pet', role: 'graspable' },
+    { match: /\bdog\b|hound|retriever|shepherd|bulldog/i, kind: 'animal', targetSize: 0.76, maxHeight: 0.62, action: 'pet', role: 'furniture' },
+    { match: /horse|stallion|mare|mustang/i, kind: 'animal_large', targetSize: 2.20, maxHeight: 1.85, action: 'ride', role: 'furniture' },
+    { match: /pony|foal|donkey/i, kind: 'animal_large', targetSize: 1.50, maxHeight: 1.30, action: 'ride', role: 'furniture' },
+    { match: /cow|bull|ox|deer|elk|zebra|camel/i, kind: 'animal_large', targetSize: 2.10, maxHeight: 1.75, action: 'pet', role: 'furniture' },
+    { match: /elephant|giraffe|rhino|hippo|dinosaur|trex/i, kind: 'animal_large', targetSize: 3.10, maxHeight: 2.85, action: 'inspect', role: 'furniture' },
+    { match: /bear|lion|tiger|gorilla/i, kind: 'animal_large', targetSize: 1.80, maxHeight: 1.48, action: 'inspect', role: 'furniture' },
+    { match: /wolf|fox|sheep|goat|pig/i, kind: 'animal', targetSize: 0.92, maxHeight: 0.72, action: 'pet', role: 'furniture' },
+    { match: /rabbit|bunny|hare/i, kind: 'animal', targetSize: 0.28, maxHeight: 0.24, action: 'pet', role: 'graspable' },
+    { match: /bird|parrot|eagle|owl|pigeon|duck|chicken/i, kind: 'animal', targetSize: 0.30, maxHeight: 0.28, action: 'inspect', role: 'graspable' },
+    { match: /frog|mouse|rat|hamster/i, kind: 'animal', targetSize: 0.13, maxHeight: 0.11, action: 'inspect', role: 'graspable' },
 
     { match: /guitar|bass|banjo/i, kind: 'instrument_string', targetSize: 0.98, twoHanded: true, action: 'play_guitar', role: 'graspable' },
-    { match: /ukulele/i, kind: 'instrument_string', targetSize: 0.58, twoHanded: true, action: 'play_guitar', role: 'graspable' },
-    { match: /violin|viola/i, kind: 'instrument_bow', targetSize: 0.60, twoHanded: true, action: 'play_guitar', role: 'graspable' },
-    { match: /cello/i, kind: 'instrument_bow', targetSize: 1.22, twoHanded: true, action: 'play_guitar', role: 'graspable' },
-    { match: /piano|keyboard/i, kind: 'instrument_keys', targetSize: 1.38, maxHeight: 1.05, twoHanded: true, action: 'inspect', role: 'furniture' },
-    { match: /drum|bongo|tambourine/i, kind: 'instrument_percussion', targetSize: 0.42, twoHanded: true, action: 'play_drum', role: 'graspable' },
-    { match: /mic|microphone/i, kind: 'microphone', targetSize: 0.23, action: 'sing_mic', role: 'graspable' },
+    { match: /ukulele/i, kind: 'instrument_string', targetSize: 0.56, twoHanded: true, action: 'play_guitar', role: 'graspable' },
+    { match: /violin|viola/i, kind: 'instrument_bow', targetSize: 0.58, twoHanded: true, action: 'play_guitar', role: 'graspable' },
+    { match: /cello/i, kind: 'instrument_bow', targetSize: 1.22, fitAxis: 'y', twoHanded: true, action: 'play_guitar', role: 'graspable' },
+    { match: /piano|keyboard/i, kind: 'instrument_keys', targetSize: 1.38, maxHeight: 1.02, twoHanded: true, action: 'inspect', role: 'furniture' },
+    { match: /drum|bongo|tambourine/i, kind: 'instrument_percussion', targetSize: 0.40, twoHanded: true, action: 'play_drum', role: 'graspable' },
+    { match: /mic|microphone/i, kind: 'microphone', targetSize: 0.22, fitAxis: 'y', action: 'sing_mic', role: 'graspable' },
 
     { match: /sword|katana|blade|lightsaber|bat|staff|spear/i, kind: 'handheld_tool', targetSize: 0.92, action: 'swing_tool', role: 'graspable' },
-    { match: /wand|hammer|wrench|axe|mallet|racket/i, kind: 'handheld_tool', targetSize: 0.38, action: 'swing_tool', role: 'graspable' },
-    { match: /basketball|soccer|football|volleyball/i, kind: 'ball', targetSize: 0.24, action: 'bounce', role: 'graspable' },
-    { match: /tennis|baseball|apple|orange|lemon|ball/i, kind: 'ball', targetSize: 0.10, action: 'bounce', role: 'graspable' },
+    { match: /hammer|wrench|axe|mallet|screwdriver|pliers/i, kind: 'handheld_tool', targetSize: 0.32, action: 'swing_tool', role: 'graspable' },
+    { match: /pen|pencil|marker|stylus|brush|wand/i, kind: 'handheld_tool', targetSize: 0.16, action: 'inspect', role: 'graspable' },
+    { match: /racket|paddle/i, kind: 'handheld_tool', targetSize: 0.62, action: 'swing_tool', role: 'graspable' },
 
-    { match: /cup|mug|glass|goblet|teacup|coffee/i, kind: 'drinkware', targetSize: 0.11, action: 'drink', role: 'graspable' },
-    { match: /bottle|flask|thermos|can|wine/i, kind: 'drinkware', targetSize: 0.25, action: 'drink', role: 'graspable' },
-    { match: /book|notebook|journal|tablet/i, kind: 'readable', targetSize: 0.26, twoHanded: true, action: 'read_object', role: 'graspable' },
-    { match: /phone|smartphone/i, kind: 'readable', targetSize: 0.15, action: 'read_object', role: 'graspable' },
-    { match: /lamp|lantern/i, kind: 'prop', targetSize: 0.40, action: 'inspect', role: 'graspable' },
-    { match: /hat|cap|helmet|crown/i, kind: 'prop', targetSize: 0.26, action: 'inspect', role: 'graspable' },
-    { match: /box|crate|chest/i, kind: 'box', targetSize: 0.30, twoHanded: true, action: 'stack', role: 'graspable' },
+    { match: /basketball|soccer|football|volleyball|bowling/i, kind: 'ball', targetSize: 0.23, action: 'bounce', role: 'graspable' },
+    { match: /tennis|baseball|golf/i, kind: 'ball', targetSize: 0.072, action: 'bounce', role: 'graspable' },
+    { match: /apple|orange|lemon|peach|pear|tomato|ball/i, kind: 'ball', targetSize: 0.09, action: 'bounce', role: 'graspable' },
+    { match: /banana|carrot|cucumber/i, kind: 'prop', targetSize: 0.18, action: 'inspect', role: 'graspable' },
+    { match: /watermelon|pumpkin/i, kind: 'ball', targetSize: 0.28, action: 'inspect', role: 'graspable' },
 
-    { match: /chair|armchair|throne/i, kind: 'seat', targetSize: 0.88, maxHeight: 0.96, action: 'sit_on', role: 'furniture' },
-    { match: /stool/i, kind: 'seat', targetSize: 0.54, maxHeight: 0.58, action: 'sit_on', role: 'furniture' },
+    { match: /cup|mug|teacup|coffee|espresso/i, kind: 'drinkware', targetSize: 0.105, fitAxis: 'y', action: 'drink', role: 'graspable' },
+    { match: /glass|goblet|chalice/i, kind: 'drinkware', targetSize: 0.16, fitAxis: 'y', action: 'drink', role: 'graspable' },
+    { match: /bottle|flask|thermos|wine/i, kind: 'drinkware', targetSize: 0.25, fitAxis: 'y', action: 'drink', role: 'graspable' },
+    { match: /can|soda/i, kind: 'drinkware', targetSize: 0.125, fitAxis: 'y', action: 'drink', role: 'graspable' },
+    { match: /plate|dish|saucer/i, kind: 'prop', targetSize: 0.24, action: 'inspect', role: 'graspable' },
+    { match: /bowl/i, kind: 'prop', targetSize: 0.18, action: 'inspect', role: 'graspable' },
+    { match: /spoon|fork|knife/i, kind: 'handheld_tool', targetSize: 0.19, action: 'inspect', role: 'graspable' },
+
+    { match: /laptop|macbook/i, kind: 'readable', targetSize: 0.35, twoHanded: true, action: 'inspect', role: 'graspable' },
+    { match: /book|notebook|journal|tablet|ipad/i, kind: 'readable', targetSize: 0.25, twoHanded: true, action: 'read_object', role: 'graspable' },
+    { match: /phone|smartphone|remote|controller/i, kind: 'readable', targetSize: 0.15, action: 'read_object', role: 'graspable' },
+    { match: /glasses|sunglasses/i, kind: 'prop', targetSize: 0.15, action: 'inspect', role: 'graspable' },
+    { match: /watch|ring|key/i, kind: 'prop', targetSize: 0.08, action: 'inspect', role: 'graspable' },
+    { match: /shoe|sneaker|boot/i, kind: 'prop', targetSize: 0.28, action: 'inspect', role: 'graspable' },
+    { match: /backpack|bag|purse/i, kind: 'prop', targetSize: 0.42, fitAxis: 'y', twoHanded: true, action: 'inspect', role: 'graspable' },
+    { match: /pillow|cushion/i, kind: 'prop', targetSize: 0.40, twoHanded: true, action: 'inspect', role: 'graspable' },
+    { match: /lamp|lantern/i, kind: 'prop', targetSize: 0.38, fitAxis: 'y', action: 'inspect', role: 'graspable' },
+    { match: /hat|cap|helmet|crown/i, kind: 'prop', targetSize: 0.25, action: 'inspect', role: 'graspable' },
+    { match: /clock/i, kind: 'prop', targetSize: 0.26, action: 'inspect', role: 'graspable' },
+    { match: /box|crate|chest/i, kind: 'box', targetSize: 0.28, twoHanded: true, action: 'stack', role: 'graspable' },
+
+    { match: /chair|armchair|throne/i, kind: 'seat', targetSize: 0.88, fitAxis: 'y', maxHeight: 1.05, action: 'sit_on', role: 'furniture' },
+    { match: /stool/i, kind: 'seat', targetSize: 0.54, fitAxis: 'y', maxHeight: 0.72, action: 'sit_on', role: 'furniture' },
     { match: /sofa|couch|bench/i, kind: 'seat', targetSize: 1.85, maxHeight: 0.95, action: 'sit_on', role: 'furniture' },
-    { match: /table|desk/i, kind: 'furniture', targetSize: 1.35, maxHeight: 0.80, action: 'inspect', role: 'furniture' },
+    { match: /table|desk/i, kind: 'furniture', targetSize: 0.76, fitAxis: 'y', maxHeight: 0.85, action: 'inspect', role: 'furniture' },
     { match: /bed/i, kind: 'furniture', targetSize: 2.05, maxHeight: 0.85, action: 'sit_on', role: 'furniture' },
-    { match: /car|truck|van|vehicle/i, kind: 'vehicle', targetSize: 3.40, maxHeight: 1.65, action: 'ride', role: 'furniture' },
+    { match: /car|truck|van|vehicle/i, kind: 'vehicle', targetSize: 3.60, maxHeight: 1.65, action: 'ride', role: 'furniture' },
     { match: /bike|bicycle|motorcycle/i, kind: 'vehicle', targetSize: 1.75, maxHeight: 1.15, action: 'ride', role: 'furniture' },
-    { match: /tree/i, kind: 'plant', targetSize: 2.80, action: 'inspect', role: 'furniture' },
-    { match: /plant|flower|vase/i, kind: 'prop', targetSize: 0.38, action: 'inspect', role: 'graspable' },
-    { match: /person|human|man|woman|statue|robot/i, kind: 'figure', targetSize: 1.68, action: 'inspect', role: 'furniture' }
+    { match: /tree/i, kind: 'plant', targetSize: 2.80, fitAxis: 'y', action: 'inspect', role: 'furniture' },
+    { match: /plant|flower|vase/i, kind: 'prop', targetSize: 0.36, fitAxis: 'y', action: 'inspect', role: 'graspable' },
+    { match: /person|human|man|woman|statue|robot|character/i, kind: 'figure', targetSize: 1.68, fitAxis: 'y', action: 'inspect', role: 'furniture' }
   ];
 
   const propState = {
@@ -63,6 +82,8 @@
     bufferCache: new Map(),
     spawnedCounts: {},
     cloths: [],
+    dynamicSims: [], // pens, grain particle sims, custom_code behaviors
+    vrClothGrabs: new Map(), // side -> { cloth, idx }
     scanned: false,
     scanPromise: null,
     lastSource: 'none'
@@ -91,7 +112,7 @@
   }
   function inferPreset(name) {
     for (const p of PROP_PRESETS) if (p.match.test(name)) return p;
-    return { kind: 'generic_prop', targetSize: 0.28, twoHanded: false, action: 'inspect', role: 'graspable' };
+    return { kind: 'generic_prop', targetSize: 0.22, twoHanded: false, action: 'inspect', role: 'graspable' };
   }
   function addEntry(found, path, repo, branch = 'HEAD') {
     const normPath = String(path || '').replace(/^\/+/, '');
@@ -165,7 +186,7 @@
   function updatePropsStatusUI(count, src) {
     const el = document.getElementById('status-propsfile');
     if (el) {
-      el.textContent = `Loaded ./props.txt (${count} GLBs via ${src} + cloth/builder)`;
+      el.textContent = `Loaded ./props.txt (${count} GLBs via ${src} + free cloth/pen/grains/code)`;
       el.className = 'ok';
     }
   }
@@ -257,11 +278,13 @@
   }
 
   function computeExactVisualBox(root) {
+    root.traverse((m) => {
+      if (m.isSkinnedMesh && m.skeleton) { m.skeleton.pose?.(); m.skeleton.update(); }
+    });
     root.updateMatrixWorld(true);
     const box = new THREE.Box3(), v = new THREE.Vector3();
     root.traverse((m) => {
       if (!m.isMesh || !m.geometry?.attributes?.position) return;
-      if (m.isSkinnedMesh && m.skeleton) { m.skeleton.pose?.(); m.skeleton.update(); }
       m.updateWorldMatrix(true, false);
       const pos = m.geometry.attributes.position;
       const step = pos.count > 16000 ? Math.ceil(pos.count / 16000) : 1;
@@ -357,11 +380,10 @@
   }
 
   function registerBuiltMeshEntity(uniqueId, wrapper, size, preset, where, x, y, z) {
-    const halfH = Math.max(0.025, size.y * 0.5);
+    const halfH = Math.max(0.020, size.y * 0.5);
     const maxDim = Math.max(size.x, size.y, size.z);
     const minXZ = Math.min(size.x, size.z), maxXZ = Math.max(size.x, size.z);
-    // Tight physical footprint (prevents oversized invisible sphere/cube force fields on slim/long props)
-    const tightHalfXZ = Math.max(0.030, Math.min(0.24, minXZ * 0.5 + (maxXZ - minXZ) * 0.18));
+    const tightHalfXZ = Math.max(0.025, Math.min(0.24, minXZ * 0.5 + (maxXZ - minXZ) * 0.18));
 
     const autoWhere = (!where || where === 'auto')
       ? ((preset.role === 'furniture' || maxDim > 0.44) ? 'floor' : 'table')
@@ -403,7 +425,7 @@
         gravity: !isFurniture,
         vel: new THREE.Vector3(),
         angVel: new THREE.Vector3(),
-        mass: isFurniture ? 120 : THREE.MathUtils.clamp(0.45 + size.x * size.y * size.z * 14, 0.35, 6.0)
+        mass: isFurniture ? 120 : THREE.MathUtils.clamp(0.35 + size.x * size.y * size.z * 14, 0.25, 6.0)
       }
     };
 
@@ -467,12 +489,19 @@
 
     const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.001);
     const reqSize = Number(targetSizeM);
-    const hasExplicitSize = Number.isFinite(reqSize) && reqSize > 0.04 && reqSize < 6.0;
-    const desiredSize = hasExplicitSize ? reqSize : (match.preset.targetSize || 0.28);
+    const hasExplicitSize = Number.isFinite(reqSize) && reqSize > 0.03 && reqSize < 6.0;
+    const preset = match.preset;
+    const desiredSize = hasExplicitSize ? reqSize : (preset.targetSize || 0.22);
 
-    let scaleFactor = THREE.MathUtils.clamp(desiredSize / maxDim, 0.0005, 500);
-    if (!hasExplicitSize && match.preset.maxHeight && rawSize.y * scaleFactor > match.preset.maxHeight) {
-      scaleFactor = THREE.MathUtils.clamp(match.preset.maxHeight / Math.max(0.001, rawSize.y), 0.0005, 500);
+    // Choose reference dimension by object type (e.g., vertical fit for cups/bottles/chairs/trees/humans)
+    const refDim = (!hasExplicitSize && preset.fitAxis === 'y' && rawSize.y > 0.001) ? rawSize.y : maxDim;
+    let scaleFactor = THREE.MathUtils.clamp(desiredSize / refDim, 0.0005, 500);
+    if (!hasExplicitSize && preset.maxHeight && rawSize.y * scaleFactor > preset.maxHeight) {
+      scaleFactor = THREE.MathUtils.clamp(preset.maxHeight / Math.max(0.001, rawSize.y), 0.0005, 500);
+    }
+    // Sanity guard against extreme aspect ratios making furniture/props too wide
+    if (!hasExplicitSize && preset.role === 'graspable' && maxDim * scaleFactor > 1.35) {
+      scaleFactor = THREE.MathUtils.clamp(1.35 / maxDim, 0.0005, 500);
     }
 
     model.scale.setScalar(scaleFactor);
@@ -486,16 +515,17 @@
     const wrapper = new THREE.Group();
     wrapper.add(model);
     const uniqueId = nextUniqueId(match.name.replace(/\.(glb|gltf)$/i, ''));
-    const res = registerBuiltMeshEntity(uniqueId, wrapper, size, match.preset, where, x, y, z);
+    const res = registerBuiltMeshEntity(uniqueId, wrapper, size, preset, where, x, y, z);
     res.asset = match.path;
     return res;
   }
 
+  /* ---- FREE PHYSICS CLOTH (NEVER AUTO-PINNED IN MID-AIR) ---- */
   const _cV1 = new THREE.Vector3(), _cV2 = new THREE.Vector3(), _cCaps = [];
   function spawnCloth(spec = {}) {
     const id = nextUniqueId(spec.name || 'cloth');
-    const w = THREE.MathUtils.clamp(Number(spec.width) || 0.85, 0.25, 2.4);
-    const h = THREE.MathUtils.clamp(Number(spec.height) || 0.85, 0.25, 2.4);
+    const w = THREE.MathUtils.clamp(Number(spec.width) || 0.72, 0.25, 2.4);
+    const h = THREE.MathUtils.clamp(Number(spec.height) || 0.72, 0.25, 2.4);
     const cols = 12, rows = 12, count = cols * rows, dx = w / (cols - 1), dz = h / (rows - 1), diag = Math.hypot(dx, dz);
     const geo = new THREE.PlaneGeometry(w, h, cols - 1, rows - 1);
     const mat = new THREE.MeshStandardMaterial({ color: spec.color || '#38bdf8', side: THREE.DoubleSide, roughness: 0.85, metalness: 0.05 });
@@ -504,29 +534,32 @@
     APP.scene.add(mesh);
 
     let cx = Number(spec.x), cz = Number(spec.z), cy = Number(spec.y);
-    const where = String(spec.where || 'auto').toLowerCase();
+    const where = String(spec.where || 'table').toLowerCase();
     if (!Number.isFinite(cx) || !Number.isFinite(cz)) {
-      if (where.includes('table')) { const T = APP.TABLE || { x: 0, z: -0.85, topY: 0.55 }; cx = T.x; cz = T.z; cy = Number.isFinite(cy) ? cy : T.topY + 0.14; }
+      if (where.includes('table')) { const T = APP.TABLE || { x: 0, z: -0.85, topY: 0.55 }; cx = T.x; cz = T.z; cy = Number.isFinite(cy) ? cy : T.topY + 0.04; }
       else if (where.includes('box') && Array.isArray(APP.WORLD_OBSTACLES)) {
         const b = APP.WORLD_OBSTACLES.find((o) => o.kind === 'big_box' && (where.includes(o.id) || where.includes('left')));
-        if (b) { cx = (b.minX + b.maxX) * 0.5; cz = (b.minZ + b.maxZ) * 0.5; cy = Number.isFinite(cy) ? cy : b.topY + 0.14; }
+        if (b) { cx = (b.minX + b.maxX) * 0.5; cz = (b.minZ + b.maxZ) * 0.5; cy = Number.isFinite(cy) ? cy : b.topY + 0.04; }
       } else if (where.includes('teacher')) {
-        const hp = APP.headPos || new THREE.Vector3(0, 1.55, 0.90); cx = hp.x; cz = hp.z - 0.55; cy = Number.isFinite(cy) ? cy : 1.25;
+        const hp = APP.headPos || new THREE.Vector3(0, 1.55, 0.90); cx = hp.x; cz = hp.z - 0.55; cy = Number.isFinite(cy) ? cy : 0.85;
       }
-      if (!Number.isFinite(cx)) { const pt = findFreeFloorSpot(Math.max(w, h) * 0.5); cx = pt.x; cz = pt.z; cy = Number.isFinite(cy) ? cy : 0.70; }
+      if (!Number.isFinite(cx)) { const pt = findFreeFloorSpot(Math.max(w, h) * 0.5); cx = pt.x; cz = pt.z; cy = Number.isFinite(cy) ? cy : 0.08; }
     }
-    if (!Number.isFinite(cy)) cy = 0.75;
+    if (!Number.isFinite(cy)) cy = 0.58;
 
-    const pinMode = String(spec.pinned || (where.includes('air') ? 'top_corners' : 'none')).toLowerCase();
-    const vertical = pinMode.includes('top') || pinMode.includes('hang');
+    // Completely free by default — never auto-pin in midair unless explicitly requested via pinned="top_corners" / "top_edge"
+    const pinMode = String(spec.pinned || 'none').toLowerCase();
     const pos = [], prev = [], pinnedBy = new Array(count).fill(null);
+    const startHanging = pinMode === 'top_corners' || pinMode === 'top_edge' || pinMode === 'corners';
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-      const v = new THREE.Vector3(cx + (c - (cols - 1) * 0.5) * dx, vertical ? (cy + ((rows - 1) - r) * dz) : cy, vertical ? cz : (cz + (r - (rows - 1) * 0.5) * dz));
+      const px = cx + (c - (cols - 1) * 0.5) * dx;
+      const py = startHanging ? (cy + ((rows - 1) - r) * dz) : (cy + Math.sin((r + c) * 0.5) * 0.01);
+      const pz = startHanging ? cz : (cz + (r - (rows - 1) * 0.5) * dz);
+      const v = new THREE.Vector3(px, py, pz);
       pos.push(v); prev.push(v.clone());
     }
-    if (pinMode.includes('top_corners') || pinMode.includes('corners')) { pinnedBy[0] = 'fixed'; pinnedBy[cols - 1] = 'fixed'; }
-    else if (pinMode.includes('top_edge')) { for (let c = 0; c < cols; c++) pinnedBy[c] = 'fixed'; }
-    else if (pinMode.includes('one')) pinnedBy[0] = 'fixed';
+    if (pinMode === 'top_corners' || pinMode === 'corners') { pinnedBy[0] = 'fixed'; pinnedBy[cols - 1] = 'fixed'; }
+    else if (pinMode === 'top_edge') { for (let c = 0; c < cols; c++) pinnedBy[c] = 'fixed'; }
 
     const constraints = [], addC = (a, b, rest) => constraints.push([a, b, rest]);
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -537,13 +570,73 @@
     }
     const cloth = { id, cols, rows, dx, dz, pos, prev, pinnedBy, constraints, geo, mesh };
     propState.cloths.push(cloth);
-    APP.appendLog?.('System', `Created cloth "${id}" (${w.toFixed(2)}x${h.toFixed(2)}m)`);
+    APP.appendLog?.('System', `Created free cloth "${id}" (${w.toFixed(2)}x${h.toFixed(2)}m)`);
     return { status: 'ok', created_id: id, kind: 'cloth', size_m: [w, h], pinned: pinMode, world_pos: [Number(cx.toFixed(2)), Number(cy.toFixed(2)), Number(cz.toFixed(2))] };
+  }
+
+  function stepVRClothInteractions() {
+    if (!propState.cloths.length || !Array.isArray(APP.handStates)) return;
+    for (let hi = 0; hi < APP.handStates.length; hi++) {
+      const hs = APP.handStates[hi];
+      const side = hs?.handedness || (hi === 0 ? 'left' : 'right');
+      const pinTag = `vr_${side}`;
+      const existing = propState.vrClothGrabs.get(side);
+
+      if (!hs?.isTracked) {
+        if (existing) { if (existing.cloth.pinnedBy[existing.idx] === pinTag) existing.cloth.pinnedBy[existing.idx] = null; propState.vrClothGrabs.delete(side); }
+        continue;
+      }
+
+      if (hs.isPinching && !hs.grabbedObj && !hs.ikHandle && hs.grabRopeIdx === -1) {
+        if (existing) {
+          existing.cloth.pos[existing.idx].copy(hs.activePinchPos);
+          existing.cloth.prev[existing.idx].copy(hs.activePinchPos);
+        } else {
+          let bestCl = null, bestIdx = -1, bestD2 = 0.08 * 0.08;
+          for (let ci = 0; ci < propState.cloths.length; ci++) {
+            const cl = propState.cloths[ci];
+            for (let vi = 0; vi < cl.pos.length; vi++) {
+              if (cl.pinnedBy[vi]) continue;
+              const d2 = cl.pos[vi].distanceToSquared(hs.activePinchPos);
+              if (d2 < bestD2) { bestD2 = d2; bestCl = cl; bestIdx = vi; }
+            }
+          }
+          if (bestCl && bestIdx !== -1) {
+            bestCl.pinnedBy[bestIdx] = pinTag;
+            propState.vrClothGrabs.set(side, { cloth: bestCl, idx: bestIdx });
+          }
+        }
+      } else if (existing) {
+        if (existing.cloth.pinnedBy[existing.idx] === pinTag) existing.cloth.pinnedBy[existing.idx] = null;
+        propState.vrClothGrabs.delete(side);
+      }
+
+      // Open hand / fingers push & drape free cloth vertices gently
+      const joints = hs.hand?.joints;
+      if (joints) {
+        const pushPts = [joints['middle-finger-metacarpal'], joints['index-finger-tip'], joints['thumb-tip']].filter((j) => j && j.visible);
+        for (let pi = 0; pi < pushPts.length; pi++) {
+          const jp = pushPts[pi].position;
+          for (let ci = 0; ci < propState.cloths.length; ci++) {
+            const cl = propState.cloths[ci];
+            for (let vi = 0; vi < cl.pos.length; vi++) {
+              if (cl.pinnedBy[vi]) continue;
+              _cV1.subVectors(cl.pos[vi], jp);
+              const dSq = _cV1.lengthSq();
+              if (dSq < 0.045 * 0.045 && dSq > 1e-8) {
+                cl.pos[vi].copy(jp).addScaledVector(_cV1.divideScalar(Math.sqrt(dSq)), 0.045);
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   function stepCloths(dt, nowMs) {
     if (!propState.cloths.length) return;
-    const tSec = nowMs * 0.001, subDt = Math.min(0.025, dt), gY = -9.81 * subDt * subDt;
+    stepVRClothInteractions();
+    const tSec = nowMs * 0.001, subDt = Math.min(0.024, dt), gY = -9.81 * subDt * subDt, damp = Math.exp(-subDt * 2.2);
     const obs = APP.WORLD_OBSTACLES || [], rb = APP.ROOM_BOUNDS || { minX: -6.85, maxX: 6.85, minZ: -6.85, maxZ: 6.35 };
     const rigObjs = APP.rigidObjects || [], robCaps = APP.ik?.getRobotBodyCapsules?.() || [];
     _cCaps.length = 0; for (let i = 0; i < robCaps.length; i++) _cCaps.push(robCaps[i]);
@@ -552,11 +645,12 @@
       const cl = propState.cloths[ci], pos = cl.pos, prev = cl.prev, pin = cl.pinnedBy;
       for (let i = 0; i < pos.length; i++) {
         if (pin[i]) { prev[i].copy(pos[i]); continue; }
-        const p = pos[i], pr = prev[i], vx = (p.x - pr.x) * 0.982, vy = (p.y - pr.y) * 0.982, vz = (p.z - pr.z) * 0.982;
-        pr.copy(p); const breeze = Math.sin(tSec * 2.1 + i * 0.25) * 0.12 * subDt * subDt;
+        const p = pos[i], pr = prev[i], vx = (p.x - pr.x) * damp, vy = (p.y - pr.y) * damp, vz = (p.z - pr.z) * damp;
+        pr.copy(p);
+        const breeze = Math.sin(tSec * 1.8 + i * 0.25) * 0.04 * subDt * subDt;
         p.x += vx + breeze; p.y += vy + gY; p.z += vz + breeze * 0.5;
       }
-      for (let it = 0; it < 4; it++) {
+      for (let it = 0; it < 5; it++) {
         for (let k = 0; k < cl.constraints.length; k++) {
           const [ia, ib, rest] = cl.constraints[k], pa = pos[ia], pb = pos[ib], pA = !!pin[ia], pB = !!pin[ib];
           if (pA && pB) continue;
@@ -567,8 +661,9 @@
         }
         for (let i = 0; i < pos.length; i++) {
           if (pin[i]) continue;
-          const p = pos[i];
-          if (p.y < 0.012) p.y = 0.012;
+          const p = pos[i], pr = prev[i];
+          let grounded = false;
+          if (p.y < 0.012) { p.y = 0.012; grounded = true; }
           p.x = THREE.MathUtils.clamp(p.x, rb.minX + 0.02, rb.maxX - 0.02);
           p.z = THREE.MathUtils.clamp(p.z, rb.minZ + 0.02, rb.maxZ - 0.02);
           for (let oi = 0; oi < obs.length; oi++) {
@@ -576,9 +671,10 @@
             if (p.x > T.minX - 0.015 && p.x < T.maxX + 0.015 && p.z > T.minZ - 0.015 && p.z < T.maxZ + 0.015 && p.y > (T.bottomY ?? 0) - 0.015 && p.y < T.topY + 0.015) {
               const dTop = (T.topY + 0.015) - p.y, dL = p.x - (T.minX - 0.015), dR = (T.maxX + 0.015) - p.x, dB = p.z - (T.minZ - 0.015), dF = (T.maxZ + 0.015) - p.z;
               const m = Math.min(dTop, dL, dR, dB, dF);
-              if (m === dTop) p.y = T.topY + 0.015; else if (m === dL) p.x = T.minX - 0.015; else if (m === dR) p.x = T.maxX + 0.015; else if (m === dB) p.z = T.minZ - 0.015; else p.z = T.maxZ + 0.015;
+              if (m === dTop) { p.y = T.topY + 0.015; grounded = true; } else if (m === dL) p.x = T.minX - 0.015; else if (m === dR) p.x = T.maxX + 0.015; else if (m === dB) p.z = T.minZ - 0.015; else p.z = T.maxZ + 0.015;
             }
           }
+          if (grounded) { p.x += (pr.x - p.x) * 0.45; p.z += (pr.z - p.z) * 0.45; }
           for (let ri = 0; ri < rigObjs.length; ri++) {
             const ro = rigObjs[ri], r = (ro.halfExtent || 0.045) + 0.012;
             _cV2.subVectors(p, ro.mesh.position); const dSq = _cV2.lengthSq();
@@ -599,27 +695,284 @@
     }
   }
 
+  /* ---- 3D DRAWING PEN SIMULATION ---- */
+  function spawnDrawingPen(spec = {}) {
+    const id = nextUniqueId(spec.name || 'pen');
+    const inkColor = spec.color || '#38bdf8';
+    const root = new THREE.Group();
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.009, 0.14, 12), new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.35, metalness: 0.4 }));
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.035, 12), new THREE.MeshStandardMaterial({ color: inkColor, roughness: 0.5 }));
+    grip.position.y = -0.04;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.025, 12), new THREE.MeshStandardMaterial({ color: inkColor, emissive: inkColor, emissiveIntensity: 0.4, roughness: 0.25 }));
+    tip.rotation.x = Math.PI;
+    tip.position.y = -0.082;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.018, 12), new THREE.MeshStandardMaterial({ color: inkColor, roughness: 0.3 }));
+    cap.position.y = 0.078;
+    root.add(barrel, grip, tip, cap);
+    root.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+
+    const res = registerBuiltMeshEntity(id, root, new THREE.Vector3(0.025, 0.18, 0.025), {
+      kind: 'handheld_tool', role: 'graspable', action: 'inspect', twoHanded: false
+    }, spec.where || 'table', spec.x, spec.y, spec.z);
+
+    const MAX_STROKES = 1800;
+    const segGeo = new THREE.CylinderGeometry(0.0055, 0.0055, 1, 8);
+    const segMat = new THREE.MeshStandardMaterial({ color: inkColor, emissive: inkColor, emissiveIntensity: 0.28, roughness: 0.4 });
+    const strokeMesh = new THREE.InstancedMesh(segGeo, segMat, MAX_STROKES);
+    strokeMesh.count = 0; strokeMesh.frustumCulled = false;
+    APP.scene.add(strokeMesh);
+
+    const prevTip = new THREE.Vector3(), curTip = new THREE.Vector3(), mid = new THREE.Vector3(), dir = new THREE.Vector3();
+    const scaleV = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
+    let hasPrev = false;
+    const penEnt = APP.rigidObjects.find((o) => o.id === id);
+
+    propState.dynamicSims.push({
+      id,
+      update() {
+        if (!penEnt || (!penEnt.isHeld && !spec.always_draw)) { hasPrev = false; return; }
+        tip.getWorldPosition(curTip);
+        if (!hasPrev) { prevTip.copy(curTip); hasPrev = true; return; }
+        const dist = curTip.distanceTo(prevTip);
+        if (dist >= 0.010 && strokeMesh.count < MAX_STROKES) {
+          mid.addVectors(prevTip, curTip).multiplyScalar(0.5);
+          dir.subVectors(curTip, prevTip).divideScalar(dist);
+          q.setFromUnitVectors(up, dir);
+          scaleV.set(1, dist + 0.004, 1);
+          m.compose(mid, q, scaleV);
+          strokeMesh.setMatrixAt(strokeMesh.count, m);
+          strokeMesh.count++;
+          strokeMesh.instanceMatrix.needsUpdate = true;
+          prevTip.copy(curTip);
+        }
+      },
+      dispose() {
+        if (strokeMesh.parent) strokeMesh.parent.remove(strokeMesh);
+        segGeo.dispose(); segMat.dispose();
+      }
+    });
+
+    res.kind = 'pen';
+    res.note = '3D drawing pen ready! Pick it up and move it to draw 3D colored strokes.';
+    return res;
+  }
+
+  /* ---- REAL-TIME GRAIN / SAND / WATER PARTICLE SIMULATION ---- */
+  function spawnGrainSimulation(spec = {}) {
+    const id = nextUniqueId(spec.name || 'grains');
+    const count = THREE.MathUtils.clamp(Math.round(Number(spec.count) || 260), 20, 800);
+    const grainR = THREE.MathUtils.clamp(Number(spec.radius) || 0.013, 0.005, 0.035);
+    const color = spec.color || '#f59e0b';
+    const geo = new THREE.SphereGeometry(grainR, 8, 6);
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: Number.isFinite(Number(spec.roughness)) ? Number(spec.roughness) : 0.65, metalness: Number.isFinite(Number(spec.metalness)) ? Number(spec.metalness) : 0.05 });
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    APP.scene.add(mesh);
+
+    let cx = Number(spec.x), cy = Number(spec.y), cz = Number(spec.z);
+    const where = String(spec.where || 'table').toLowerCase();
+    if (!Number.isFinite(cx) || !Number.isFinite(cz)) {
+      if (where.includes('table')) { const T = APP.TABLE || { x: 0, z: -0.85, topY: 0.55 }; cx = T.x; cz = T.z; cy = Number.isFinite(cy) ? cy : T.topY + 0.25; }
+      else if (where.includes('teacher')) { const hp = APP.headPos || new THREE.Vector3(0, 1.55, 0.90); cx = hp.x; cz = hp.z - 0.55; cy = Number.isFinite(cy) ? cy : 1.05; }
+      else { const pt = findFreeFloorSpot(0.35); cx = pt.x; cz = pt.z; cy = Number.isFinite(cy) ? cy : 0.50; }
+    }
+    if (!Number.isFinite(cy)) cy = 0.80;
+
+    const pos = new Float32Array(count * 3), vel = new Float32Array(count * 3);
+    const spread = THREE.MathUtils.clamp(Number(spec.width) || 0.24, 0.08, 1.0);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = cx + (Math.random() - 0.5) * spread;
+      pos[i * 3 + 1] = cy + Math.random() * (spread * 0.8);
+      pos[i * 3 + 2] = cz + (Math.random() - 0.5) * spread;
+    }
+
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+    const minDist = grainR * 2.05, minDistSq = minDist * minDist;
+
+    propState.dynamicSims.push({
+      id,
+      update(dt) {
+        const subDt = Math.min(0.025, dt), damp = Math.exp(-subDt * 2.4), grav = Number.isFinite(Number(spec.gravity)) ? Number(spec.gravity) : -9.81;
+        const obs = APP.WORLD_OBSTACLES || [], rb = APP.ROOM_BOUNDS || { minX: -6.85, maxX: 6.85, minZ: -6.85, maxZ: 6.35 };
+        const robCaps = APP.ik?.getRobotBodyCapsules?.() || [], rigObjs = APP.rigidObjects || [];
+        const handPts = [];
+        for (const hs of (APP.handStates || [])) {
+          if (!hs?.isTracked || !hs.hand?.joints) continue;
+          for (const jn of ['middle-finger-metacarpal', 'index-finger-tip', 'thumb-tip']) {
+            const j = hs.hand.joints[jn]; if (j?.visible) handPts.push(j.position);
+          }
+        }
+
+        for (let i = 0; i < count; i++) {
+          const i3 = i * 3;
+          vel[i3] *= damp; vel[i3 + 1] = (vel[i3 + 1] + grav * subDt) * damp; vel[i3 + 2] *= damp;
+          let px = pos[i3] + vel[i3] * subDt, py = pos[i3 + 1] + vel[i3 + 1] * subDt, pz = pos[i3 + 2] + vel[i3 + 2] * subDt;
+
+          if (py < grainR) { py = grainR; vel[i3 + 1] = Math.max(0, -vel[i3 + 1] * 0.15); vel[i3] *= 0.72; vel[i3 + 2] *= 0.72; }
+          px = THREE.MathUtils.clamp(px, rb.minX + grainR, rb.maxX - grainR);
+          pz = THREE.MathUtils.clamp(pz, rb.minZ + grainR, rb.maxZ - grainR);
+
+          for (let oi = 0; oi < obs.length; oi++) {
+            const T = obs[oi];
+            if (px > T.minX - grainR && px < T.maxX + grainR && pz > T.minZ - grainR && pz < T.maxZ + grainR && py > (T.bottomY ?? 0) - grainR && py < T.topY + grainR) {
+              if (py >= T.topY - 0.04) { py = T.topY + grainR; vel[i3 + 1] = Math.max(0, -vel[i3 + 1] * 0.12); vel[i3] *= 0.72; vel[i3 + 2] *= 0.72; }
+              else {
+                const dL = Math.abs(px - (T.minX - grainR)), dR = Math.abs((T.maxX + grainR) - px), dB = Math.abs(pz - (T.minZ - grainR)), dF = Math.abs((T.maxZ + grainR) - pz), mn = Math.min(dL, dR, dB, dF);
+                if (mn === dL) px = T.minX - grainR; else if (mn === dR) px = T.maxX + grainR; else if (mn === dB) pz = T.minZ - grainR; else pz = T.maxZ + grainR;
+              }
+            }
+          }
+
+          for (let ri = 0; ri < rigObjs.length; ri++) {
+            const ro = rigObjs[ri], r = (ro.halfExtent || 0.045) + grainR;
+            const dx = px - ro.mesh.position.x, dy = py - ro.mesh.position.y, dz = pz - ro.mesh.position.z, dSq = dx * dx + dy * dy + dz * dz;
+            if (dSq < r * r && dSq > 1e-8) {
+              const d = Math.sqrt(dSq), nx = dx / d, ny = dy / d, nz = dz / d;
+              px = ro.mesh.position.x + nx * r; py = ro.mesh.position.y + ny * r; pz = ro.mesh.position.z + nz * r;
+              vel[i3] += (ro.physics?.vel?.x || 0) * 0.3; vel[i3 + 1] += 0.1; vel[i3 + 2] += (ro.physics?.vel?.z || 0) * 0.3;
+            }
+          }
+
+          for (let hi = 0; hi < handPts.length; hi++) {
+            const hp = handPts[hi], dx = px - hp.x, dy = py - hp.y, dz = pz - hp.z, dSq = dx * dx + dy * dy + dz * dz, r = 0.036 + grainR;
+            if (dSq < r * r && dSq > 1e-8) { const d = Math.sqrt(dSq); px = hp.x + (dx / d) * r; py = hp.y + (dy / d) * r; pz = hp.z + (dz / d) * r; vel[i3] += (dx / d) * 0.5; vel[i3 + 1] += 0.2; vel[i3 + 2] += (dz / d) * 0.5; }
+          }
+
+          for (let ci2 = 0; ci2 < robCaps.length; ci2++) {
+            const cap = robCaps[ci2], abx = cap.b.x - cap.a.x, aby = cap.b.y - cap.a.y, abz = cap.b.z - cap.a.z, lenSq = abx * abx + aby * aby + abz * abz;
+            const t = lenSq > 1e-7 ? THREE.MathUtils.clamp(((px - cap.a.x) * abx + (py - cap.a.y) * aby + (pz - cap.a.z) * abz) / lenSq, 0, 1) : 0;
+            const cx2 = cap.a.x + abx * t, cy2 = cap.a.y + aby * t, cz2 = cap.a.z + abz * t;
+            const dx = px - cx2, dy = py - cy2, dz = pz - cz2, dSq = dx * dx + dy * dy + dz * dz, minR = cap.r + grainR;
+            if (dSq < minR * minR && dSq > 1e-8) { const d = Math.sqrt(dSq); px = cx2 + (dx / d) * minR; py = cy2 + (dy / d) * minR; pz = cz2 + (dz / d) * minR; }
+          }
+
+          pos[i3] = px; pos[i3 + 1] = py; pos[i3 + 2] = pz;
+        }
+
+        // Light neighbor grain piling / dispersion pass (O(N) sampled pairing keeps 90fps smooth)
+        for (let i = 0; i < count; i++) {
+          const i3 = i * 3;
+          for (let k = 1; k <= 8; k++) {
+            const j = (i + k * 7) % count; if (j === i) continue;
+            const j3 = j * 3, dx = pos[j3] - pos[i3], dy = pos[j3 + 1] - pos[i3 + 1], dz = pos[j3 + 2] - pos[i3 + 2];
+            const dSq = dx * dx + dy * dy + dz * dz;
+            if (dSq < minDistSq && dSq > 1e-9) {
+              const d = Math.sqrt(dSq), push = (minDist - d) * 0.38 / d;
+              pos[i3] -= dx * push; pos[i3 + 1] -= dy * push; pos[i3 + 2] -= dz * push;
+              pos[j3] += dx * push; pos[j3 + 1] += dy * push; pos[j3 + 2] += dz * push;
+            }
+          }
+          v.set(pos[i3], pos[i3 + 1], pos[i3 + 2]);
+          m.compose(v, q, s);
+          mesh.setMatrixAt(i, m);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+      },
+      dispose() { if (mesh.parent) mesh.parent.remove(mesh); geo.dispose(); mat.dispose(); }
+    });
+
+    APP.appendLog?.('System', `Created grain simulation "${id}" (${count} particles)`);
+    return { status: 'ok', created_id: id, kind: 'grains', count, world_pos: [Number(cx.toFixed(2)), Number(cy.toFixed(2)), Number(cz.toFixed(2))] };
+  }
+
+  /* ---- CUSTOM REAL-TIME CODED LOGIC & PROCEDURAL BUILDER ---- */
+  function attachBehaviorOrCode(id, wrapper, spec) {
+    const behavior = String(spec.behavior || '').toLowerCase();
+    const customCode = typeof spec.custom_code === 'string' ? spec.custom_code.trim() : '';
+    let userUpdate = null, userDispose = null;
+    const state = {};
+
+    if (customCode) {
+      try {
+        const fn = new Function('THREE', 'scene', 'app', 'root', 'state', 'spec', customCode);
+        const res = fn(THREE, APP.scene, APP, wrapper, state, spec);
+        if (typeof res === 'function') userUpdate = res;
+        else if (res && typeof res === 'object') {
+          if (typeof res.update === 'function') userUpdate = res.update;
+          if (typeof res.dispose === 'function') userDispose = res.dispose;
+        }
+      } catch (e) {
+        APP.appendLog?.('System', `Custom code error (${id}): ${e.message}`);
+      }
+    }
+
+    if (!behavior && !userUpdate) return;
+    const basePos = wrapper.position.clone();
+    propState.dynamicSims.push({
+      id,
+      update(dt, nowMs) {
+        const t = nowMs * 0.001;
+        if (behavior === 'spin') wrapper.rotation.y += dt * 2.2;
+        else if (behavior === 'hover') { wrapper.position.y = basePos.y + Math.sin(t * 2.6) * 0.06; wrapper.rotation.y += dt * 0.8; }
+        else if (behavior === 'pendulum') wrapper.rotation.z = Math.sin(t * 2.4) * 0.55;
+        else if (behavior === 'pulse') { const sc = 1 + Math.sin(t * 4.0) * 0.12; wrapper.scale.setScalar(sc); }
+        if (userUpdate) {
+          try { userUpdate(dt, t, wrapper, state, APP); }
+          catch (e) { APP.appendLog?.('System', `Custom tick stopped (${id}): ${e.message}`); userUpdate = null; }
+        }
+      },
+      dispose() { try { userDispose?.(); } catch (_) {} }
+    });
+  }
+
+  function buildGeometryFromPart(pt) {
+    const sz = Array.isArray(pt.size) ? pt.size : [0.2, 0.2, 0.2];
+    const sx = Math.max(0.015, Number(sz[0]) || 0.2), sy = Math.max(0.015, Number(sz[1]) || sx), szZ = Math.max(0.015, Number(sz[2]) || sx);
+    const shp = String(pt.shape || 'box').toLowerCase();
+    if (shp.includes('sphere') || shp.includes('ball')) return new THREE.SphereGeometry(sx * 0.5, 18, 14);
+    if (shp.includes('cyl')) return new THREE.CylinderGeometry(sx * 0.5, (pt.bottom_radius ?? sx * 0.5), sy, 16);
+    if (shp.includes('cone')) return new THREE.ConeGeometry(sx * 0.5, sy, 16);
+    if (shp.includes('torus') || shp.includes('ring')) return new THREE.TorusGeometry(sx * 0.42, Math.max(0.012, sy * 0.22), 12, 24);
+    if (shp.includes('capsule')) return new THREE.CapsuleGeometry(sx * 0.35, Math.max(0.02, sy - sx * 0.7), 8, 14);
+    if (shp.includes('icosa') || shp.includes('gem') || shp.includes('crystal')) return new THREE.IcosahedronGeometry(sx * 0.5, 0);
+    if (shp.includes('plane')) return new THREE.PlaneGeometry(sx, sy);
+    if (shp.includes('lathe') && Array.isArray(pt.points) && pt.points.length >= 2) {
+      const pts = pt.points.map((p) => new THREE.Vector2(Math.max(0.001, Number(p[0]) || 0.05), Number(p[1]) || 0));
+      return new THREE.LatheGeometry(pts, 20);
+    }
+    if (shp.includes('tube') && Array.isArray(pt.path) && pt.path.length >= 2) {
+      const curve = new THREE.CatmullRomCurve3(pt.path.map((p) => new THREE.Vector3(Number(p[0]) || 0, Number(p[1]) || 0, Number(p[2]) || 0)));
+      return new THREE.TubeGeometry(curve, 20, Math.max(0.008, sx * 0.25), 10, false);
+    }
+    return new THREE.BoxGeometry(sx, sy, szZ);
+  }
+
   function createProceduralObject(spec = {}) {
-    if (String(spec.kind || 'compound').toLowerCase() === 'cloth') return spawnCloth(spec);
+    const k = String(spec.kind || 'compound').toLowerCase();
+    if (k === 'cloth') return spawnCloth(spec);
+    if (k === 'pen' || k === 'drawing_pen' || k === 'marker') return spawnDrawingPen(spec);
+    if (k === 'grains' || k === 'sand' || k === 'particles' || k === 'fluid' || k === 'water') return spawnGrainSimulation(spec);
+
+    if (k === 'code' && spec.custom_code && (!Array.isArray(spec.parts) || !spec.parts.length)) {
+      const id = nextUniqueId(spec.name || 'custom_sim');
+      const wrapper = new THREE.Group();
+      const pos = resolveSpawnPosition(spec.where || 'table', 0.10, new THREE.Vector3(0.25, 0.2, 0.25), spec.x, spec.y, spec.z);
+      wrapper.position.copy(pos);
+      APP.scene.add(wrapper);
+      attachBehaviorOrCode(id, wrapper, spec);
+      APP.entities.push({
+        id, category: 'custom_sim', group: wrapper, mesh: wrapper, grabbable: false,
+        meta: { isStatic: false, isCustomSim: true }, isHeld: false, heldBy: null,
+        physics: { enabled: false, gravity: false, vel: new THREE.Vector3(), angVel: new THREE.Vector3(), mass: 1 }
+      });
+      APP.appendLog?.('System', `Created custom real-time simulation "${id}"`);
+      return { status: 'ok', created_id: id, kind: 'code', world_pos: [Number(pos.x.toFixed(2)), Number(pos.y.toFixed(2)), Number(pos.z.toFixed(2))] };
+    }
+
     const parts = Array.isArray(spec.parts) && spec.parts.length
       ? spec.parts
       : [{ shape: 'box', pos: [0, 0, 0], size: [0.2, 0.2, 0.2], color: spec.color || '#38bdf8' }];
     const root = new THREE.Group();
-    for (const pt of parts.slice(0, 24)) {
-      const sz = Array.isArray(pt.size) ? pt.size : [0.2, 0.2, 0.2];
-      const sx = Math.max(0.02, Number(sz[0]) || 0.2), sy = Math.max(0.02, Number(sz[1]) || sx), szZ = Math.max(0.02, Number(sz[2]) || sx);
-      const shp = String(pt.shape || 'box').toLowerCase();
-      let geo;
-      if (shp.includes('sphere') || shp.includes('ball')) geo = new THREE.SphereGeometry(sx * 0.5, 16, 12);
-      else if (shp.includes('cyl')) geo = new THREE.CylinderGeometry(sx * 0.5, sx * 0.5, sy, 14);
-      else if (shp.includes('cone')) geo = new THREE.ConeGeometry(sx * 0.5, sy, 14);
-      else if (shp.includes('torus') || shp.includes('ring')) geo = new THREE.TorusGeometry(sx * 0.4, Math.max(0.015, sy * 0.2), 10, 20);
-      else geo = new THREE.BoxGeometry(sx, sy, szZ);
-      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    for (const pt of parts.slice(0, 32)) {
+      const geo = buildGeometryFromPart(pt);
+      const matCfg = {
         color: pt.color || spec.color || '#38bdf8',
-        roughness: Number.isFinite(Number(pt.roughness)) ? Number(pt.roughness) : 0.5,
+        roughness: Number.isFinite(Number(pt.roughness)) ? Number(pt.roughness) : 0.45,
         metalness: Number.isFinite(Number(pt.metalness)) ? Number(pt.metalness) : 0.15
-      }));
+      };
+      if (pt.emissive) { matCfg.emissive = pt.emissive; matCfg.emissiveIntensity = Number(pt.emissiveIntensity ?? 0.6); }
+      if (pt.opacity !== undefined && Number(pt.opacity) < 1) { matCfg.transparent = true; matCfg.opacity = THREE.MathUtils.clamp(Number(pt.opacity), 0.05, 1); }
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial(matCfg));
       if (Array.isArray(pt.pos)) mesh.position.set(Number(pt.pos[0]) || 0, Number(pt.pos[1]) || 0, Number(pt.pos[2]) || 0);
       if (Array.isArray(pt.rot)) mesh.rotation.set(Number(pt.rot[0]) || 0, Number(pt.rot[1]) || 0, Number(pt.rot[2]) || 0);
       mesh.castShadow = true; mesh.receiveShadow = true;
@@ -629,7 +982,7 @@
     const rawBox = computeExactVisualBox(root), rawCenter = new THREE.Vector3(), rawSize = new THREE.Vector3();
     rawBox.getCenter(rawCenter); rawBox.getSize(rawSize);
     const reqSize = Number(spec.target_size_m), maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.01);
-    const sFactor = (Number.isFinite(reqSize) && reqSize > 0.04 && reqSize < 6.0) ? (reqSize / maxDim) : 1.0;
+    const sFactor = (Number.isFinite(reqSize) && reqSize > 0.03 && reqSize < 6.0) ? (reqSize / maxDim) : 1.0;
 
     root.scale.setScalar(sFactor);
     root.position.copy(rawCenter).multiplyScalar(-sFactor);
@@ -641,15 +994,32 @@
     const finalMax = Math.max(size.x, size.y, size.z);
     const isStatic = typeof spec.is_static === 'boolean' ? spec.is_static : finalMax > 1.35;
 
-    return registerBuiltMeshEntity(uniqueId, wrapper, size, {
+    const res = registerBuiltMeshEntity(uniqueId, wrapper, size, {
       kind: isStatic ? 'furniture' : 'custom_prop',
       role: isStatic ? 'furniture' : 'graspable',
       action: spec.suggested_action || 'inspect',
       twoHanded: !!spec.two_handed
     }, spec.where || 'auto', spec.x, spec.y, spec.z);
+
+    attachBehaviorOrCode(uniqueId, wrapper, spec);
+    return res;
   }
 
-  APP.onUpdate((dt, nowMs) => stepCloths(dt, nowMs));
+  function clearDynamic() {
+    propState.vrClothGrabs.clear();
+    for (const s of propState.dynamicSims) {
+      try { s.dispose?.(); } catch (_) {}
+    }
+    propState.dynamicSims.length = 0;
+  }
+
+  APP.onUpdate((dt, nowMs) => {
+    stepCloths(dt, nowMs);
+    for (let i = 0; i < propState.dynamicSims.length; i++) {
+      try { propState.dynamicSims[i].update?.(dt, nowMs); } catch (_) {}
+    }
+  });
+
   let rescanTimer = null;
   ['gh-repo', 'gh-token'].forEach((id) => {
     const el = document.getElementById(id);
@@ -663,7 +1033,10 @@
     getDiagnostics: () => ({ repo: resolveRepoSlug(), source: propState.lastSource, count: propState.catalog.length, files: propState.catalog.map((c) => c.path) }),
     spawnObject,
     spawnCloth,
-    createProceduralObject
+    spawnDrawingPen,
+    spawnGrainSimulation,
+    createProceduralObject,
+    clearDynamic
   };
   scanAssetsFolder();
 })();
