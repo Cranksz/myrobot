@@ -26,10 +26,11 @@
     jump:    ['jump', 'jumping', 'cheer', 'cheering', 'celebrate', 'victory', 'happy', 'excited', 'joy', 'clap', 'clapping'],
     bow:     ['bow', 'bowing', 'nod', 'agree', 'polite', 'thank', 'thanks'],
     throw:   ['throw', 'throwing', 'toss', 'tossing', 'pitch', 'fling'],
-    push:    ['push', 'pushing', 'shove', 'poke', 'hit', 'punch', 'tap'],
+    push:    ['push', 'pushing', 'shove', 'poke', 'hit', 'punch', 'tap', 'box'],
     sit:     ['sit', 'sitting', 'crouch', 'crouching', 'squat', 'kneel'],
     point:   ['point', 'pointing', 'show', 'indicate'],
-    stretch: ['stretch', 'stretching', 'yawn', 'warmup', 'shrug', 'think', 'thinking'],
+    play:    ['piano', 'play', 'playing', 'type', 'typing', 'keyboard', 'music', 'drum', 'guitar'],
+    stretch: ['stretch', 'stretching', 'yawn', 'warmup', 'shrug', 'think', 'thinking', 'hug'],
     idle:    ['idle', 'stand', 'standing', 'breathing', 'look', 'looking'],
     turn:    ['turn', 'turning', 'spin']
   };
@@ -133,7 +134,7 @@
   }
 
   async function scanViaStaticManifests(repo, found) {
-    const manifestUrls = ['animations/index.json', 'animations.json', 'assets/index.json', 'assets/animations.json'];
+    const manifestUrls = ['assets/index.json', 'assets/animations.json', 'animations/index.json', 'animations.json'];
     for (const rel of manifestUrls) {
       try {
         const res = await fetch(encodeRelPath(rel), { cache: 'no-store' });
@@ -142,7 +143,7 @@
         const list = Array.isArray(data) ? data : (Array.isArray(data?.files) ? data.files : []);
         for (const item of list) {
           const p = typeof item === 'string' ? item : item?.path || item?.name;
-          if (p) addEntry(found, p.includes('/') ? p : `animations/${p}`, repo);
+          if (p) addEntry(found, p.includes('/') ? p : `assets/${p}`, repo);
         }
         if (found.length) return true;
       } catch (_) {}
@@ -151,13 +152,14 @@
   }
 
   async function probeCommonFiles(repo, found) {
-    const dirs = ['animations', 'assets'];
+    const dirs = ['assets', 'animations'];
     const names = [
       'wave.fbx', 'Waving.fbx', 'grab.fbx', 'Grabbing.fbx', 'pickup.fbx', 'Picking Up.fbx',
       'walk.fbx', 'Walking.fbx', 'dance.fbx', 'Dancing.fbx', 'Hip Hop Dancing.fbx',
       'kick.fbx', 'Kicking.fbx', 'jump.fbx', 'Jumping.fbx', 'bow.fbx', 'Bowing.fbx',
       'idle.fbx', 'Idle.fbx', 'throw.fbx', 'Throw.fbx', 'punch.fbx', 'Punching.fbx',
-      'point.fbx', 'Pointing.fbx', 'sit.fbx', 'Sitting.fbx', 'turn.fbx', 'clap.fbx', 'Clapping.fbx'
+      'point.fbx', 'Pointing.fbx', 'sit.fbx', 'Sitting.fbx', 'turn.fbx', 'clap.fbx', 'Clapping.fbx',
+      'piano.fbx', 'Playing Piano.fbx', 'typing.fbx', 'Typing.fbx'
     ];
     const checks = [];
     for (const d of dirs) {
@@ -200,7 +202,7 @@
         if (found.length) sourceLabel = 'GitHub Tree';
 
         if (!treeOk || !found.length) {
-          for (const dir of ['animations', 'Animations', 'assets', 'Assets', 'fbx', '']) {
+          for (const dir of ['assets', 'Assets', 'animations', 'Animations', 'fbx', '']) {
             await listGitHubDir(repo, dir, headers, found, 0);
             if (found.length && dir !== '') break;
           }
@@ -309,7 +311,6 @@
       const sx = vLSh.x - vRSh.x, sz = vLSh.z - vRSh.z;
       const len = Math.hypot(sx, sz);
       if (len > 0.04) {
-        // Rotate horizontal vector (sx, sz) onto (+1, 0) -> cos = sx/len, sin = sz/len
         rotCos = sx / len;
         rotSin = sz / len;
       }
@@ -420,7 +421,7 @@
     let match = findBestMatch(intent);
     if (!match && /\.fbx$/i.test(intent || '')) {
       const cleanName = intent.replace(/^.*[\\/]/, '');
-      match = { name: cleanName, path: `animations/${cleanName}`, url: encodeRelPath(`animations/${cleanName}`), rawUrl: null, tags: inferTags(cleanName) };
+      match = { name: cleanName, path: `assets/${cleanName}`, url: encodeRelPath(`assets/${cleanName}`), rawUrl: null, tags: inferTags(cleanName) };
     }
     if (!match) {
       return {
@@ -441,7 +442,7 @@
         duration: Number(tracks.duration.toFixed(2)),
         summary: tracks.summary,
         blended_with_goal: goalSpec.objectId || 'none',
-        creative_tip: 'You can layer your own improvise_motion flourishes (head gaze, fingers, tempo) or interact_physics with this FBX guide.'
+        creative_tip: 'Treat this FBX as a guide—layer your own improvise_motion flourishes (head gaze, fingers, tempo) or interact_physics with it.'
       };
     } catch (err) {
       return { found: false, error: err.message, instruction: 'FBX failed to load; improvise directly using improvise_motion and interact_physics!' };
@@ -457,7 +458,7 @@
       ? [hit.url, hit.rawUrl]
       : (clean.startsWith('./') || clean.startsWith('http')
           ? [clean]
-          : [encodeRelPath(`animations/${clean}`), encodeRelPath(`assets/${clean}`), encodeRelPath(clean)]);
+          : [encodeRelPath(`assets/${clean}`), encodeRelPath(`animations/${clean}`), encodeRelPath(clean)]);
 
     let obj = null;
     try { obj = await loadFbxWithFallback(urls); } catch (e) { return { ok: false, error: `Could not find/load ${clean}: ${e.message}` }; }
