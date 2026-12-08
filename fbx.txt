@@ -40,11 +40,14 @@
   const STYLED_LOCOMOTION_REGEX = /(run|jog|sprint|march|sneak|tiptoe|limp|strut|swagger|catwalk|zombie|happy|sad|drunk|skip|creep|prowl)/i;
 
   function inferTags(filename) {
-    const base = filename.toLowerCase().replace(/\.fbx$/i, '');
-    const tokens = base.split(/[^a-z0-9]+/).filter(Boolean);
+    // Whole-word matching (plus prefix/suffix for longer words) so "white" no longer matches "hit",
+    // "exit" no longer matches "sit", "display" no longer matches "play", etc.
+    const raw = filename.replace(/\.fbx$/i, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+    const tokens = raw.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const tokenSet = new Set(tokens);
     const tags = new Set(tokens);
     for (const [group, words] of Object.entries(INTENT_SYNONYMS)) {
-      if (words.some((w) => base.includes(w))) {
+      if (words.some((w) => tokenSet.has(w) || (w.length >= 5 && tokens.some((t) => t.startsWith(w) || t.endsWith(w))))) {
         tags.add(group);
         words.forEach((w) => tags.add(w));
       }
